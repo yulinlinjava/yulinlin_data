@@ -36,7 +36,7 @@ class McpSystemToolSchemaTest extends McpTestSupport {
     @Test void actualToolsListPublishesDescriptionsResultsAndConfiguredDefaults() throws Exception {
         setup();
         var mvc=MockMvcBuilders.standaloneSetup(new McpTransport(JSON,registry,env.auth,new McpAudit(store,p),p,new McpHttpGuard(p)))
-            .setControllerAdvice(new McpExceptionAdvice()).build();
+            .build();
         var result=mvc.perform(post("/mcp").contentType("application/json").header("Authorization","Bearer "+token)
             .content("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.result.tools.length()").value(8)).andReturn();

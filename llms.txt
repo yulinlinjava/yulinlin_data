@@ -1,6 +1,6 @@
 # yulinlin-data
 
-JDK 25、Spring Boot 3.5.16、制品 3.0 的自定义 ORM 和工具库。不是 MyBatis-Plus、JPA 或 Spring Data。
+JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上，暂不支持 Boot 4）、制品 3.0 的自定义 ORM 和工具库。不是 MyBatis-Plus、JPA 或 Spring Data。
 
 ## 阅读方式
 

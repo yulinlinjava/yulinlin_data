@@ -1,6 +1,6 @@
 # yulinlin-data
 
-面向 Spring Boot 的 ORM 与 Java 工具库。当前版本：JDK 25、Spring Boot 3.5.16、制品 3.0。
+面向 Spring Boot 的 ORM 与 Java 工具库。当前版本：制品 3.0，要求 JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上；任意 3.5.x 补丁版本都可以，依赖版本以业务项目的 Boot 为准）。暂不支持 Spring Boot 4，后续以 4.0 版本单独支持。
 
 用同一套实体、Wrapper、Repository 和 Session 模型，完成多数据源 CRUD、关联加载、查询缓存、全文检索、批量与延迟写入。不是 MyBatis-Plus、JPA 或 Spring Data；请使用本项目文档里的包名和 API。
 

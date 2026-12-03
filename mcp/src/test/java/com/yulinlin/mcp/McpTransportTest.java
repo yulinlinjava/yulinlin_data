@@ -36,7 +36,7 @@ class McpTransportTest extends McpTestSupport {
         var issued = env.issue(ADMIN, "client", null); token = issued.token(); tokenId = issued.credential().id();
         mvc = MockMvcBuilders.standaloneSetup(new McpTransport(JSON, registry, env.auth,
             new McpAudit(env.store, properties), properties, new McpHttpGuard(properties)))
-            .setControllerAdvice(new McpExceptionAdvice()).build();
+            .build();
     }
     ResultActions rpc(String body) throws Exception {
         return mvc.perform(post("/mcp").contentType("application/json")

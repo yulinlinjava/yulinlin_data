@@ -129,6 +129,8 @@ class McpTokenAuthenticatorTest extends McpTestSupport {
         var service = new McpTokenService(counting, id -> new User(id), env.policy, () -> null, env.properties.getToken(), e -> { }, env.time);
         var auth = new McpAuthentication(List.of(new TokenAuthenticator(service, env.time)), env.store, id -> new User(id), env.policy);
         var issued = service.issue(Actor.of(ADMIN), IssueRequest.of("cached"));
+        // MemoryTokenStore.insert checks key uniqueness; measure only authentication after issuance.
+        lookups[0] = 0;
         for (int i = 0; i < 5; i++) assertNotNull(auth.authenticate(request(issued.token())));
         assertEquals(1, loads[0], "whole table loaded once");
         var unknown = McpTokenCodec.format("zzzzzzzzzzzz", McpTokenCodec.newSecret());

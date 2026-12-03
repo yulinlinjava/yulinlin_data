@@ -40,6 +40,7 @@ McpToolRegistry ── 令牌 scope ∩ McpAccessPolicy.canInvoke → 校验 inp
 接入时必须遵守：
 
 - **必须**由业务提供 `McpAccessPolicy` Bean。没有它模块会启动失败，框架不会默认放行。
+- **必须**在业务的全局异常处理里映射 `McpException`（按 `status()` 返回）和 `IllegalArgumentException`（400），否则管理接口的报错会变成兜底的 500，见[响应与错误格式](tokens.md#响应与错误格式)。
 - **必须**在工具内部继续做数据权限判断，例如订单归属、租户、目录范围。`canInvoke` 只决定能不能调用这个工具。
 - **只使用**本目录文档和源码里确认存在的类、方法和配置，不要凭名称臆造 API。
 - **不要**把 `/api/mcp/**` 管理接口改成公开访问，也不要对它关闭 CSRF。只有 `/mcp` 是 Bearer 入口。

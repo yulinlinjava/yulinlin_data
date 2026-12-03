@@ -102,10 +102,10 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 | GET | `/api/mcp` | `enabled`、`manager`、`canUse` |
 | PUT | `/api/mcp` | `{"enabled":true}` 启用或暂停，要求 `canManage` |
 | GET | `/api/mcp/tools` | 当前账号有权限的工具（`name`、`description`、`readOnly`），供选择范围 |
-| GET | `/api/mcp/credentials?owner=&status=&keyword=&page=1&size=20` | 分页列表。`keyword` 模糊匹配名称或精确匹配 keyId；非管理员只能查自己的 |
+| GET | `/api/mcp/credentials?owner=&status=&keyword=&page=1&size=20` | 分页列表，返回 `{items, total, page, size}`。`status` 取 `ACTIVE`、`DISABLED`、`EXPIRED`、`REVOKED`；`keyword` 模糊匹配名称或精确匹配 keyId；非管理员只能查自己的 |
 | GET | `/api/mcp/credentials/{id}` | 详情 |
 | POST | `/api/mcp/credentials` | 签发，返回 `{credential, token}`，`token` 只出现这一次 |
-| PATCH | `/api/mcp/credentials/{id}` | 修改；字段为 null 表示不改 |
+| PATCH | `/api/mcp/credentials/{id}` | 修改 `name`、`remark`、`expiresAt`、`scope`、`attributes`、`allowedIps`、`rateLimit`；字段为 null 或不传表示不改。`ownerId` 签发后不能改 |
 | POST | `/api/mcp/credentials/{id}/rotate` | `{"graceSeconds":3600}`，返回新 `token` |
 | POST | `/api/mcp/credentials/{id}/disable` | 禁用 |
 | POST | `/api/mcp/credentials/{id}/enable` | 启用 |
@@ -141,6 +141,71 @@ PATCH /api/mcp/credentials/{id}
 
 `expiresAt: 0` 改为永久，`allowedIps: []` 取消 IP 限制，`remark: ""` 清空备注。至少要提供一个字段。内容没有变化的修改不会产生事件和审计。
 
+### 响应与错误格式
+
+所有管理接口都返回框架的 `R` 包装，业务数据在 `data` 里：
+
+```json
+{"code": 200, "ok": true, "msg": null, "data": { ... }, "crypt": false, "timestamp": 1764036000000}
+```
+
+**管理接口的异常由业务的全局异常处理负责**，框架不注册全局拦截器，报错格式和业务其他接口保持一致。框架只抛两类异常：
+
+- `com.yulinlin.mcp.McpException`：带 `status()`（401、403、404、409、429），`getMessage()` 是可以展示给用户的原因；
+- `IllegalArgumentException`：参数不合法，对应 400。
+
+在业务已有的 `@RestControllerAdvice` 里加两个处理方法即可。同一个类里 Spring 会优先匹配更具体的异常类型，所以不会被兜底的 `Exception` 处理（例如“系统繁忙”）盖掉：
+
+```java
+import com.yulinlin.mcp.McpException;
+import com.yulinlin.starter.domain.R;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+    @ExceptionHandler(McpException.class)
+    public ResponseEntity<R<?>> mcp(McpException e) {
+        return ResponseEntity.status(e.status()).body(R.fail(e.status(), e.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<R<?>> invalid(IllegalArgumentException e) {
+        return ResponseEntity.badRequest().body(R.fail(400, e.getMessage()));
+    }
+
+    // ……业务原有的兜底处理
+}
+```
+
+如果业务的兜底处理写在另一个 `@RestControllerAdvice` 类里，并且设置了更高的 `@Order`，需要把上面两个方法放进同一个类，或者给它更高的优先级，否则仍会被兜底处理拦截。
+
+按上面映射后，HTTP 状态码和 `code` 一致，`msg` 是可以直接展示给用户的原因：
+
+| HTTP | 什么时候 |
+| --- | --- |
+| 400 | 参数不合法：工具名不存在、scope 写法错误、过期时间早于现在、超过 `max-ttl-days`、名称或备注过长、没有要修改的字段等 |
+| 401 | 没有网页登录 |
+| 403 | 没有权限：所属账号没有 `canUse`，或 scope 里有它没有 `canInvoke` 权限的工具；为他人签发、设置 `attributes`、启停 MCP、看审计需要 `canManage`；缺少 `X-MCP-Action` 请求头或 Origin 校验失败 |
+| 404 | 令牌不存在，或者不属于当前账号（不区分这两种情况） |
+| 409 | 并发修改冲突（重新读取后再改）；修改已撤销的令牌；删除还没撤销或过期的令牌 |
+| 429 | 该账号未撤销的令牌数量已达 `max-per-owner` 上限 |
+
+```json
+{"code": 400, "ok": false, "msg": "未知工具: order_delete", "data": null}
+```
+
+### 签发结果
+
+`POST /api/mcp/credentials` 和 `POST .../rotate` 返回 `{credential, token}`。`token` 是令牌明文，**只出现这一次**，前端要提示用户立即复制，关掉就再也看不到了：
+
+```json
+{"code": 200, "ok": true, "data": {
+  "credential": {"id": "9f2c...", "keyId": "k3x9ab12cd34", "display": "ylmcp_k3x9ab12cd34_****", "name": "数据分析", "status": "ACTIVE", "...": "..."},
+  "token": "ylmcp_k3x9ab12cd34_Q2xhdWRlIGlzIGF3ZXNvbWUgYW5kIHNlY3VyZQ"
+}}
+```
+
 返回的令牌信息（`McpTokenView`）不包含任何 hash：
 
 ```json
@@ -153,6 +218,45 @@ PATCH /api/mcp/credentials/{id}
   "lastUsedAt": 0, "lastUsedIp": ""
 }
 ```
+
+### 前端对接示例
+
+管理接口用的是**网页登录身份**（和业务其他接口一样的登录 Token 或 Cookie），不是 MCP 令牌。写请求额外带 `X-MCP-Action: mcp-management`，并且从同源页面发出（跨域页面要把来源加进 `yulinlin.mcp.allowed-origins`）。
+
+```js
+// loginHeaders：业务现有的登录凭证，例如 {Authorization: 'Bearer <网页登录 token>'}
+const api = (path, method = 'GET', body) => fetch('/api/mcp' + path, {
+  method,
+  headers: {
+    ...loginHeaders,
+    'Content-Type': 'application/json',
+    ...(method === 'GET' ? {} : {'X-MCP-Action': 'mcp-management'}),
+  },
+  body: body ? JSON.stringify(body) : undefined,
+}).then(r => r.json()).then(r => { if (!r.ok) throw new Error(r.msg); return r.data; });
+
+// 1. 页面初始化：是否启用、当前账号是不是管理员、能不能用 MCP
+const state = await api('');                         // {enabled, manager, canUse}
+
+// 2. 签发弹窗：列出可授权的工具，供勾选 scope
+const tools = await api('/tools');                   // [{name, description, readOnly}]
+
+// 3. 签发，只展示一次明文
+const issued = await api('/credentials', 'POST', {
+  name: '运维助手', scope: ['command_execute', 'task_*', 'server_info'],
+  expiresAt: Date.now() + 90 * 86400_000, allowedIps: ['10.0.0.0/8'],
+});
+showOnce(issued.token);
+
+// 4. 列表、禁用、撤销
+const page = await api('/credentials?page=1&size=20'); // {items, total, page, size}
+await api(`/credentials/${issued.credential.id}/disable`, 'POST');
+await api(`/credentials/${issued.credential.id}/revoke`, 'POST');
+```
+
+勾选框编辑 scope 的规则见上文[范围](#范围scope)：`scope` 为 `["*"]` 表示全部；每一项都能在 `/tools` 里找到时可以用勾选框编辑；含前缀通配、`@readonly` 等写法时按高级写法展示。
+
+不想自己写页面时，也可以用 curl 或 Postman 按上面的接口直接签发，拿到 `token` 配到 AI 客户端里即可。
 
 ## 事件与管理审计
 

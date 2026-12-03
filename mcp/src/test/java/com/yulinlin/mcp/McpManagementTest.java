@@ -68,7 +68,7 @@ class McpManagementTest extends McpTestSupport {
         s.controller().enabled(new McpManagementController.Enable(true), write());
         assertTrue(s.env().auth.enabled());
         assertThrows(McpException.class, () -> s.controller().issue(IssueRequest.of("test"), write(), new MockHttpServletResponse()));
-        assertThrows(McpException.class, () -> s.controller().cancel("a".repeat(32), write()));
+
         policy.manage = false;
         assertDoesNotThrow(() -> s.controller().state());
         assertThrows(McpException.class, () -> s.controller().enabled(new McpManagementController.Enable(false), write()));

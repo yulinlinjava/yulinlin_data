@@ -71,6 +71,7 @@ yulinlin:
 - 所有写请求必须带 `X-MCP-Action: mcp-management`，并通过 Origin 和 HTTPS 校验。这个请求头只是防跨站标识，不是登录凭证。
 - MCP 令牌**不能**用来访问管理接口。
 - 命令任务的管理接口（`/api/mcp/tasks`）由 `mcp-ops` 提供，见 [AI 运维](ops.md#管理接口)。
+- 管理接口的报错（`McpException`、`IllegalArgumentException`）交给业务的全局异常处理，映射方法见[令牌管理](tokens.md#响应与错误格式)。`/mcp` 协议入口不受影响，它在自己的 Controller 里处理异常，始终返回协议要求的状态码（如 401 + `WWW-Authenticate: Bearer`）。
 - Origin 被拒绝时会记录一条 WARN 日志，包含 `Origin`、`serverName`、`serverPort`、`scheme`，用来排查代理配置。日志不会记录 Authorization。
 
 ### 服务说明（instructions）
@@ -96,8 +97,8 @@ yulinlin:
 
 | 项 | 支持情况 |
 | --- | --- |
-| 方法 | `initialize`、`notifications/initialized`（返回 202）、`ping`、`tools/list`、`tools/call` |
-| 协议版本 | `2025-03-26`、`2025-06-18`、`2025-11-25` |
+| 方法 | 旧版 `initialize`、`notifications/initialized`（返回 202）；新版 `server/discover`；`ping`、`tools/list`、`tools/call` |
+| 协议版本 | `2025-03-26`、`2025-06-18`、`2025-11-25`、`2026-07-28`（JSON 工具调用） |
 | 认证 | `Authorization: Bearer <令牌>`，可以通过 [`McpAuthenticator`](extension.md#认证方式mcpauthenticator) 扩展 |
 | 不支持 | OAuth 自动发现、GET SSE、旧版 HTTP+SSE、交互式输入、协议级 tasks 扩展、resources、prompts |
 
@@ -117,7 +118,42 @@ MCP-Protocol-Version: 2025-06-18
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"order_query","arguments":{"id":"order-123"}}}
 ```
 
-HTTP 状态码：
+### 2026-07-28 客户端
+
+新版采用逐请求元数据，可直接调用工具，不需要 `initialize`。查询服务能力示例：
+
+```http
+POST /mcp
+Authorization: Bearer <令牌>
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: 2026-07-28
+Mcp-Method: server/discover
+```
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+```
+
+每次请求都携带 `_meta` 中的版本与客户端能力，`clientInfo` 可选；`Mcp-Method` 必须与 method 一致。`tools/call` 还需 `Mcp-Name` 与 params.name 一致，支持协议规定的 Base64 编码。缺失或矛盾的镜像头返回 HTTP 400 / `-32020`，缺失必需元数据返回 HTTP 400 / `-32602`。
+
+`server/discover` 返回支持版本、工具能力和当前令牌适用的 instructions。新版成功结果增加 `resultType: "complete"` 和 `_meta["io.modelcontextprotocol/serverInfo"]`。未实现的方法返回 HTTP 404 / `-32601`；未知版本返回 HTTP 400 / `-32022`，附 `error.data.requested`、`error.data.supported`，供客户端选择兼容版本重试。
+
+新版 `server/discover` 和 `tools/list` 的 `result` 还必须携带缓存提示，包含空工具列表的情况：
+
+```json
+{"ttlMs":0,"cacheScope":"private"}
+```
+
+`ttlMs: 0` 表示响应立即过期，客户端再次需要时可重新获取；`cacheScope: "private"` 表示只能在相同授权上下文内复用，不能跨令牌共享，因为工具列表和 instructions 都按当前权限生成。HTTP 响应仍保留 `Cache-Control: no-store`，但它不能替代这两个协议字段。旧协议响应不添加这些字段；工具执行结果、ping 和 JSON-RPC 错误也不添加。这里的缓存提示与服务端 `token.cache-seconds` 令牌认证缓存是两回事。
+
+如果新版 Python MCP SDK 自动模式在 `tools/list` 报缺少 `ttlMs` / `cacheScope`，说明服务端仍在运行修复前的模块；更新服务端依赖并重新构建、部署。临时使用客户端 `mode="legacy"` 可走旧协议。字段要求见[缓存规范](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching)。
+
+旧版客户端继续使用 initialize；即使在旧式初始化中请求新版版本号，也会协商回已支持的旧版 `2025-11-25`，后续按协商版本请求。不会通过旧式初始化宣称新版协议。权限、令牌范围、审计和 HTTP 状态保护在两套协议中保持相同。
+
+本次支持范围为现有 JSON 工具调用；不新增 MRTR、订阅流、OAuth、resources/prompts 或协议级 tasks。内置工具没有声明 `x-mcp-header` 参数镜像，暂不提供该自定义 Schema 功能。规范依据：[版本协商](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)、[HTTP 传输](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)、[服务发现](https://modelcontextprotocol.io/specification/2026-07-28/server/discover)。
+
+### HTTP 状态码
 
 | 状态 | 含义 |
 | --- | --- |
@@ -125,6 +161,7 @@ HTTP 状态码：
 | 400 | JSON 解析失败、请求格式错误、协议版本不支持 |
 | 401 | 令牌无效、过期、禁用、撤销，或所属账号失去 `canUse` |
 | 403 | MCP 已暂停、Origin 或 HTTPS 校验失败、IP 不在白名单、没有工具权限 |
+| 404 | 新版协议请求了未实现的 RPC 方法 |
 | 413 / 415 / 406 | 请求过大 / Content-Type 不是 JSON / Accept 不接受 JSON |
 | 429 | 超过令牌限流（`rateLimit`）或入口限流 |
 | 500 | 审计存储不可用，工具未执行 |

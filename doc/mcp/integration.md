@@ -17,7 +17,7 @@
 
 ## 前提
 
-- JDK 25、Spring Boot 3.5.16、框架 3.0。不要为了 MCP 升级整个应用。
+- JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上）、框架 3.0。业务用哪个 3.5.x 都可以，不需要为了 MCP 改 Boot 版本；暂不支持 Boot 4。
 - 应用已经选好登录模块（JWT 或 Sa-Token，或自定义 `ISecurityManager`），并提供了 `UserStore`。见[安全模块选型](../security/modules.md)。
 - 应用已经接入至少一个 ORM 数据源，用于默认存储。没有数据源时，需要自行实现 `McpStore` 和 `McpTokenStore`，见[扩展点](extension.md)。
 
@@ -187,6 +187,7 @@ Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 - [ ] 提供了 `McpAccessPolicy` Bean，三个判断各自独立
 - [ ] 用户 ID 不稳定时提供了 `McpIdentityProvider`
 - [ ] 只放行了 `/mcp`，`/api/mcp/**` 仍然需要登录和 CSRF
+- [ ] 业务全局异常处理里映射了 `McpException` 和 `IllegalArgumentException`（见[响应与错误格式](tokens.md#响应与错误格式)）
 - [ ] 每个工具内部都做了数据权限判断
 - [ ] 只引入需要的可选模块；引入 `mcp-ops` 时只在需要的机器上打开命令开关，并按[安全建议](ops.md#安全建议)使用专门的系统账号和运维令牌
 - [ ] 运行开关已打开，令牌已签发，客户端已配置

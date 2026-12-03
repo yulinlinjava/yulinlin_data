@@ -18,13 +18,12 @@ import org.springframework.web.bind.annotation.*;
 import java.io.IOException;
 import java.util.*;
 
-/** Stateless MCP Streamable HTTP (2025 revisions), JSON responses; GET SSE is intentionally unsupported. */
+/** Stateless JSON Streamable HTTP: legacy initialization plus 2026-07-28 per-request metadata. */
 @RestController
 @RequestMapping("${yulinlin.mcp.path:/mcp}")
 @ApiPublic @ApiCrypto(false)
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix="yulinlin.mcp",name="enabled",havingValue="true")
 public class McpTransport {
-    private static final Set<String> VERSIONS=Set.of("2025-03-26","2025-06-18","2025-11-25");
     private final ObjectMapper json;private final McpToolRegistry tools;private final McpAuthentication authentication;private final McpAuditService audit;private final McpProperties properties;private final McpHttpGuard guard;
     public McpTransport(ObjectMapper json,McpToolRegistry tools,McpAuthentication authentication,McpAuditService audit,McpProperties properties,McpHttpGuard guard){this.json=json;this.tools=tools;this.authentication=authentication;this.audit=audit;this.properties=properties;this.guard=guard;}
     @PostMapping
@@ -50,15 +49,34 @@ public class McpTransport {
                 || (body.has("params")&&!body.get("params").isObject())) return rpcError(null,-32600,"Invalid Request",400);
         JsonNode id=body.get("id"),params=body.path("params"); String method=body.get("method").asText();
         String protocol=request.getHeader("MCP-Protocol-Version");
-        if(protocol!=null&&!VERSIONS.contains(protocol)) return rpcError(id,-32600,"Unsupported MCP-Protocol-Version",400);
+        var problem=McpProtocol.validate(request,method,params);
+        if(problem!=null)return rpcError(id,problem.code(),problem.message(),400,problem.data());
+        boolean modern=McpProtocol.modern(protocol,params)&&!("initialize".equals(method)&&!params.path("_meta").has(McpProtocol.VERSION_KEY));
+        var reply=dispatch(id,params,method,protocol,context,modern);
+        if(modern&&reply.getBody() instanceof ObjectNode envelope&&envelope.get("result") instanceof ObjectNode result){
+            result.put("resultType","complete");
+            if("server/discover".equals(method)||"tools/list".equals(method)){
+                // Both results depend on current token permissions; never share across authorization contexts.
+                result.put("ttlMs",0);
+                result.put("cacheScope","private");
+            }
+            result.withObject("_meta").set("io.modelcontextprotocol/serverInfo",json.valueToTree(Map.of("name",properties.getApplicationId(),"version","3.0")));
+        }
+        return reply;
+    }
+    private ResponseEntity<?> dispatch(JsonNode id,JsonNode params,String method,String protocol,McpCallContext context,boolean modern){
         if(id==null) return method.startsWith("notifications/") ? ResponseEntity.accepted().build() : rpcError(null,-32600,"Request id required",400);
         switch(method) {
+            case "server/discover":
+                if(!modern)return rpcError(id,-32601,"Method not found",200);
+                return result(id,Map.of("supportedVersions",McpProtocol.SUPPORTED,"capabilities",Map.of("tools",Map.of("listChanged",false)),"instructions",instructions(context)));
             case "initialize": {
+                if(modern)return rpcError(id,-32601,"Use server/discover with 2026-07-28",404);
                 if(!params.path("protocolVersion").isTextual() || !params.path("capabilities").isObject() || !params.path("clientInfo").isObject())
                     return rpcError(id,-32602,"Invalid initialize parameters",200);
                 String wanted=params.path("protocolVersion").asText();
                 if(protocol!=null&&!protocol.equals(wanted)) return rpcError(id,-32602,"Protocol version mismatch",400);
-                return result(id,Map.of("protocolVersion",VERSIONS.contains(wanted)?wanted:"2025-11-25",
+                return result(id,Map.of("protocolVersion",McpProtocol.LEGACY.contains(wanted)?wanted:"2025-11-25",
                         "capabilities",Map.of("tools",Map.of("listChanged",false)),"serverInfo",Map.of("name",properties.getApplicationId(),"version","3.0"),
                         "instructions",instructions(context)));
             }
@@ -67,7 +85,7 @@ public class McpTransport {
                 if(params.has("cursor")) return rpcError(id,-32602,"This tool list has no pagination cursor",200);
                 return result(id,Map.of("tools",tools.list(context)));
             case "tools/call": return call(id,params,context);
-            default: return rpcError(id,-32601,"Method not found",200);
+            default: return rpcError(id,-32601,"Method not found",modern?404:200);
         }
     }
     /**
@@ -105,6 +123,24 @@ public class McpTransport {
         response.put("structuredContent",payload); response.put("isError",false);
         return result(id,response);
     }
+    /*
+     * 协议入口自己处理异常，只对本 Controller 生效（Controller 内的 @ExceptionHandler 优先于任何全局 @ControllerAdvice）。
+     * MCP 客户端依赖协议状态码：认证失败必须是 401 + WWW-Authenticate: Bearer，暂停 / Origin / IP 白名单是 403，
+     * 不能被业务的兜底异常处理改成 500 或包成 200。管理接口（/api/mcp/**）不在这里处理，交给业务的全局异常处理。
+     */
+    @ExceptionHandler(McpException.class)
+    public ResponseEntity<?> mcpError(McpException e) {
+        var builder = ResponseEntity.status(e.status()).header("Cache-Control", "no-store");
+        if (e.status() == 401) builder.header("WWW-Authenticate", "Bearer");
+        return builder.contentType(MediaType.APPLICATION_JSON).body(Map.of("code", e.status(), "ok", false, "msg", String.valueOf(e.getMessage())));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<?> invalid(IllegalArgumentException e) {
+        return ResponseEntity.badRequest().header("Cache-Control", "no-store").contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("code", 400, "ok", false, "msg", String.valueOf(e.getMessage())));
+    }
+
     @RequestMapping(method={RequestMethod.GET,RequestMethod.DELETE})
     public ResponseEntity<Void> unsupported() { return ResponseEntity.status(405).allow(HttpMethod.POST).build(); }
     private ResponseEntity<?> result(JsonNode id,Object value) {
@@ -112,8 +148,12 @@ public class McpTransport {
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(body);
     }
     private ResponseEntity<?> rpcError(JsonNode id,int code,String message,int status) {
+        return rpcError(id,code,message,status,Map.of());
+    }
+    private ResponseEntity<?> rpcError(JsonNode id,int code,String message,int status,Map<String,Object> data) {
         ObjectNode body=json.createObjectNode().put("jsonrpc","2.0"); body.set("id",id==null?NullNode.instance:id);
         body.set("error",json.valueToTree(Map.of("code",code,"message",message)));
+        if(!data.isEmpty())((ObjectNode)body.get("error")).set("data",json.valueToTree(data));
         return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 }

@@ -6,7 +6,7 @@
 
 ---
 
-适用 JDK 25、Spring Boot 3.5.16、制品 3.0。用于无法读取仓库时的单附件接入；有仓库访问能力时先读 llms.txt，按任务读取小专题即可。内部架构、监控与完整性能报告按需另提供。
+适用 JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上，暂不支持 Boot 4）、制品 3.0。用于无法读取仓库时的单附件接入；有仓库访问能力时先读 llms.txt，按任务读取小专题即可。内部架构、监控与完整性能报告按需另提供。
 
 ---
 
@@ -37,6 +37,8 @@
 [文档首页](README.md) / [快速开始](start/README.md)
 
 先确定需要引入的模块；业务不依赖 admin 示例模块。
+
+**环境要求**：JDK 25+，Spring Boot 3.5.x（建议 3.5.5 以上）。业务用哪个 3.5.x 补丁版本都可以，Spring、Jackson 等依赖版本以业务项目自己的 Boot 为准，不需要为了引入框架改 Boot 版本。暂不支持 Spring Boot 4（Jackson 3、Spring 7），后续以框架 4.0 版本单独支持。
 
 <a id="ai-start-modules-本页导航"></a>
 ### 本页导航
@@ -7357,7 +7359,7 @@ public class UserApi {
 <a id="ai-mcp-integration-前提"></a>
 ### 前提
 
-- JDK 25、Spring Boot 3.5.16、框架 3.0。不要为了 MCP 升级整个应用。
+- JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上）、框架 3.0。业务用哪个 3.5.x 都可以，不需要为了 MCP 改 Boot 版本；暂不支持 Boot 4。
 - 应用已经选好登录模块（JWT 或 Sa-Token，或自定义 `ISecurityManager`），并提供了 `UserStore`。见[安全模块选型](#ai-security-modules)。
 - 应用已经接入至少一个 ORM 数据源，用于默认存储。没有数据源时，需要自行实现 `McpStore` 和 `McpTokenStore`，见[扩展点](#ai-mcp-extension)。
 
@@ -7536,6 +7538,7 @@ Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 - [ ] 提供了 `McpAccessPolicy` Bean，三个判断各自独立
 - [ ] 用户 ID 不稳定时提供了 `McpIdentityProvider`
 - [ ] 只放行了 `/mcp`，`/api/mcp/**` 仍然需要登录和 CSRF
+- [ ] 业务全局异常处理里映射了 `McpException` 和 `IllegalArgumentException`（见[响应与错误格式](#ai-mcp-tokens-响应与错误格式)）
 - [ ] 每个工具内部都做了数据权限判断
 - [ ] 只引入需要的可选模块；引入 `mcp-ops` 时只在需要的机器上打开命令开关，并按[安全建议](#ai-mcp-ops-安全建议)使用专门的系统账号和运维令牌
 - [ ] 运行开关已打开，令牌已签发，客户端已配置
@@ -7869,10 +7872,10 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 | GET | `/api/mcp` | `enabled`、`manager`、`canUse` |
 | PUT | `/api/mcp` | `{"enabled":true}` 启用或暂停，要求 `canManage` |
 | GET | `/api/mcp/tools` | 当前账号有权限的工具（`name`、`description`、`readOnly`），供选择范围 |
-| GET | `/api/mcp/credentials?owner=&status=&keyword=&page=1&size=20` | 分页列表。`keyword` 模糊匹配名称或精确匹配 keyId；非管理员只能查自己的 |
+| GET | `/api/mcp/credentials?owner=&status=&keyword=&page=1&size=20` | 分页列表，返回 `{items, total, page, size}`。`status` 取 `ACTIVE`、`DISABLED`、`EXPIRED`、`REVOKED`；`keyword` 模糊匹配名称或精确匹配 keyId；非管理员只能查自己的 |
 | GET | `/api/mcp/credentials/{id}` | 详情 |
 | POST | `/api/mcp/credentials` | 签发，返回 `{credential, token}`，`token` 只出现这一次 |
-| PATCH | `/api/mcp/credentials/{id}` | 修改；字段为 null 表示不改 |
+| PATCH | `/api/mcp/credentials/{id}` | 修改 `name`、`remark`、`expiresAt`、`scope`、`attributes`、`allowedIps`、`rateLimit`；字段为 null 或不传表示不改。`ownerId` 签发后不能改 |
 | POST | `/api/mcp/credentials/{id}/rotate` | `{"graceSeconds":3600}`，返回新 `token` |
 | POST | `/api/mcp/credentials/{id}/disable` | 禁用 |
 | POST | `/api/mcp/credentials/{id}/enable` | 启用 |
@@ -7908,6 +7911,73 @@ PATCH /api/mcp/credentials/{id}
 
 `expiresAt: 0` 改为永久，`allowedIps: []` 取消 IP 限制，`remark: ""` 清空备注。至少要提供一个字段。内容没有变化的修改不会产生事件和审计。
 
+<a id="ai-mcp-tokens-响应与错误格式"></a>
+#### 响应与错误格式
+
+所有管理接口都返回框架的 `R` 包装，业务数据在 `data` 里：
+
+```json
+{"code": 200, "ok": true, "msg": null, "data": { ... }, "crypt": false, "timestamp": 1764036000000}
+```
+
+**管理接口的异常由业务的全局异常处理负责**，框架不注册全局拦截器，报错格式和业务其他接口保持一致。框架只抛两类异常：
+
+- `com.yulinlin.mcp.McpException`：带 `status()`（401、403、404、409、429），`getMessage()` 是可以展示给用户的原因；
+- `IllegalArgumentException`：参数不合法，对应 400。
+
+在业务已有的 `@RestControllerAdvice` 里加两个处理方法即可。同一个类里 Spring 会优先匹配更具体的异常类型，所以不会被兜底的 `Exception` 处理（例如“系统繁忙”）盖掉：
+
+```java
+import com.yulinlin.mcp.McpException;
+import com.yulinlin.starter.domain.R;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+    @ExceptionHandler(McpException.class)
+    public ResponseEntity<R<?>> mcp(McpException e) {
+        return ResponseEntity.status(e.status()).body(R.fail(e.status(), e.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<R<?>> invalid(IllegalArgumentException e) {
+        return ResponseEntity.badRequest().body(R.fail(400, e.getMessage()));
+    }
+
+    // ……业务原有的兜底处理
+}
+```
+
+如果业务的兜底处理写在另一个 `@RestControllerAdvice` 类里，并且设置了更高的 `@Order`，需要把上面两个方法放进同一个类，或者给它更高的优先级，否则仍会被兜底处理拦截。
+
+按上面映射后，HTTP 状态码和 `code` 一致，`msg` 是可以直接展示给用户的原因：
+
+| HTTP | 什么时候 |
+| --- | --- |
+| 400 | 参数不合法：工具名不存在、scope 写法错误、过期时间早于现在、超过 `max-ttl-days`、名称或备注过长、没有要修改的字段等 |
+| 401 | 没有网页登录 |
+| 403 | 没有权限：所属账号没有 `canUse`，或 scope 里有它没有 `canInvoke` 权限的工具；为他人签发、设置 `attributes`、启停 MCP、看审计需要 `canManage`；缺少 `X-MCP-Action` 请求头或 Origin 校验失败 |
+| 404 | 令牌不存在，或者不属于当前账号（不区分这两种情况） |
+| 409 | 并发修改冲突（重新读取后再改）；修改已撤销的令牌；删除还没撤销或过期的令牌 |
+| 429 | 该账号未撤销的令牌数量已达 `max-per-owner` 上限 |
+
+```json
+{"code": 400, "ok": false, "msg": "未知工具: order_delete", "data": null}
+```
+
+<a id="ai-mcp-tokens-签发结果"></a>
+#### 签发结果
+
+`POST /api/mcp/credentials` 和 `POST .../rotate` 返回 `{credential, token}`。`token` 是令牌明文，**只出现这一次**，前端要提示用户立即复制，关掉就再也看不到了：
+
+```json
+{"code": 200, "ok": true, "data": {
+  "credential": {"id": "9f2c...", "keyId": "k3x9ab12cd34", "display": "ylmcp_k3x9ab12cd34_****", "name": "数据分析", "status": "ACTIVE", "...": "..."},
+  "token": "ylmcp_k3x9ab12cd34_Q2xhdWRlIGlzIGF3ZXNvbWUgYW5kIHNlY3VyZQ"
+}}
+```
+
 返回的令牌信息（`McpTokenView`）不包含任何 hash：
 
 ```json
@@ -7920,6 +7990,46 @@ PATCH /api/mcp/credentials/{id}
   "lastUsedAt": 0, "lastUsedIp": ""
 }
 ```
+
+<a id="ai-mcp-tokens-前端对接示例"></a>
+#### 前端对接示例
+
+管理接口用的是**网页登录身份**（和业务其他接口一样的登录 Token 或 Cookie），不是 MCP 令牌。写请求额外带 `X-MCP-Action: mcp-management`，并且从同源页面发出（跨域页面要把来源加进 `yulinlin.mcp.allowed-origins`）。
+
+```js
+// loginHeaders：业务现有的登录凭证，例如 {Authorization: 'Bearer <网页登录 token>'}
+const api = (path, method = 'GET', body) => fetch('/api/mcp' + path, {
+  method,
+  headers: {
+    ...loginHeaders,
+    'Content-Type': 'application/json',
+    ...(method === 'GET' ? {} : {'X-MCP-Action': 'mcp-management'}),
+  },
+  body: body ? JSON.stringify(body) : undefined,
+}).then(r => r.json()).then(r => { if (!r.ok) throw new Error(r.msg); return r.data; });
+
+// 1. 页面初始化：是否启用、当前账号是不是管理员、能不能用 MCP
+const state = await api('');                         // {enabled, manager, canUse}
+
+// 2. 签发弹窗：列出可授权的工具，供勾选 scope
+const tools = await api('/tools');                   // [{name, description, readOnly}]
+
+// 3. 签发，只展示一次明文
+const issued = await api('/credentials', 'POST', {
+  name: '运维助手', scope: ['command_execute', 'task_*', 'server_info'],
+  expiresAt: Date.now() + 90 * 86400_000, allowedIps: ['10.0.0.0/8'],
+});
+showOnce(issued.token);
+
+// 4. 列表、禁用、撤销
+const page = await api('/credentials?page=1&size=20'); // {items, total, page, size}
+await api(`/credentials/${issued.credential.id}/disable`, 'POST');
+await api(`/credentials/${issued.credential.id}/revoke`, 'POST');
+```
+
+勾选框编辑 scope 的规则见上文[范围](#ai-mcp-tokens-范围scope)：`scope` 为 `["*"]` 表示全部；每一项都能在 `/tools` 里找到时可以用勾选框编辑；含前缀通配、`@readonly` 等写法时按高级写法展示。
+
+不想自己写页面时，也可以用 curl 或 Postman 按上面的接口直接签发，拿到 `token` 配到 AI 客户端里即可。
 
 <a id="ai-mcp-tokens-事件与管理审计"></a>
 ### 事件与管理审计
@@ -8553,6 +8663,7 @@ yulinlin:
 - 所有写请求必须带 `X-MCP-Action: mcp-management`，并通过 Origin 和 HTTPS 校验。这个请求头只是防跨站标识，不是登录凭证。
 - MCP 令牌**不能**用来访问管理接口。
 - 命令任务的管理接口（`/api/mcp/tasks`）由 `mcp-ops` 提供，见 [AI 运维](#ai-mcp-ops-管理接口)。
+- 管理接口的报错（`McpException`、`IllegalArgumentException`）交给业务的全局异常处理，映射方法见[令牌管理](#ai-mcp-tokens-响应与错误格式)。`/mcp` 协议入口不受影响，它在自己的 Controller 里处理异常，始终返回协议要求的状态码（如 401 + `WWW-Authenticate: Bearer`）。
 - Origin 被拒绝时会记录一条 WARN 日志，包含 `Origin`、`serverName`、`serverPort`、`scheme`，用来排查代理配置。日志不会记录 Authorization。
 
 <a id="ai-mcp-configuration-服务说明instructions"></a>
@@ -8580,8 +8691,8 @@ yulinlin:
 
 | 项 | 支持情况 |
 | --- | --- |
-| 方法 | `initialize`、`notifications/initialized`（返回 202）、`ping`、`tools/list`、`tools/call` |
-| 协议版本 | `2025-03-26`、`2025-06-18`、`2025-11-25` |
+| 方法 | 旧版 `initialize`、`notifications/initialized`（返回 202）；新版 `server/discover`；`ping`、`tools/list`、`tools/call` |
+| 协议版本 | `2025-03-26`、`2025-06-18`、`2025-11-25`、`2026-07-28`（JSON 工具调用） |
 | 认证 | `Authorization: Bearer <令牌>`，可以通过 [`McpAuthenticator`](#ai-mcp-extension-认证方式mcpauthenticator) 扩展 |
 | 不支持 | OAuth 自动发现、GET SSE、旧版 HTTP+SSE、交互式输入、协议级 tasks 扩展、resources、prompts |
 
@@ -8601,7 +8712,44 @@ MCP-Protocol-Version: 2025-06-18
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"order_query","arguments":{"id":"order-123"}}}
 ```
 
-HTTP 状态码：
+<a id="ai-mcp-configuration-2026-07-28-客户端"></a>
+#### 2026-07-28 客户端
+
+新版采用逐请求元数据，可直接调用工具，不需要 `initialize`。查询服务能力示例：
+
+```http
+POST /mcp
+Authorization: Bearer <令牌>
+Content-Type: application/json
+Accept: application/json, text/event-stream
+MCP-Protocol-Version: 2026-07-28
+Mcp-Method: server/discover
+```
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
+```
+
+每次请求都携带 `_meta` 中的版本与客户端能力，`clientInfo` 可选；`Mcp-Method` 必须与 method 一致。`tools/call` 还需 `Mcp-Name` 与 params.name 一致，支持协议规定的 Base64 编码。缺失或矛盾的镜像头返回 HTTP 400 / `-32020`，缺失必需元数据返回 HTTP 400 / `-32602`。
+
+`server/discover` 返回支持版本、工具能力和当前令牌适用的 instructions。新版成功结果增加 `resultType: "complete"` 和 `_meta["io.modelcontextprotocol/serverInfo"]`。未实现的方法返回 HTTP 404 / `-32601`；未知版本返回 HTTP 400 / `-32022`，附 `error.data.requested`、`error.data.supported`，供客户端选择兼容版本重试。
+
+新版 `server/discover` 和 `tools/list` 的 `result` 还必须携带缓存提示，包含空工具列表的情况：
+
+```json
+{"ttlMs":0,"cacheScope":"private"}
+```
+
+`ttlMs: 0` 表示响应立即过期，客户端再次需要时可重新获取；`cacheScope: "private"` 表示只能在相同授权上下文内复用，不能跨令牌共享，因为工具列表和 instructions 都按当前权限生成。HTTP 响应仍保留 `Cache-Control: no-store`，但它不能替代这两个协议字段。旧协议响应不添加这些字段；工具执行结果、ping 和 JSON-RPC 错误也不添加。这里的缓存提示与服务端 `token.cache-seconds` 令牌认证缓存是两回事。
+
+如果新版 Python MCP SDK 自动模式在 `tools/list` 报缺少 `ttlMs` / `cacheScope`，说明服务端仍在运行修复前的模块；更新服务端依赖并重新构建、部署。临时使用客户端 `mode="legacy"` 可走旧协议。字段要求见[缓存规范](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching)。
+
+旧版客户端继续使用 initialize；即使在旧式初始化中请求新版版本号，也会协商回已支持的旧版 `2025-11-25`，后续按协商版本请求。不会通过旧式初始化宣称新版协议。权限、令牌范围、审计和 HTTP 状态保护在两套协议中保持相同。
+
+本次支持范围为现有 JSON 工具调用；不新增 MRTR、订阅流、OAuth、resources/prompts 或协议级 tasks。内置工具没有声明 `x-mcp-header` 参数镜像，暂不提供该自定义 Schema 功能。规范依据：[版本协商](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)、[HTTP 传输](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)、[服务发现](https://modelcontextprotocol.io/specification/2026-07-28/server/discover)。
+
+<a id="ai-mcp-configuration-http-状态码"></a>
+#### HTTP 状态码
 
 | 状态 | 含义 |
 | --- | --- |
@@ -8609,6 +8757,7 @@ HTTP 状态码：
 | 400 | JSON 解析失败、请求格式错误、协议版本不支持 |
 | 401 | 令牌无效、过期、禁用、撤销，或所属账号失去 `canUse` |
 | 403 | MCP 已暂停、Origin 或 HTTPS 校验失败、IP 不在白名单、没有工具权限 |
+| 404 | 新版协议请求了未实现的 RPC 方法 |
 | 413 / 415 / 406 | 请求过大 / Content-Type 不是 JSON / Accept 不接受 JSON |
 | 429 | 超过令牌限流（`rateLimit`）或入口限流 |
 | 500 | 审计存储不可用，工具未执行 |

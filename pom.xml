@@ -67,6 +67,7 @@
             1.85.2
         </bouncycastle.version>
         <druid.version>1.2.28</druid.version>
+        <h2.version>2.4.240</h2.version>
 
         <swagger-annotations.version>2.2.30</swagger-annotations.version>
         <aopalliance.version>1.0</aopalliance.version>

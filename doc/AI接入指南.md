@@ -605,6 +605,7 @@ public class VideoComment {
 ### 本页导航
 
 - [H2 接入](#ai-datasources-h2-h2-接入-1)
+- [文件损坏与版本迁移](#ai-datasources-h2-文件损坏与版本迁移)
 - [单次查询索引提示](#ai-datasources-h2-单次查询索引提示)
 
 <a id="ai-datasources-h2-h2-接入-1"></a>
@@ -677,6 +678,18 @@ H2 的事务外 batch 默认最多拆成 4 个独立自动提交任务，每 256
 [H2 日期回归测试](../h2/src/test/java/com/yulinlin/jdbc/h2/coder/H2DateCoderTest.java) 在三个 JVM 时区与三个数据库时区的组合下，执行批量写入、切换数据库时区后按 Date/DateTime 条件查询并解码，同时验证 `TIMESTAMP(6)` 小数秒。测试使用独立 H2 内存库。
 
 纯日期 `LocalDate` 和纯时间 `LocalTime` 也直接通过 JDBC 4.2 绑定 DATE / TIME，与 MySQL、PG 采用相同 Java 参数类型。LocalTime 在编码阶段保留小数秒，最终精度由列定义决定：`TIME(6)` 可保留微秒，`TIME(9)` 可保留纳秒，默认 TIME 的精度为秒，详见 [H2 TIME 类型](https://h2database.github.io/html/datatypes.html#time_type)。已有整秒值、NULL 和旧 `java.sql.Date` / `Time` 解码继续兼容，不自动修改列精度；自定义扩展应接受新的原生参数类型。[纯日期与时间回归](../h2/src/test/java/com/yulinlin/jdbc/h2/coder/H2LocalTemporalCoderTest.java) 覆盖默认/MYSQL 模式下的写入、更新、条件查询、闰日、小数秒、舍入和 NULL。
+
+<a id="ai-datasources-h2-文件损坏与版本迁移"></a>
+### 文件损坏与版本迁移
+
+框架默认使用 H2 `2.4.240`，包含旧版文件压缩过程中丢失数据块的修复。`2.5.252` 仍存在异常退出恢复后再次崩溃可能丢失已提交数据的问题，修复尚未正式发布。若业务应用用自己的 Spring Boot BOM 管理 H2，检查 `mvn dependency:tree -Dincludes=com.h2database:h2` 和部署包中的驱动版本。继承 Spring Boot 父 POM 的应用可用 `h2.version` 切换版本，仅导入 BOM 的应用可在自身 `dependencyManagement` 显式指定 `com.h2database:h2` 版本。[2.4.240 发布说明](https://github.com/h2database/h2database/releases/tag/version-2.4.240) · [异常重启问题 #4446](https://github.com/h2database/h2database/issues/4446)
+
+如果连接池报空，同时 H2 报 `MVStoreException: File corrupted in chunk`，说明 H2 在打开数据库文件时读到了异常的存储页。库文件已经损坏时，优先从最近一次可用备份恢复。停掉访问该文件的进程，保留原始 `.mv.db`，然后在副本上操作：
+
+1. 副本还能用原版本打开时，用该版本导出 `SCRIPT TO`。打不开时可在副本上尝试 H2 的 `org.h2.tools.Recover`，尽量抢救成 SQL 脚本。
+2. 用目标版本创建一个全新的文件库，执行 `RUNSCRIPT FROM`。核对关键表行数、关键记录和最新写入时间，再切换 `yulinlin.h2.file`。
+
+日常把库文件放在本机持久磁盘，单实例保持 `auto-server: false`，正常停止应用并定期用 SQL `BACKUP TO` 或 `SCRIPT TO` 备份。需要复制 `.mv.db` 文件时，先确保库已关闭。严重依赖数据持久性且需要多个应用实例同时写入的场景，可使用 PostgreSQL 或 MySQL。[H2 备份与升级](https://h2database.com/html/tutorial.html#upgrade_backup_restore) · [Recover 工具](https://h2database.com/javadoc/org/h2/tools/Recover.html)
 
 <a id="ai-datasources-h2-单次查询索引提示"></a>
 ### 单次查询索引提示

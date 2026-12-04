@@ -37,7 +37,7 @@ import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Real H2 2.3.232, public model/request/session paths, isolated disposable databases only. */
+/** Uses real H2 through public model, request and session APIs with disposable databases. */
 @ResourceLock("SessionUtil.route")
 @ResourceLock("com.yulinlin.jdbc.log.JdbcExecutionLog.logger")
 class H2UseIndexTest {

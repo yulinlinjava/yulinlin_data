@@ -61,9 +61,19 @@ public class PostgresqlSession extends JdbcSession {
                 || entities == null || entities.isEmpty()) return;
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
-            for (Class<?> entity : entities) {
-                schemaManager.ensureTable(connection, entity, isMapUnderscoreToCamelCase(), schemaMode, fullText, alterColumnType,
-                        sql -> executeSchemaSql(statement, sql));
+            SchemaInitTimer timer = new SchemaInitTimer();
+            boolean success = false;
+            try {
+                var executor = timer.executor(statement);
+                for (Class<?> entity : entities) {
+                    long tableStarted = timer.start();
+                    boolean handled = schemaManager.ensureTable(connection, entity, isMapUnderscoreToCamelCase(), schemaMode, fullText, alterColumnType,
+                            executor);
+                    timer.table(entityTableName(entity), tableStarted, handled);
+                }
+                success = true;
+            } finally {
+                timer.finish(entities.size(), success);
             }
         } catch (RuntimeException error) {
             throw error;

@@ -31,6 +31,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -59,6 +61,11 @@ public final class MysqlSchemaManager {
     private record Table(String name, List<Column> columns, List<EntityIndexResolver.Definition> indexes) { }
     private record TableRef(String catalog, String schema, String name) { }
     private record ActualIndex(List<String> columns, boolean unique, boolean ascending) { }
+    private record TableMeta(TableRef ref, Map<String, Column> columns, Map<String, ActualIndex> indexes) { }
+
+    /** 一次启动结构初始化的耗时统计：管理表数、元数据预读耗时及最慢的几张表。 */
+    public record InitStats(int tables, long metadataMillis, List<TableTime> slowest) { }
+    public record TableTime(String table, long millis) { }
 
     private final Map<EntityType, Optional<Table>> mappings = new ConcurrentHashMap<>();
 
@@ -71,25 +78,83 @@ public final class MysqlSchemaManager {
     public synchronized boolean ensureTable(Connection connection, Class<?> entity, boolean underscore,
                                             SchemaMode mode, boolean alterColumnType,
                                             SchemaSqlExecutor executor) {
-        executor = SchemaErrors.executor("mysql", executor);
         Table table = table(entity, underscore);
         if (table == null || mode == SchemaMode.NONE) return false;
+        return ensure(connection, entity, table, mode, alterColumnType, SchemaErrors.executor("mysql", executor), null);
+    }
+
+    /**
+     * 启动批量初始化：先用 3 条 information_schema 查询预读整个库的表、列和索引，再逐个实体在内存中比对；
+     * 只有执行过 DDL 的表才单独重读。往返次数与表数量无关，适合表多或网络延迟高的场景。
+     */
+    public synchronized InitStats ensureTables(Connection connection, Collection<Class<?>> entities, boolean underscore,
+                                               SchemaMode mode, boolean alterColumnType,
+                                               SchemaSqlExecutor executor) {
+        List<Map.Entry<Class<?>, Table>> targets = new ArrayList<>();
+        if (entities != null && mode != SchemaMode.NONE) {
+            for (Class<?> entity : entities) {
+                Table table = table(entity, underscore);
+                if (table != null) targets.add(Map.entry(entity, table));
+            }
+        }
+        if (targets.isEmpty()) return new InitStats(0, 0, List.of());
+        executor = SchemaErrors.executor("mysql", executor);
+        long started = System.nanoTime();
+        Snapshot snapshot;
         try {
-            TableRef actual = findTable(connection, table.name());
-            if (actual == null) {
+            snapshot = Snapshot.load(connection, null);
+        } catch (SQLException error) {
+            throw SchemaErrors.failure("mysql", "information_schema 元数据预读", error);
+        }
+        long metadataMillis = millisSince(started);
+        List<TableTime> times = new ArrayList<>();
+        for (Map.Entry<Class<?>, Table> target : targets) {
+            long tableStarted = System.nanoTime();
+            ensure(connection, target.getKey(), target.getValue(), mode, alterColumnType, executor, snapshot);
+            times.add(new TableTime(target.getValue().name(), millisSince(tableStarted)));
+        }
+        times.sort(Comparator.comparingLong(TableTime::millis).reversed());
+        return new InitStats(targets.size(), metadataMillis, List.copyOf(times.subList(0, Math.min(5, times.size()))));
+    }
+
+    private static long millisSince(long nanoStart) {
+        return (System.nanoTime() - nanoStart) / 1_000_000;
+    }
+
+    /** snapshot 为 null 时只读取这一张表的元数据（3 次往返）。 */
+    private static boolean ensure(Connection connection, Class<?> entity, Table table, SchemaMode mode,
+                                  boolean alterColumnType, SchemaSqlExecutor executor, Snapshot snapshot) {
+        try {
+            if (snapshot == null) snapshot = Snapshot.load(connection, table.name());
+            TableMeta meta = snapshot.find(table.name());
+            if (meta == null) {
                 if (mode == SchemaMode.VALIDATE) {
                     throw SchemaErrors.missing("mysql", table.name(), mode);
                 }
                 create(table, executor);
-                actual = findTable(connection, table.name());
-                if (actual == null) throw SchemaErrors.missing("mysql", table.name(), mode);
+                meta = reload(connection, snapshot, table.name());
+                if (meta == null) throw SchemaErrors.missing("mysql", table.name(), mode);
             }
-            Map<String, Column> columns = ensureColumns(connection, actual, table, mode, executor);
-            if (alterColumnType && mode == SchemaMode.CREATE && alterColumns(connection, actual, table, columns, executor)) {
-                columns = readColumns(connection, actual);
+            if (ensureColumns(connection, meta, table, mode, executor)) {
+                meta = reload(connection, snapshot, meta.ref().name());
+                if (meta == null) throw SchemaErrors.missing("mysql", table.name(), mode);
+                for (Column expected : table.columns()) {
+                    if (!meta.columns().containsKey(expected.name().toLowerCase(Locale.ROOT))) {
+                        throw SchemaErrors.missing("mysql", table.name() + "." + expected.name(), mode);
+                    }
+                }
             }
-            validate(columns, table, mode, alterColumnType);
-            ensureIndexes(connection, actual, table, mode, executor);
+            if (alterColumnType && mode == SchemaMode.CREATE
+                    && alterColumns(connection, meta.ref(), table, meta.columns(), executor)) {
+                meta = reload(connection, snapshot, meta.ref().name());
+                if (meta == null) throw SchemaErrors.missing("mysql", table.name(), mode);
+            }
+            validate(meta.columns(), table, mode, alterColumnType);
+            if (ensureIndexes(meta, table, mode, executor)) {
+                meta = reload(connection, snapshot, meta.ref().name());
+                if (meta == null) throw SchemaErrors.missing("mysql", table.name(), mode);
+                verifyIndexes(meta.indexes(), table, mode);
+            }
             return true;
         } catch (SQLException error) {
             if (isLockWaitTimeout(error)) {
@@ -101,6 +166,13 @@ public final class MysqlSchemaManager {
             }
             throw SchemaErrors.failure("mysql", table.name() + "（实体 " + entity.getName() + "）", error);
         }
+    }
+
+    /** DDL 后单独重读该表，并回写快照，后续映射到同一张表的实体看到最新结构。 */
+    private static TableMeta reload(Connection connection, Snapshot snapshot, String name) throws SQLException {
+        TableMeta fresh = Snapshot.load(connection, name).find(name);
+        if (fresh != null) snapshot.put(fresh);
+        return fresh;
     }
 
     /** MySQL ER_LOCK_WAIT_TIMEOUT；包装后的 SQLException 保留原错误码。 */
@@ -251,33 +323,112 @@ public final class MysqlSchemaManager {
         return "ALTER TABLE " + quote(table) + " " + clauses;
     }
 
-    /** 只按表名查询当前库，不再为每个实体列出整个库的所有表；名称比较保持大小写不敏感。 */
-    private static TableRef findTable(Connection connection, String name) throws SQLException {
-        String sql = "SELECT TABLE_SCHEMA, TABLE_NAME FROM information_schema.TABLES "
-                + "WHERE TABLE_SCHEMA = COALESCE(?, DATABASE()) AND TABLE_TYPE = 'BASE TABLE' "
-                + "AND LOWER(TABLE_NAME) = LOWER(?)";
-        try (var statement = connection.prepareStatement(sql)) {
-            statement.setString(1, connection.getCatalog());
-            statement.setString(2, name);
-            try (var rows = statement.executeQuery()) {
-                TableRef found = null;
-                while (rows.next()) {
-                    TableRef candidate = new TableRef(rows.getString(1), null, rows.getString(2));
-                    if (found == null || name.equals(candidate.name())) found = candidate;
+    /**
+     * information_schema 结构快照。表、列、索引各一条查询；name 为 null 时读取整个当前库，
+     * 否则只读该表（名称大小写不敏感，同名时优先精确匹配）。主键取自 PRIMARY 索引，与 JDBC getPrimaryKeys 一致。
+     */
+    private static final class Snapshot {
+        private static final String SCHEMA = "TABLE_SCHEMA = COALESCE(?, DATABASE())";
+        private static final String NAME = " AND LOWER(TABLE_NAME) = LOWER(?)";
+        private final Map<String, List<TableMeta>> tables = new HashMap<>();
+
+        static Snapshot load(Connection connection, String name) throws SQLException {
+            String catalog = connection.getCatalog();
+            String filter = name == null ? "" : NAME;
+            Map<String, TableRef> refs = new HashMap<>();
+            try (var statement = connection.prepareStatement("SELECT TABLE_SCHEMA, TABLE_NAME FROM information_schema.TABLES WHERE "
+                    + SCHEMA + " AND TABLE_TYPE = 'BASE TABLE'" + filter)) {
+                bind(statement, catalog, name);
+                try (var rows = statement.executeQuery()) {
+                    while (rows.next()) refs.put(rows.getString(2), new TableRef(rows.getString(1), null, rows.getString(2)));
                 }
-                return found;
             }
+            Map<String, Map<String, ActualIndex>> indexes = new HashMap<>();
+            Map<String, Set<String>> primaries = new HashMap<>();
+            try (var statement = connection.prepareStatement("SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, SEQ_IN_INDEX, COLUMN_NAME, COLLATION "
+                    + "FROM information_schema.STATISTICS WHERE " + SCHEMA + filter
+                    + " ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX")) {
+                bind(statement, catalog, name);
+                Map<String, Map<String, List<String>>> columns = new HashMap<>();
+                Map<String, Map<String, Boolean>> unique = new HashMap<>();
+                Map<String, Map<String, Boolean>> ascending = new HashMap<>();
+                try (var rows = statement.executeQuery()) {
+                    while (rows.next()) {
+                        String table = rows.getString(1);
+                        if (!refs.containsKey(table)) continue;
+                        String index = rows.getString(2);
+                        String key = index.toLowerCase(Locale.ROOT);
+                        String column = rows.getString(5);
+                        columns.computeIfAbsent(table, ignored -> new HashMap<>())
+                                .computeIfAbsent(key, ignored -> new ArrayList<>())
+                                .add(column == null ? "<expression>" : column);
+                        unique.computeIfAbsent(table, ignored -> new HashMap<>()).put(key, rows.getInt(3) == 0);
+                        if ("D".equalsIgnoreCase(rows.getString(6))) {
+                            ascending.computeIfAbsent(table, ignored -> new HashMap<>()).put(key, false);
+                        }
+                        if ("PRIMARY".equals(index) && column != null) {
+                            primaries.computeIfAbsent(table, ignored -> new HashSet<>()).add(column.toLowerCase(Locale.ROOT));
+                        }
+                    }
+                }
+                columns.forEach((table, byIndex) -> byIndex.forEach((key, list) ->
+                        indexes.computeIfAbsent(table, ignored -> new HashMap<>()).put(key, new ActualIndex(List.copyOf(list),
+                                unique.get(table).get(key),
+                                ascending.getOrDefault(table, Map.of()).getOrDefault(key, true)))));
+            }
+            Map<String, Map<String, Column>> columns = new HashMap<>();
+            try (var statement = connection.prepareStatement("SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE, "
+                    + "CHARACTER_MAXIMUM_LENGTH, NUMERIC_PRECISION FROM information_schema.COLUMNS WHERE "
+                    + SCHEMA + filter + " ORDER BY TABLE_NAME, ORDINAL_POSITION")) {
+                bind(statement, catalog, name);
+                try (var rows = statement.executeQuery()) {
+                    while (rows.next()) {
+                        String table = rows.getString(1);
+                        if (!refs.containsKey(table)) continue;
+                        String column = rows.getString(2);
+                        long size = rows.getLong(4);
+                        if (rows.wasNull()) size = rows.getLong(5);
+                        columns.computeIfAbsent(table, ignored -> new HashMap<>()).put(column.toLowerCase(Locale.ROOT),
+                                new Column(column, dataTypeStorage(rows.getString(3)),
+                                        primaries.getOrDefault(table, Set.of()).contains(column.toLowerCase(Locale.ROOT)),
+                                        (int) Math.min(Integer.MAX_VALUE, Math.max(0, size)), false, ""));
+                    }
+                }
+            }
+            Snapshot snapshot = new Snapshot();
+            refs.forEach((table, ref) -> snapshot.put(new TableMeta(ref,
+                    columns.getOrDefault(table, Map.of()), indexes.getOrDefault(table, Map.of()))));
+            return snapshot;
+        }
+
+        private static void bind(java.sql.PreparedStatement statement, String catalog, String name) throws SQLException {
+            statement.setString(1, catalog);
+            if (name != null) statement.setString(2, name);
+        }
+
+        TableMeta find(String name) {
+            TableMeta found = null;
+            for (TableMeta candidate : tables.getOrDefault(name.toLowerCase(Locale.ROOT), List.of())) {
+                if (found == null || name.equals(candidate.ref().name())) found = candidate;
+            }
+            return found;
+        }
+
+        void put(TableMeta meta) {
+            List<TableMeta> list = tables.computeIfAbsent(meta.ref().name().toLowerCase(Locale.ROOT), ignored -> new ArrayList<>());
+            list.removeIf(existing -> existing.ref().name().equals(meta.ref().name()));
+            list.add(meta);
         }
     }
 
     /**
-     * 补齐缺失列并返回最新列元数据，供改列和校验复用。
+     * 补齐缺失列，返回是否执行了 DDL（调用方据此重读该表）。
      * 多个缺失列合并为一条 ALTER，避免不能 INSTANT 加列时每列重建一次整表。
      */
-    private static Map<String, Column> ensureColumns(Connection connection, TableRef reference, Table table,
-                                                     SchemaMode mode,
-                                                     SchemaSqlExecutor executor) throws SQLException {
-        Map<String, Column> actual = readColumns(connection, reference);
+    private static boolean ensureColumns(Connection connection, TableMeta meta, Table table,
+                                         SchemaMode mode,
+                                         SchemaSqlExecutor executor) throws SQLException {
+        Map<String, Column> actual = meta.columns();
         List<Column> missing = new ArrayList<>();
         for (Column expected : table.columns()) {
             if (actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) continue;
@@ -289,23 +440,18 @@ public final class MysqlSchemaManager {
             }
             missing.add(expected);
         }
-        if (missing.isEmpty()) return actual;
+        if (missing.isEmpty()) return false;
         try {
             executor.execute(addColumnsSql(table.name(), missing));
         } catch (SQLException error) {
             // Another application instance may have added the same columns after our metadata read.
-            Map<String, Column> current = readColumns(connection, reference);
-            if (!missing.stream().allMatch(column -> current.containsKey(column.name().toLowerCase(Locale.ROOT)))) {
+            TableMeta current = Snapshot.load(connection, meta.ref().name()).find(meta.ref().name());
+            if (current == null || !missing.stream().allMatch(column ->
+                    current.columns().containsKey(column.name().toLowerCase(Locale.ROOT)))) {
                 throw error;
             }
         }
-        actual = readColumns(connection, reference);
-        for (Column expected : table.columns()) {
-            if (!actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) {
-                throw SchemaErrors.missing("mysql", table.name() + "." + expected.name(), mode);
-            }
-        }
-        return actual;
+        return true;
     }
 
     private static boolean alterColumns(Connection connection, TableRef reference, Table table,
@@ -409,33 +555,6 @@ public final class MysqlSchemaManager {
         }
     }
 
-    private static Map<String, Column> readColumns(Connection connection, TableRef reference) throws SQLException {
-        Set<String> primary = new HashSet<>();
-        try (var rows = connection.getMetaData().getPrimaryKeys(
-                reference.catalog(), reference.schema(), reference.name())) {
-            while (rows.next()) primary.add(rows.getString("COLUMN_NAME").toLowerCase(Locale.ROOT));
-        }
-        return readColumns(connection, reference, primary);
-    }
-
-    private static Map<String, Column> readColumns(Connection connection, TableRef reference,
-                                                    Set<String> primary) throws SQLException {
-        Map<String, Column> actual = new HashMap<>();
-        DatabaseMetaData metadata = connection.getMetaData();
-        try (var rows = metadata.getColumns(reference.catalog(), reference.schema(), reference.name(), "%")) {
-            while (rows.next()) {
-                // JDBC 表名参数是 pattern，名称中的下划线不能匹配到其他表。
-                if (!reference.name().equals(rows.getString("TABLE_NAME"))) continue;
-                String name = rows.getString("COLUMN_NAME");
-                StorageType type = jdbcStorageType(rows.getInt("DATA_TYPE"), rows.getString("TYPE_NAME"));
-                actual.put(name.toLowerCase(Locale.ROOT),
-                        new Column(name, type, primary.contains(name.toLowerCase(Locale.ROOT)),
-                                rows.getInt("COLUMN_SIZE"), false, ""));
-            }
-        }
-        return actual;
-    }
-
     private static IllegalStateException incompatibleColumn(Table table, Column expected, Column actual,
                                                             SchemaMode mode, boolean alterColumnType) {
         return SchemaErrors.column("mysql", table.name(), diagnosticColumn(expected),
@@ -447,14 +566,13 @@ public final class MysqlSchemaManager {
                 SchemaErrors.textType(column.type().ddl, column.textLength()), column.primary(), column.textLength());
     }
 
-    private static void ensureIndexes(Connection connection, TableRef reference, Table table,
-                                      SchemaMode mode,
-                                      SchemaSqlExecutor executor) throws SQLException {
-        if (table.indexes().isEmpty()) return;
-        Map<String, ActualIndex> actual = readIndexes(connection, reference);
+    /** 创建缺失索引，返回是否尝试过 DDL（调用方重读后用 verifyIndexes 复核）。 */
+    private static boolean ensureIndexes(TableMeta meta, Table table, SchemaMode mode,
+                                         SchemaSqlExecutor executor) throws SQLException {
+        if (table.indexes().isEmpty()) return false;
         boolean attempted = false;
         for (EntityIndexResolver.Definition expected : table.indexes()) {
-            ActualIndex found = actual.get(expected.name().toLowerCase(Locale.ROOT));
+            ActualIndex found = meta.indexes().get(expected.name().toLowerCase(Locale.ROOT));
             if (found == null) {
                 if (mode == SchemaMode.VALIDATE) {
                     throw SchemaErrors.missing("mysql", table.name() + " 索引 " + expected.name(), mode);
@@ -465,42 +583,15 @@ public final class MysqlSchemaManager {
                 validateIndex(table.name(), expected, found);
             }
         }
-        if (attempted) {
-            actual = readIndexes(connection, reference);
-            for (EntityIndexResolver.Definition expected : table.indexes()) {
-                ActualIndex found = actual.get(expected.name().toLowerCase(Locale.ROOT));
-                if (found == null) throw SchemaErrors.missing("mysql", table.name() + " 索引 " + expected.name(), mode);
-                validateIndex(table.name(), expected, found);
-            }
-        }
+        return attempted;
     }
 
-    private static Map<String, ActualIndex> readIndexes(Connection connection, TableRef table) throws SQLException {
-        final class Builder {
-            final TreeMap<Short, String> columns = new TreeMap<>();
-            boolean unique;
-            boolean ascending = true;
+    private static void verifyIndexes(Map<String, ActualIndex> actual, Table table, SchemaMode mode) {
+        for (EntityIndexResolver.Definition expected : table.indexes()) {
+            ActualIndex found = actual.get(expected.name().toLowerCase(Locale.ROOT));
+            if (found == null) throw SchemaErrors.missing("mysql", table.name() + " 索引 " + expected.name(), mode);
+            validateIndex(table.name(), expected, found);
         }
-        Map<String, Builder> builders = new HashMap<>();
-        try (var rows = connection.getMetaData().getIndexInfo(
-                table.catalog(), table.schema(), table.name(), false, false)) {
-            while (rows.next()) {
-                String name = rows.getString("INDEX_NAME");
-                if (name == null) continue;
-                Builder builder = builders.computeIfAbsent(name.toLowerCase(Locale.ROOT), ignored -> new Builder());
-                builder.unique = !rows.getBoolean("NON_UNIQUE");
-                short position = rows.getShort("ORDINAL_POSITION");
-                if (position > 0) {
-                    String column = rows.getString("COLUMN_NAME");
-                    builder.columns.put(position, column == null ? "<expression>" : column);
-                    if ("D".equalsIgnoreCase(rows.getString("ASC_OR_DESC"))) builder.ascending = false;
-                }
-            }
-        }
-        Map<String, ActualIndex> indexes = new HashMap<>();
-        builders.forEach((name, builder) -> indexes.put(name,
-                new ActualIndex(List.copyOf(builder.columns.values()), builder.unique, builder.ascending)));
-        return indexes;
     }
 
     private static void createIndex(String table, EntityIndexResolver.Definition index,
@@ -537,19 +628,22 @@ public final class MysqlSchemaManager {
         return true;
     }
 
-    private static StorageType jdbcStorageType(int type, String typeName) {
-        String normalized = typeName == null ? "" : typeName.toUpperCase(Locale.ROOT);
-        if (normalized.contains("TEXT") || normalized.equals("JSON")) return StorageType.TEXT;
-        return switch (type) {
-            case Types.BOOLEAN, Types.BIT, Types.TINYINT -> StorageType.BOOLEAN;
-            case Types.SMALLINT, Types.INTEGER -> StorageType.INTEGER;
-            case Types.BIGINT -> StorageType.BIGINT;
-            case Types.REAL, Types.FLOAT, Types.DOUBLE -> StorageType.REAL;
-            case Types.DATE -> StorageType.DATE;
-            case Types.TIME -> StorageType.TIME;
-            case Types.TIMESTAMP -> StorageType.DATETIME;
-            case Types.CHAR, Types.VARCHAR, Types.NCHAR, Types.NVARCHAR -> StorageType.STRING;
-            case Types.LONGVARCHAR, Types.LONGNVARCHAR, Types.CLOB, Types.NCLOB -> StorageType.TEXT;
+    /**
+     * information_schema.COLUMNS.DATA_TYPE 到存储类别的映射，与原先按 Connector/J JDBC 类型的归类一致：
+     * TINYINT/BIT 视为布尔，YEAR 按 DATE，ENUM/SET 按字符串；DECIMAL、二进制等返回 null（校验时视为不兼容）。
+     */
+    private static StorageType dataTypeStorage(String dataType) {
+        String normalized = dataType == null ? "" : dataType.toLowerCase(Locale.ROOT);
+        if (normalized.contains("text") || normalized.equals("json")) return StorageType.TEXT;
+        return switch (normalized) {
+            case "bit", "tinyint", "bool", "boolean" -> StorageType.BOOLEAN;
+            case "smallint", "mediumint", "int", "integer" -> StorageType.INTEGER;
+            case "bigint" -> StorageType.BIGINT;
+            case "float", "double", "real" -> StorageType.REAL;
+            case "date", "year" -> StorageType.DATE;
+            case "time" -> StorageType.TIME;
+            case "datetime", "timestamp" -> StorageType.DATETIME;
+            case "char", "varchar", "enum", "set" -> StorageType.STRING;
             default -> null;
         };
     }

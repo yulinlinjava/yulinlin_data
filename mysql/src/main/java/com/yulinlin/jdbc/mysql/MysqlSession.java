@@ -58,13 +58,19 @@ public class MysqlSession extends JdbcSession {
             // 限制 DDL 等待元数据锁的时间，结束后恢复，避免池化连接带着修改后的会话变量回到业务。
             long previousLockWait = sessionLockWaitTimeout(statement);
             statement.execute("SET SESSION lock_wait_timeout = " + schemaLockWaitTimeout);
+            SchemaInitTimer timer = new SchemaInitTimer();
+            boolean success = false;
             try {
-                for (Class<?> entity : entities) {
-                    schemaManager.ensureTable(connection, entity, isMapUnderscoreToCamelCase(), schemaMode, alterColumnType,
-                            sql -> executeSchemaSql(statement, sql));
-                }
+                // 整库预读一次元数据，再逐个实体内存比对；往返次数与表数量无关。
+                MysqlSchemaManager.InitStats stats = schemaManager.ensureTables(connection, entities,
+                        isMapUnderscoreToCamelCase(), schemaMode, alterColumnType, timer.executor(statement));
+                timer.metadata(stats.metadataMillis());
+                timer.managed(stats.tables());
+                stats.slowest().forEach(table -> timer.tableMillis(table.table(), table.millis()));
+                success = true;
             } finally {
                 statement.execute("SET SESSION lock_wait_timeout = " + previousLockWait);
+                timer.finish(entities.size(), success);
             }
         } catch (RuntimeException error) {
             throw error;

@@ -152,6 +152,67 @@ public class JdbcSession extends AbstractJdbcSession implements TransactionSessi
         }
     }
 
+    /** 计时日志使用的表名：@JoinTable 的 value，未声明时用类名。 */
+    protected static String entityTableName(Class<?> entity) {
+        var table = com.yulinlin.data.lang.reflection.AnnotationUtil.findAnnotation(
+                entity, com.yulinlin.data.core.anno.JoinTable.class);
+        return table != null && !table.value().isBlank() ? table.value() : entity.getSimpleName();
+    }
+
+    /**
+     * 启动表结构初始化计时：统计 DDL 条数、管理表数和各表耗时，结束时打印一行汇总，
+     * 用于判断启动慢是否来自表结构检查。失败时同样打印已耗时间。
+     */
+    protected final class SchemaInitTimer {
+        private final long started = System.nanoTime();
+        private final Map<String, Long> tables = new HashMap<>();
+        private int managed;
+        private int ddl;
+        private long metadataMillis = -1;
+
+        /** 子类位于其他包，构造器须显式 public（protected 内部类的默认构造器不可从子类 new）。 */
+        public SchemaInitTimer() { }
+
+        /** 包装 DDL 执行并计数，保留原有表结构日志。 */
+        public com.yulinlin.jdbc.schema.SchemaSqlExecutor executor(Statement statement) {
+            return sql -> {
+                ddl++;
+                executeSchemaSql(statement, sql);
+            };
+        }
+
+        public long start() { return System.nanoTime(); }
+
+        /** 记录一张表的处理耗时；ensureTable 返回 false（非自动建表实体）时不计入。 */
+        public void table(String name, long nanoStart, boolean handled) {
+            if (!handled) return;
+            managed++;
+            tables.merge(name, (System.nanoTime() - nanoStart) / 1_000_000, Long::sum);
+        }
+
+        public void metadata(long millis) { metadataMillis = millis; }
+
+        public void managed(int count) { managed = count; }
+
+        public void tableMillis(String name, long millis) { tables.merge(name, millis, Long::sum); }
+
+        public void finish(int entities, boolean success) {
+            long total = (System.nanoTime() - started) / 1_000_000;
+            String slowest = tables.entrySet().stream()
+                    .sorted(Map.Entry.<String, Long>comparingByValue().reversed()).limit(5)
+                    .map(entry -> entry.getKey() + "=" + entry.getValue() + "ms")
+                    .collect(java.util.stream.Collectors.joining(", "));
+            String metadata = metadataMillis >= 0 ? "元数据预读 " + metadataMillis + " ms，" : "";
+            if (success) {
+                log.info("[{}][表结构] 初始化完成：扫描实体 {} 个，管理表 {} 张，执行 DDL {} 条，{}总耗时 {} ms；最慢：{}",
+                        group(), entities, managed, ddl, metadata, total, slowest.isEmpty() ? "无" : slowest);
+            } else {
+                log.warn("[{}][表结构] 初始化失败：已处理表 {} 张，执行 DDL {} 条，{}已耗时 {} ms",
+                        group(), managed, ddl, metadata, total);
+            }
+        }
+    }
+
 
 
 

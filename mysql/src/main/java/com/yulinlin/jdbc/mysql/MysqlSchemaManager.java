@@ -84,14 +84,31 @@ public final class MysqlSchemaManager {
                 actual = findTable(connection, table.name());
                 if (actual == null) throw SchemaErrors.missing("mysql", table.name(), mode);
             }
-            ensureColumns(connection, actual, table, mode, executor);
-            if (alterColumnType && mode == SchemaMode.CREATE) alterColumns(connection, actual, table, executor);
-            validate(connection, actual, table, mode, alterColumnType);
+            Map<String, Column> columns = ensureColumns(connection, actual, table, mode, executor);
+            if (alterColumnType && mode == SchemaMode.CREATE && alterColumns(connection, actual, table, columns, executor)) {
+                columns = readColumns(connection, actual);
+            }
+            validate(columns, table, mode, alterColumnType);
             ensureIndexes(connection, actual, table, mode, executor);
             return true;
         } catch (SQLException error) {
+            if (isLockWaitTimeout(error)) {
+                throw new IllegalStateException(SchemaErrors.message("mysql", table.name() + "（实体 " + entity.getName() + "）",
+                        "等待表元数据锁超时：其他连接正在使用该表（未结束的事务、长查询、旧应用实例或数据库客户端），DDL 无法执行\n数据库原始原因："
+                                + error.getMessage(),
+                        "执行 SHOW PROCESSLIST 查找状态为 Waiting for table metadata lock 之外、仍持有该表的会话，"
+                                + "结束对应事务或停止旧实例后重启；如需更长等待，调大 yulinlin.mysql.schema-lock-wait-timeout"), error);
+            }
             throw SchemaErrors.failure("mysql", table.name() + "（实体 " + entity.getName() + "）", error);
         }
+    }
+
+    /** MySQL ER_LOCK_WAIT_TIMEOUT；包装后的 SQLException 保留原错误码。 */
+    private static boolean isLockWaitTimeout(Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof SQLException sql && sql.getErrorCode() == 1205) return true;
+        }
+        return false;
     }
 
     /** Returns the exact initial DDL used by MysqlSession without touching the database. */
@@ -228,29 +245,40 @@ public final class MysqlSchemaManager {
                 + (column.description().isBlank() ? "" : " COMMENT " + stringLiteral(column.description()));
     }
 
-    private static String addColumnSql(String table, Column column) {
-        return "ALTER TABLE " + quote(table) + " ADD COLUMN " + columnDefinition(column);
+    private static String addColumnsSql(String table, List<Column> columns) {
+        StringJoiner clauses = new StringJoiner(", ");
+        for (Column column : columns) clauses.add("ADD COLUMN " + columnDefinition(column));
+        return "ALTER TABLE " + quote(table) + " " + clauses;
     }
 
+    /** 只按表名查询当前库，不再为每个实体列出整个库的所有表；名称比较保持大小写不敏感。 */
     private static TableRef findTable(Connection connection, String name) throws SQLException {
-        DatabaseMetaData metadata = connection.getMetaData();
-        String catalog = connection.getCatalog();
-        try (var rows = metadata.getTables(catalog, null, "%", new String[]{"TABLE"})) {
-            while (rows.next()) {
-                if (name.equalsIgnoreCase(rows.getString("TABLE_NAME"))) {
-                    return new TableRef(rows.getString("TABLE_CAT"), rows.getString("TABLE_SCHEM"),
-                            rows.getString("TABLE_NAME"));
+        String sql = "SELECT TABLE_SCHEMA, TABLE_NAME FROM information_schema.TABLES "
+                + "WHERE TABLE_SCHEMA = COALESCE(?, DATABASE()) AND TABLE_TYPE = 'BASE TABLE' "
+                + "AND LOWER(TABLE_NAME) = LOWER(?)";
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, connection.getCatalog());
+            statement.setString(2, name);
+            try (var rows = statement.executeQuery()) {
+                TableRef found = null;
+                while (rows.next()) {
+                    TableRef candidate = new TableRef(rows.getString(1), null, rows.getString(2));
+                    if (found == null || name.equals(candidate.name())) found = candidate;
                 }
+                return found;
             }
         }
-        return null;
     }
 
-    private static void ensureColumns(Connection connection, TableRef reference, Table table,
-                                      SchemaMode mode,
-                                      SchemaSqlExecutor executor) throws SQLException {
+    /**
+     * 补齐缺失列并返回最新列元数据，供改列和校验复用。
+     * 多个缺失列合并为一条 ALTER，避免不能 INSTANT 加列时每列重建一次整表。
+     */
+    private static Map<String, Column> ensureColumns(Connection connection, TableRef reference, Table table,
+                                                     SchemaMode mode,
+                                                     SchemaSqlExecutor executor) throws SQLException {
         Map<String, Column> actual = readColumns(connection, reference);
-        boolean changed = false;
+        List<Column> missing = new ArrayList<>();
         for (Column expected : table.columns()) {
             if (actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) continue;
             if (expected.primary()) {
@@ -259,29 +287,30 @@ public final class MysqlSchemaManager {
             if (mode == SchemaMode.VALIDATE) {
                 throw incompatibleColumn(table, expected, null, mode, false);
             }
-            try {
-                executor.execute(addColumnSql(table.name(), expected));
-            } catch (SQLException error) {
-                // Another application instance may have added the same column after our metadata read.
-                if (!readColumns(connection, reference).containsKey(expected.name().toLowerCase(Locale.ROOT))) {
-                    throw error;
-                }
-            }
-            changed = true;
+            missing.add(expected);
         }
-        if (changed) {
-            actual = readColumns(connection, reference);
-            for (Column expected : table.columns()) {
-                if (!actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) {
-                    throw SchemaErrors.missing("mysql", table.name() + "." + expected.name(), mode);
-                }
+        if (missing.isEmpty()) return actual;
+        try {
+            executor.execute(addColumnsSql(table.name(), missing));
+        } catch (SQLException error) {
+            // Another application instance may have added the same columns after our metadata read.
+            Map<String, Column> current = readColumns(connection, reference);
+            if (!missing.stream().allMatch(column -> current.containsKey(column.name().toLowerCase(Locale.ROOT)))) {
+                throw error;
             }
         }
+        actual = readColumns(connection, reference);
+        for (Column expected : table.columns()) {
+            if (!actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) {
+                throw SchemaErrors.missing("mysql", table.name() + "." + expected.name(), mode);
+            }
+        }
+        return actual;
     }
 
-    private static void alterColumns(Connection connection, TableRef reference, Table table,
-                                     SchemaSqlExecutor executor) throws SQLException {
-        Map<String, Column> actual = readColumns(connection, reference);
+    private static boolean alterColumns(Connection connection, TableRef reference, Table table,
+                                        Map<String, Column> actual,
+                                        SchemaSqlExecutor executor) throws SQLException {
         if (actual.values().stream().filter(Column::primary).count()
                 != table.columns().stream().filter(Column::primary).count())
             throw SchemaErrors.primary("mysql", table.name());
@@ -296,6 +325,7 @@ public final class MysqlSchemaManager {
             statements.add(alterColumnSql(connection, reference, expected, found));
         }
         for (String sql : statements) SchemaColumnAlter.execute(executor, sql);
+        return !statements.isEmpty();
     }
 
     private static String alterColumnSql(Connection connection, TableRef reference,
@@ -363,14 +393,8 @@ public final class MysqlSchemaManager {
         return "'" + text.replace("'", "''") + "'";
     }
 
-    private static void validate(Connection connection, TableRef reference, Table expected,
-                                 SchemaMode mode, boolean alterColumnType) throws SQLException {
-        DatabaseMetaData metadata = connection.getMetaData();
-        Set<String> primary = new HashSet<>();
-        try (var rows = metadata.getPrimaryKeys(reference.catalog(), reference.schema(), reference.name())) {
-            while (rows.next()) primary.add(rows.getString("COLUMN_NAME").toLowerCase(Locale.ROOT));
-        }
-        Map<String, Column> actual = readColumns(connection, reference, primary);
+    private static void validate(Map<String, Column> actual, Table expected,
+                                 SchemaMode mode, boolean alterColumnType) {
         for (Column column : expected.columns()) {
             Column found = actual.get(column.name().toLowerCase(Locale.ROOT));
             // 显式长度是所需容量：已有列更长可兼容，不自动缩短或扩容。
@@ -380,7 +404,7 @@ public final class MysqlSchemaManager {
             }
         }
         long expectedPrimary = expected.columns().stream().filter(Column::primary).count();
-        if (primary.size() != expectedPrimary) {
+        if (actual.values().stream().filter(Column::primary).count() != expectedPrimary) {
             throw SchemaErrors.primary("mysql", expected.name());
         }
     }

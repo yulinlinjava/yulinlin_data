@@ -20,6 +20,7 @@ public class MysqlSession extends JdbcSession {
     private final MysqlSchemaManager schemaManager = new MysqlSchemaManager();
     private volatile SchemaMode schemaMode = SchemaMode.NONE;
     private volatile boolean alterColumnType;
+    private volatile int schemaLockWaitTimeout = 10;
 
     public MysqlSession(DataSource dataSource) {
         super(dataSource);
@@ -32,11 +33,19 @@ public class MysqlSession extends JdbcSession {
         }
         schemaMode = properties.getSchemaMode();
         alterColumnType = properties.isAlterColumnType();
+        schemaLockWaitTimeout = properties.getSchemaLockWaitTimeout();
     }
 
     @Override
     public List<String> createTableSql(Class<?> entityClass) {
         return schemaManager.createTableSql(entityClass, isMapUnderscoreToCamelCase());
+    }
+
+    private static long sessionLockWaitTimeout(Statement statement) throws java.sql.SQLException {
+        try (var rows = statement.executeQuery("SELECT @@SESSION.lock_wait_timeout")) {
+            if (!rows.next()) throw new java.sql.SQLException("无法读取 MySQL lock_wait_timeout");
+            return rows.getLong(1);
+        }
     }
 
     /** Uses a dedicated startup connection, never a business transaction connection. */
@@ -46,9 +55,16 @@ public class MysqlSession extends JdbcSession {
                 || entities == null || entities.isEmpty()) return;
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
-            for (Class<?> entity : entities) {
-                schemaManager.ensureTable(connection, entity, isMapUnderscoreToCamelCase(), schemaMode, alterColumnType,
-                        sql -> executeSchemaSql(statement, sql));
+            // 限制 DDL 等待元数据锁的时间，结束后恢复，避免池化连接带着修改后的会话变量回到业务。
+            long previousLockWait = sessionLockWaitTimeout(statement);
+            statement.execute("SET SESSION lock_wait_timeout = " + schemaLockWaitTimeout);
+            try {
+                for (Class<?> entity : entities) {
+                    schemaManager.ensureTable(connection, entity, isMapUnderscoreToCamelCase(), schemaMode, alterColumnType,
+                            sql -> executeSchemaSql(statement, sql));
+                }
+            } finally {
+                statement.execute("SET SESSION lock_wait_timeout = " + previousLockWait);
             }
         } catch (RuntimeException error) {
             throw error;

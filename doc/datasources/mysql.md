@@ -50,11 +50,14 @@ yulinlin:
     parallel-connections: 4
     execute-batch-size: 256
     schema-mode: CREATE
+    schema-lock-wait-timeout: 10 # 秒，启动 DDL 等待表元数据锁的上限，默认 10
     schema-packages:
       - demo.domain
 ```
 
 正常 Boot 自动配置链下无需框架启用注解。mysql 模块创建 `mysqlSessionFactory` 和 `mysqlSession`，默认 group 为 `mysql`。为兼容已有生产项目，`schema-mode` 默认 `NONE`；不需要框架管理结构时删除整个 `yulinlin.mysql` 段并由迁移脚本准备表。设为 `CREATE` 后，启动时递归扫描 `schema-packages`，创建缺失的表、普通列和声明索引，并校验已有结构；`VALIDATE` 只校验，缺失直接阻止启动。完整实体与 CRUD 见 [ORM 开发](../orm/README.md)。
+
+同一张表缺失的多列合并为一条 `ALTER TABLE ... ADD COLUMN a, ADD COLUMN b`，不能 INSTANT 加列时也只重建一次表。DDL 需要该表的独占元数据锁；其他会话有未结束事务、长查询或旧实例仍在使用该表时，启动最多等待 `schema-lock-wait-timeout` 秒（默认 10），超时则以“等待表元数据锁超时”中止启动，不再按 MySQL 默认值长时间挂起并阻塞后续访问该表的查询。用 `SHOW PROCESSLIST` 找到持有该表的会话并结束后重启。该设置只作用于结构初始化连接，结束后恢复原值。
 
 ## 日期时间编码
 

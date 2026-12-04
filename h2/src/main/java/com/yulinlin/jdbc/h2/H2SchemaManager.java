@@ -101,9 +101,11 @@ public final class H2SchemaManager {
                 throw SchemaErrors.problem("h2", table.name(), "同名对象不是可管理的普通表",
                         "请核对 schema、实体表名和现有对象类型；视图等对象应关闭 autoSchema，不能通过改列开关转换为表");
             }
-            ensureColumns(connection, actual, table, mode, executor);
-            if (alterColumnType && mode == SchemaMode.CREATE) alterColumns(connection, actual, table, executor);
-            validate(connection, actual, table, mode, alterColumnType);
+            Map<String, Column> columns = ensureColumns(connection, actual, table, mode, executor);
+            if (alterColumnType && mode == SchemaMode.CREATE && alterColumns(connection, actual, table, columns, executor)) {
+                columns = readColumns(connection, actual);
+            }
+            validate(columns, table, mode, alterColumnType);
             ensureIndexes(connection, actual, table, mode, executor);
             return true;
         } catch (SQLException error) {
@@ -233,8 +235,11 @@ public final class H2SchemaManager {
                 + (column.primary() ? " NOT NULL PRIMARY KEY" : "");
     }
 
-    private static String addColumnSql(String table, Column column) {
-        return "ALTER TABLE " + quote(table) + " ADD COLUMN IF NOT EXISTS " + columnDefinition(column);
+    /** H2 加列会复制整表数据，多个缺失列合并为一条 ALTER 只复制一次。 */
+    private static String addColumnsSql(String table, List<Column> columns) {
+        StringJoiner definitions = new StringJoiner(", ");
+        for (Column column : columns) definitions.add(columnDefinition(column));
+        return "ALTER TABLE " + quote(table) + " ADD (" + definitions + ")";
     }
 
     private static String commentSql(String table, Column column) {
@@ -242,25 +247,31 @@ public final class H2SchemaManager {
                 + " IS " + stringLiteral(column.description());
     }
 
+    /** 只按名称查询当前 schema 的对象，不再为每个实体列出全部对象；名称比较保持大小写不敏感，同名时优先精确匹配。 */
     private static TableRef findObject(Connection connection, String name) throws SQLException {
-        DatabaseMetaData metadata = connection.getMetaData();
-        String schema = connection.getSchema();
-        try (var rows = metadata.getTables(connection.getCatalog(), schema, "%", null)) {
-            while (rows.next()) {
-                if (name.equalsIgnoreCase(rows.getString("TABLE_NAME"))) {
-                    return new TableRef(rows.getString("TABLE_CAT"), rows.getString("TABLE_SCHEM"),
-                            rows.getString("TABLE_NAME"), rows.getString("TABLE_TYPE"));
+        String sql = "SELECT TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES "
+                + "WHERE TABLE_SCHEMA = ? AND LOWER(TABLE_NAME) = LOWER(?)";
+        try (var statement = connection.prepareStatement(sql)) {
+            statement.setString(1, connection.getSchema());
+            statement.setString(2, name);
+            try (var rows = statement.executeQuery()) {
+                TableRef found = null;
+                while (rows.next()) {
+                    TableRef candidate = new TableRef(rows.getString(1), rows.getString(2),
+                            rows.getString(3), rows.getString(4));
+                    if (found == null || name.equals(candidate.name())) found = candidate;
                 }
+                return found;
             }
         }
-        return null;
     }
 
-    private static void ensureColumns(Connection connection, TableRef reference, Table table,
-                                      SchemaMode mode,
-                                      SchemaSqlExecutor executor) throws SQLException {
+    /** 补齐缺失列并返回最新列元数据，供改列和校验复用。 */
+    private static Map<String, Column> ensureColumns(Connection connection, TableRef reference, Table table,
+                                                     SchemaMode mode,
+                                                     SchemaSqlExecutor executor) throws SQLException {
         Map<String, Column> actual = readColumns(connection, reference);
-        boolean changed = false;
+        List<Column> missing = new ArrayList<>();
         for (Column expected : table.columns()) {
             if (actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) continue;
             if (expected.primary() || mode == SchemaMode.VALIDATE) {
@@ -269,23 +280,33 @@ public final class H2SchemaManager {
             if (connection.isReadOnly()) {
                 throw SchemaErrors.readOnly("h2", table.name() + "." + expected.name());
             }
-            executor.execute(addColumnSql(table.name(), expected));
-            if (!expected.description().isBlank()) executor.execute(commentSql(table.name(), expected));
-            changed = true;
+            missing.add(expected);
         }
-        if (changed) {
-            actual = readColumns(connection, reference);
-            for (Column expected : table.columns()) {
-                if (!actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) {
-                    throw SchemaErrors.missing("h2", table.name() + "." + expected.name(), mode);
-                }
+        if (missing.isEmpty()) return actual;
+        try {
+            executor.execute(addColumnsSql(table.name(), missing));
+        } catch (SQLException error) {
+            // 合并语句不能带 IF NOT EXISTS；其他连接已补齐全部列时视为成功。
+            Map<String, Column> current = readColumns(connection, reference);
+            if (!missing.stream().allMatch(column -> current.containsKey(column.name().toLowerCase(Locale.ROOT)))) {
+                throw error;
             }
         }
+        for (Column column : missing) {
+            if (!column.description().isBlank()) executor.execute(commentSql(table.name(), column));
+        }
+        actual = readColumns(connection, reference);
+        for (Column expected : table.columns()) {
+            if (!actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) {
+                throw SchemaErrors.missing("h2", table.name() + "." + expected.name(), mode);
+            }
+        }
+        return actual;
     }
 
-    private static void alterColumns(Connection connection, TableRef reference, Table table,
-                                     SchemaSqlExecutor executor) throws SQLException {
-        Map<String, Column> actual = readColumns(connection, reference);
+    private static boolean alterColumns(Connection connection, TableRef reference, Table table,
+                                        Map<String, Column> actual,
+                                        SchemaSqlExecutor executor) throws SQLException {
         if (actual.values().stream().filter(Column::primary).count()
                 != table.columns().stream().filter(Column::primary).count())
             throw SchemaErrors.primary("h2", table.name());
@@ -303,16 +324,11 @@ public final class H2SchemaManager {
                     + " ALTER COLUMN " + quote(found.name()) + " SET DATA TYPE " + type);
         }
         for (String sql : statements) SchemaColumnAlter.execute(executor, sql);
+        return !statements.isEmpty();
     }
 
-    private static void validate(Connection connection, TableRef reference, Table expected,
-                                 SchemaMode mode, boolean alterColumnType) throws SQLException {
-        DatabaseMetaData metadata = connection.getMetaData();
-        Set<String> primary = new HashSet<>();
-        try (var rows = metadata.getPrimaryKeys(reference.catalog(), reference.schema(), reference.name())) {
-            while (rows.next()) primary.add(rows.getString("COLUMN_NAME").toLowerCase(Locale.ROOT));
-        }
-        Map<String, Column> actual = readColumns(connection, reference, primary);
+    private static void validate(Map<String, Column> actual, Table expected,
+                                 SchemaMode mode, boolean alterColumnType) {
         for (Column column : expected.columns()) {
             Column found = actual.get(column.name().toLowerCase(Locale.ROOT));
             // 显式长度是所需容量：已有列更长可兼容，不自动缩短或扩容。
@@ -322,7 +338,7 @@ public final class H2SchemaManager {
             }
         }
         long expectedPrimary = expected.columns().stream().filter(Column::primary).count();
-        if (primary.size() != expectedPrimary) {
+        if (actual.values().stream().filter(Column::primary).count() != expectedPrimary) {
             throw SchemaErrors.primary("h2", expected.name());
         }
     }

@@ -5,18 +5,21 @@ import com.yulinlin.data.core.node.AbstractMetaNode;
 import com.yulinlin.data.core.node.MetaNode;
 import com.yulinlin.data.core.parse.IParamsContext;
 import com.yulinlin.elasticsearch.enums.EsKeys;
+import com.yulinlin.data.lang.context.ThreadContexts;
+import com.yulinlin.data.lang.context.ThreadValue;
 
 public class AliasUtil {
 
-    private static ThreadLocal<Boolean> local = ThreadLocal.withInitial(() -> true);
+    /** 未设置时默认转换为列名；set(true) 等同于恢复默认并清除线程状态。 */
+    private static final ThreadValue<Boolean> local = ThreadContexts.value("EsAliasUtil.aliasOpen");
 
 
     public static void set(boolean open){
-        local.set(open);
+        local.set(open ? null : Boolean.FALSE);
     }
 
     public static String parse(String name, IParamsContext params) {
-        if(local.get()){
+        if(!Boolean.FALSE.equals(local.get())){
             return
                     params.toColumn(
                          name

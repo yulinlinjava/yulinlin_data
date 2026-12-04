@@ -27,11 +27,23 @@ public final class PostgresqlTestSupport {
         return (SqlNode) ((ParseResult) new PostgresqlParseManager().parse(node, context)).getRequest();
     }
 
+    /** 按文档要求的连接配置连接：URL 未指定 stringtype 时补上 stringtype=unspecified。 */
     public static Connection connect() throws Exception {
         Properties properties = new Properties();
+        if (!System.getProperty("pg.test.url").contains("stringtype=")) properties.setProperty("stringtype", "unspecified");
         properties.setProperty("user", System.getProperty("pg.test.user", "postgres"));
         properties.setProperty("password", System.getenv().getOrDefault("PG_TEST_PASSWORD", ""));
         return DriverManager.getConnection(System.getProperty("pg.test.url"), properties);
+    }
+
+    /** 驱动默认配置（字符串按 varchar 绑定），用于验证缺少 stringtype 时的提示。 */
+    public static Connection connectWithDriverDefaults() throws Exception {
+        Properties properties = new Properties();
+        properties.setProperty("user", System.getProperty("pg.test.user", "postgres"));
+        properties.setProperty("password", System.getenv().getOrDefault("PG_TEST_PASSWORD", ""));
+        properties.setProperty("stringtype", "varchar");
+        String url = System.getProperty("pg.test.url").replaceAll("([?&])stringtype=[^&]*&?", "$1").replaceAll("[?&]$", "");
+        return DriverManager.getConnection(url, properties);
     }
 
     public static PreparedStatement prepare(Connection connection, SqlNode sql) throws Exception {

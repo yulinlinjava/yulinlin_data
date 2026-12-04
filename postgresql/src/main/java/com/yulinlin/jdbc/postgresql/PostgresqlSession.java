@@ -2,6 +2,9 @@ package com.yulinlin.jdbc.postgresql;
 
 import com.yulinlin.data.core.schema.SchemaMode;
 import com.yulinlin.jdbc.session.JdbcSession;
+import org.postgresql.core.BaseConnection;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -13,6 +16,8 @@ import java.util.List;
 
 /** Shared JDBC execution with PostgreSQL parsers and driver-specific value handling. */
 public class PostgresqlSession extends JdbcSession {
+    private static final Logger log = LoggerFactory.getLogger(PostgresqlSession.class);
+
     @Override protected int selectEachFetchSize() { return 1000; }
 
     @Override protected AutoCloseable beginSelectEach(Connection connection) throws SQLException {
@@ -61,6 +66,7 @@ public class PostgresqlSession extends JdbcSession {
                 || entities == null || entities.isEmpty()) return;
         try (Connection connection = dataSource.getConnection();
              Statement statement = connection.createStatement()) {
+            warnIfStringsBoundAsVarchar(connection);
             SchemaInitTimer timer = new SchemaInitTimer();
             boolean success = false;
             try {
@@ -82,6 +88,23 @@ public class PostgresqlSession extends JdbcSession {
         }
     }
 
+
+    /**
+     * 驱动默认把字符串参数按 varchar 绑定，Map/对象字段写入 json、jsonb 列会失败。
+     * 启动时用建表连接顺带检查一次，只记日志，不改连接参数。
+     */
+    static boolean warnIfStringsBoundAsVarchar(Connection connection) {
+        try {
+            if (!connection.isWrapperFor(BaseConnection.class)) return false;
+            if (!connection.unwrap(BaseConnection.class).getStringVarcharFlag()) return false;
+        } catch (SQLException error) {
+            log.debug("无法读取 PostgreSQL 连接的 stringtype 设置", error);
+            return false;
+        }
+        log.warn("PostgreSQL 连接未设置 stringtype=unspecified：Map/对象字段写入 json、jsonb 列会报类型不匹配。"
+                + "请在 JDBC URL 末尾加上 ?stringtype=unspecified（或数据源属性 stringtype=unspecified），见 doc/datasources/postgresql.md");
+        return true;
+    }
 
     @Override protected Object readColumn(ResultSet rows, String label, int jdbcType) throws SQLException {
         if (jdbcType == Types.BOOLEAN || jdbcType == Types.BIT) {

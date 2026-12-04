@@ -4,6 +4,9 @@ import com.yulinlin.data.core.request.QueryRequest;
 import com.yulinlin.data.core.session.DataProperties;
 import com.yulinlin.data.core.session.SessionUtil;
 
+import com.yulinlin.data.lang.context.ThreadContexts;
+import com.yulinlin.data.lang.context.ThreadCounter;
+
 import java.util.List;
 
 public class EntityProxyService {
@@ -11,7 +14,7 @@ public class EntityProxyService {
     private final EntityProxyFactory factory;
     private final DataProperties properties;
     /** 注解方法的作用域开关，不保存事务上下文或代理修改记录。 */
-    private final ThreadLocal<Integer> autoUpdateDepth = ThreadLocal.withInitial(() -> 0);
+    private final ThreadCounter autoUpdateDepth = ThreadContexts.counter("EntityProxyService.autoUpdateDepth");
 
     private EntityProxyService(EntityProxyFactory factory, DataProperties properties) {
         this.factory = factory;
@@ -28,13 +31,11 @@ public class EntityProxyService {
     }
 
     public void enterAutoUpdate() {
-        autoUpdateDepth.set(autoUpdateDepth.get() + 1);
+        autoUpdateDepth.increment();
     }
 
     public void exitAutoUpdate() {
-        int depth = autoUpdateDepth.get();
-        if (depth <= 1) autoUpdateDepth.remove();
-        else autoUpdateDepth.set(depth - 1);
+        autoUpdateDepth.decrement();
     }
 
     public boolean isAutoUpdate(QueryRequest<?> request) {

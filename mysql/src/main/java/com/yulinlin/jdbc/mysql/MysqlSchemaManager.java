@@ -1,32 +1,20 @@
 package com.yulinlin.jdbc.mysql;
 
-import com.yulinlin.data.core.alias.AliasContent;
-import com.yulinlin.data.core.anno.JoinAggregations;
-import com.yulinlin.data.core.anno.JoinField;
-import com.yulinlin.data.core.anno.JoinLazy;
-import com.yulinlin.data.core.anno.JoinMeta;
-import com.yulinlin.data.core.anno.JoinMetrics;
-import com.yulinlin.data.core.anno.JoinQuery;
 import com.yulinlin.data.core.anno.JoinTable;
-import com.yulinlin.data.core.anno.JoinTableList;
 import com.yulinlin.data.core.anno.TextTypeEnum;
 import com.yulinlin.data.core.schema.SchemaMode;
-import com.yulinlin.data.lang.reflection.AnnotationUtil;
-import com.yulinlin.data.lang.reflection.ReflectionUtil;
 import com.yulinlin.data.lang.util.DateTime;
+import com.yulinlin.jdbc.schema.AbstractJdbcSchemaManager;
 import com.yulinlin.jdbc.schema.EntityIndexResolver;
 import com.yulinlin.jdbc.schema.SchemaSqlExecutor;
 import com.yulinlin.jdbc.schema.SchemaColumnAlter;
 import com.yulinlin.jdbc.schema.SchemaErrors;
 import com.yulinlin.jdbc.schema.TextColumnResolver;
 
-import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.Connection;
-import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
-import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -39,14 +27,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeMap;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** Creates and validates conservative MySQL tables from one schema owner per table. */
-public final class MysqlSchemaManager {
+public final class MysqlSchemaManager extends AbstractJdbcSchemaManager<MysqlSchemaManager.Table> {
     private enum StorageType {
         BOOLEAN("TINYINT(1)"), INTEGER("INT"), BIGINT("BIGINT"), REAL("DOUBLE"),
         DATE("DATE"), TIME("TIME"), DATETIME("DATETIME"),
@@ -55,19 +41,21 @@ public final class MysqlSchemaManager {
         StorageType(String ddl) { this.ddl = ddl; }
     }
 
-    private record EntityType(Class<?> type, boolean underscore) { }
     private record Column(String name, StorageType type, boolean primary, int textLength,
-                          boolean validateLength, String description) { }
-    private record Table(String name, List<Column> columns, List<EntityIndexResolver.Definition> indexes) { }
+                          boolean validateLength, String description) implements SchemaColumn {
+        @Override public Object storage() { return type; }
+    }
+    record Table(String name, List<Column> columns, List<EntityIndexResolver.Definition> indexes) { }
     private record TableRef(String catalog, String schema, String name) { }
-    private record ActualIndex(List<String> columns, boolean unique, boolean ascending) { }
     private record TableMeta(TableRef ref, Map<String, Column> columns, Map<String, ActualIndex> indexes) { }
 
     /** 一次启动结构初始化的耗时统计：管理表数、元数据预读耗时及最慢的几张表。 */
     public record InitStats(int tables, long metadataMillis, List<TableTime> slowest) { }
     public record TableTime(String table, long millis) { }
 
-    private final Map<EntityType, Optional<Table>> mappings = new ConcurrentHashMap<>();
+    public MysqlSchemaManager() {
+        super("mysql", "MySQL");
+    }
 
     public synchronized boolean ensureTable(Connection connection, Class<?> entity, boolean underscore,
                                             SchemaMode mode,
@@ -122,7 +110,7 @@ public final class MysqlSchemaManager {
     }
 
     /** snapshot 为 null 时只读取这一张表的元数据（3 次往返）。 */
-    private static boolean ensure(Connection connection, Class<?> entity, Table table, SchemaMode mode,
+    private boolean ensure(Connection connection, Class<?> entity, Table table, SchemaMode mode,
                                   boolean alterColumnType, SchemaSqlExecutor executor, Snapshot snapshot) {
         try {
             if (snapshot == null) snapshot = Snapshot.load(connection, table.name());
@@ -138,22 +126,20 @@ public final class MysqlSchemaManager {
             if (ensureColumns(connection, meta, table, mode, executor)) {
                 meta = reload(connection, snapshot, meta.ref().name());
                 if (meta == null) throw SchemaErrors.missing("mysql", table.name(), mode);
-                for (Column expected : table.columns()) {
-                    if (!meta.columns().containsKey(expected.name().toLowerCase(Locale.ROOT))) {
-                        throw SchemaErrors.missing("mysql", table.name() + "." + expected.name(), mode);
-                    }
-                }
+                requireColumns(table.name(), table.columns(), meta.columns(), mode);
             }
             if (alterColumnType && mode == SchemaMode.CREATE
                     && alterColumns(connection, meta.ref(), table, meta.columns(), executor)) {
                 meta = reload(connection, snapshot, meta.ref().name());
                 if (meta == null) throw SchemaErrors.missing("mysql", table.name(), mode);
             }
-            validate(meta.columns(), table, mode, alterColumnType);
-            if (ensureIndexes(meta, table, mode, executor)) {
+            validateColumns(table.name(), table.columns(), meta.columns(), mode, alterColumnType,
+                    MysqlSchemaManager::diagnosticColumn);
+            if (!table.indexes().isEmpty() && createMissingIndexes(table.name(), table.indexes(), meta.indexes(),
+                    mode, true, index -> createIndex(table.name(), index, executor))) {
                 meta = reload(connection, snapshot, meta.ref().name());
                 if (meta == null) throw SchemaErrors.missing("mysql", table.name(), mode);
-                verifyIndexes(meta.indexes(), table, mode);
+                verifyIndexes(table.name(), table.indexes(), meta.indexes(), mode);
             }
             return true;
         } catch (SQLException error) {
@@ -189,81 +175,30 @@ public final class MysqlSchemaManager {
         return table == null ? List.of() : createTableSql(table);
     }
 
-    private Table table(Class<?> entity, boolean underscore) {
-        if (entity == null) return null;
-        return mappings.computeIfAbsent(new EntityType(entity, underscore), key -> {
-            JoinTable annotation = AnnotationUtil.findAnnotation(key.type(), JoinTable.class);
-            return isSimpleTable(key.type(), annotation)
-                    ? Optional.of(describe(key.type(), annotation, key.underscore())) : Optional.empty();
-        }).orElse(null);
-    }
-
-    private static boolean isSimpleTable(Class<?> type, JoinTable table) {
-        return table != null && table.autoSchema() && !table.value().isBlank()
-                && table.left().isEmpty() && table.right().isEmpty() && table.on().isEmpty()
-                && AnnotationUtil.findAnnotation(type, JoinTableList.class) == null
-                && !type.isInterface() && !Modifier.isAbstract(type.getModifiers())
-                && ReflectionUtil.getAllDeclaredFields(type).stream().noneMatch(field ->
-                AnnotationUtil.findAnnotation(field, JoinAggregations.class) != null
-                        || AnnotationUtil.findAnnotation(field, JoinMetrics.class) != null);
-    }
-
-    private static Table describe(Class<?> entity, JoinTable table, boolean underscore) {
+    @Override
+    protected Table describe(Class<?> entity, JoinTable table, boolean underscore) {
         identifier(table.value());
-        AliasContent aliases = AliasContent.newInstance(entity, underscore);
-        Map<String, Column> columns = new TreeMap<>();
-        Map<String, String> persistentFields = new HashMap<>();
-        for (var field : ReflectionUtil.getAllDeclaredFields(entity)) {
-            if (Modifier.isStatic(field.getModifiers()) || Modifier.isTransient(field.getModifiers())
-                    || field.isSynthetic()) continue;
-            JoinField mapping = AnnotationUtil.findAnnotation(field, JoinField.class);
-            if (mapping != null && (!mapping.exist() || !mapping.function().isEmpty())) continue;
-            if (AnnotationUtil.findAnnotation(field, JoinQuery.class) != null
-                    || AnnotationUtil.findAnnotation(field, JoinLazy.class) != null) continue;
-            String name = aliases.toColumn(field.getName());
-            if (name.contains(".")) throw new IllegalArgumentException(
-                    "MySQL 字段映射包含表限定名；请使用普通列名并检查 @JoinField。实体：" + entity.getName() + ": " + name);
-            identifier(name);
-            JoinMeta meta = AnnotationUtil.findAnnotation(field, JoinMeta.class);
-            TextColumnResolver.Definition text = TextColumnResolver.resolve(field, mapping);
+        EntityFields fields = entityFields(entity, table.value(), underscore, MysqlSchemaManager::identifier);
+        List<Column> columns = new ArrayList<>();
+        for (EntityField field : fields.columns()) {
+            TextColumnResolver.Definition text = field.text();
             if (text.type() == TextTypeEnum.varchar && text.length() > 16_383) {
                 throw new IllegalArgumentException("MySQL utf8mb4 下声明的 VARCHAR 长度超过 16383；请减小 textLength 或改用 textType=text（不能用于主键）。字段："
-                        + entity.getName() + "." + field.getName());
+                        + entity.getName() + "." + field.field().getName());
             }
-            boolean primary = meta != null && meta.primaryKey();
-            StorageType type = storageType(field.getType(), text);
-            if (primary && type == StorageType.TEXT) {
+            StorageType type = storageType(field.field().getType(), text);
+            if (field.primary() && type == StorageType.TEXT) {
                 throw new IllegalArgumentException("MySQL 大文本列不能作为自动建表主键；请改用有界字符串或数字主键。字段："
-                        + table.value() + "." + name);
+                        + table.value() + "." + field.column());
             }
-            int textLength = primary && type == StorageType.STRING && text.length() == 0
-                    ? TextColumnResolver.DEFAULT_PRIMARY_KEY_LENGTH : text.length();
-            Column column = new Column(name, type, primary, textLength,
-                    text.explicitLength(), text.description());
-            if (columns.putIfAbsent(name.toLowerCase(Locale.ROOT), column) != null) {
-                throw new IllegalArgumentException("MySQL 存在重复列映射；请修正实体字段或 @JoinField(name)。列：" + table.value() + "." + name);
-            }
-            persistentFields.putIfAbsent(field.getName(), name);
-        }
-        if (columns.isEmpty()) throw new IllegalArgumentException("未找到持久化字段；请检查实体字段及 @JoinField(exist=false) 配置。实体：" + entity.getName());
-        if (columns.values().stream().filter(Column::primary).count() > 1) {
-            throw new IllegalArgumentException(
-                    "ORM 模型操作不支持复合主键；请仅保留一个主键字段，或使用自定义 SQL 管理复合主键表。实体：" + entity.getName());
+            columns.add(new Column(field.column(), type, field.primary(), field.textLength(type == StorageType.STRING),
+                    text.explicitLength(), text.description()));
         }
         List<EntityIndexResolver.Definition> indexes =
-                EntityIndexResolver.resolve(entity, table.value(), persistentFields);
-        Map<String, Column> byName = new HashMap<>();
-        columns.values().forEach(column -> byName.put(column.name().toLowerCase(Locale.ROOT), column));
-        for (EntityIndexResolver.Definition index : indexes) {
-            for (String name : index.columns()) {
-                Column column = byName.get(name.toLowerCase(Locale.ROOT));
-                if (column != null && column.type() == StorageType.TEXT) {
-                    throw new IllegalArgumentException("MySQL 自动 Schema 不支持 LONGTEXT 普通索引；请移除该 @JoinIndex 字段或手动设计索引。字段："
-                            + table.value() + "." + column.name());
-                }
-            }
-        }
-        return new Table(table.value(), List.copyOf(columns.values()), indexes);
+                EntityIndexResolver.resolve(entity, table.value(), fields.fieldColumns());
+        rejectIndexedColumns(table.value(), indexes, byName(columns), column -> column.type() == StorageType.TEXT,
+                "MySQL 自动 Schema 不支持 LONGTEXT 普通索引；请移除该 @JoinIndex 字段或手动设计索引。");
+        return new Table(table.value(), List.copyOf(columns), indexes);
     }
 
     private static StorageType storageType(Class<?> type, TextColumnResolver.Definition text) {
@@ -425,21 +360,11 @@ public final class MysqlSchemaManager {
      * 补齐缺失列，返回是否执行了 DDL（调用方据此重读该表）。
      * 多个缺失列合并为一条 ALTER，避免不能 INSTANT 加列时每列重建一次整表。
      */
-    private static boolean ensureColumns(Connection connection, TableMeta meta, Table table,
-                                         SchemaMode mode,
-                                         SchemaSqlExecutor executor) throws SQLException {
-        Map<String, Column> actual = meta.columns();
-        List<Column> missing = new ArrayList<>();
-        for (Column expected : table.columns()) {
-            if (actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) continue;
-            if (expected.primary()) {
-                throw incompatibleColumn(table, expected, null, mode, false);
-            }
-            if (mode == SchemaMode.VALIDATE) {
-                throw incompatibleColumn(table, expected, null, mode, false);
-            }
-            missing.add(expected);
-        }
+    private boolean ensureColumns(Connection connection, TableMeta meta, Table table,
+                                  SchemaMode mode,
+                                  SchemaSqlExecutor executor) throws SQLException {
+        List<Column> missing = missingColumns(table.name(), table.columns(), meta.columns(), mode,
+                MysqlSchemaManager::diagnosticColumn);
         if (missing.isEmpty()) return false;
         try {
             executor.execute(addColumnsSql(table.name(), missing));
@@ -454,19 +379,17 @@ public final class MysqlSchemaManager {
         return true;
     }
 
-    private static boolean alterColumns(Connection connection, TableRef reference, Table table,
-                                        Map<String, Column> actual,
-                                        SchemaSqlExecutor executor) throws SQLException {
-        if (actual.values().stream().filter(Column::primary).count()
-                != table.columns().stream().filter(Column::primary).count())
-            throw SchemaErrors.primary("mysql", table.name());
+    private boolean alterColumns(Connection connection, TableRef reference, Table table,
+                                 Map<String, Column> actual,
+                                 SchemaSqlExecutor executor) throws SQLException {
+        requirePrimaryCount(table.name(), table.columns(), actual);
         List<String> statements = new ArrayList<>();
         for (Column expected : table.columns()) {
-            Column found = actual.get(expected.name().toLowerCase(Locale.ROOT));
+            Column found = actual.get(key(expected.name()));
             if (found == null || found.primary() != expected.primary())
-                throw incompatibleColumn(table, expected, found, SchemaMode.CREATE, true);
-            if (found.type() == expected.type()
-                    && (!expected.validateLength() || found.textLength() >= expected.textLength())) continue;
+                throw incompatibleColumn(table.name(), expected, found, SchemaMode.CREATE, true,
+                        MysqlSchemaManager::diagnosticColumn);
+            if (!needsAlter(expected, found)) continue;
             SchemaColumnAlter.check("mysql", connection, reference.catalog(), reference.schema(), reference.name(), found.name());
             statements.add(alterColumnSql(connection, reference, expected, found));
         }
@@ -539,59 +462,9 @@ public final class MysqlSchemaManager {
         return "'" + text.replace("'", "''") + "'";
     }
 
-    private static void validate(Map<String, Column> actual, Table expected,
-                                 SchemaMode mode, boolean alterColumnType) {
-        for (Column column : expected.columns()) {
-            Column found = actual.get(column.name().toLowerCase(Locale.ROOT));
-            // 显式长度是所需容量：已有列更长可兼容，不自动缩短或扩容。
-            if (found == null || found.type() != column.type() || found.primary() != column.primary()
-                    || column.validateLength() && found.textLength() < column.textLength()) {
-                throw incompatibleColumn(expected, column, found, mode, alterColumnType);
-            }
-        }
-        long expectedPrimary = expected.columns().stream().filter(Column::primary).count();
-        if (actual.values().stream().filter(Column::primary).count() != expectedPrimary) {
-            throw SchemaErrors.primary("mysql", expected.name());
-        }
-    }
-
-    private static IllegalStateException incompatibleColumn(Table table, Column expected, Column actual,
-                                                            SchemaMode mode, boolean alterColumnType) {
-        return SchemaErrors.column("mysql", table.name(), diagnosticColumn(expected),
-                actual == null ? null : diagnosticColumn(actual), mode, alterColumnType);
-    }
-
     private static SchemaErrors.Column diagnosticColumn(Column column) {
         return new SchemaErrors.Column(column.name(), column.type().name(),
                 SchemaErrors.textType(column.type().ddl, column.textLength()), column.primary(), column.textLength());
-    }
-
-    /** 创建缺失索引，返回是否尝试过 DDL（调用方重读后用 verifyIndexes 复核）。 */
-    private static boolean ensureIndexes(TableMeta meta, Table table, SchemaMode mode,
-                                         SchemaSqlExecutor executor) throws SQLException {
-        if (table.indexes().isEmpty()) return false;
-        boolean attempted = false;
-        for (EntityIndexResolver.Definition expected : table.indexes()) {
-            ActualIndex found = meta.indexes().get(expected.name().toLowerCase(Locale.ROOT));
-            if (found == null) {
-                if (mode == SchemaMode.VALIDATE) {
-                    throw SchemaErrors.missing("mysql", table.name() + " 索引 " + expected.name(), mode);
-                }
-                createIndex(table.name(), expected, executor);
-                attempted = true;
-            } else {
-                validateIndex(table.name(), expected, found);
-            }
-        }
-        return attempted;
-    }
-
-    private static void verifyIndexes(Map<String, ActualIndex> actual, Table table, SchemaMode mode) {
-        for (EntityIndexResolver.Definition expected : table.indexes()) {
-            ActualIndex found = actual.get(expected.name().toLowerCase(Locale.ROOT));
-            if (found == null) throw SchemaErrors.missing("mysql", table.name() + " 索引 " + expected.name(), mode);
-            validateIndex(table.name(), expected, found);
-        }
     }
 
     private static void createIndex(String table, EntityIndexResolver.Definition index,
@@ -610,22 +483,6 @@ public final class MysqlSchemaManager {
                 .collect(java.util.stream.Collectors.joining(", "));
         return "CREATE " + (index.unique() ? "UNIQUE " : "") + "INDEX " + quote(index.name())
                 + " ON " + quote(table) + " (" + columns + ")";
-    }
-
-    private static void validateIndex(String table, EntityIndexResolver.Definition expected, ActualIndex actual) {
-        if (expected.unique() != actual.unique() || !actual.ascending()
-                || !sameColumns(expected.columns(), actual.columns())) {
-            throw SchemaErrors.index("mysql", table + "." + expected.name(), expected.columns(), expected.unique(),
-                    actual.columns(), actual.unique(), actual.ascending());
-        }
-    }
-
-    private static boolean sameColumns(List<String> left, List<String> right) {
-        if (left.size() != right.size()) return false;
-        for (int index = 0; index < left.size(); index++) {
-            if (!left.get(index).equalsIgnoreCase(right.get(index))) return false;
-        }
-        return true;
     }
 
     /**

@@ -14,7 +14,6 @@ import com.yulinlin.data.core.wrapper.ISelectWrapper;
 import com.yulinlin.data.lang.lambda.LambdaPropertyFunction;
 import com.yulinlin.data.lang.reflection.ReflectionUtil;
 import com.yulinlin.data.lang.util.Page;
-import lombok.SneakyThrows;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -80,13 +79,11 @@ public class BaseModelSelectWrapper<E>
         return request.getEntityClass();
     }
 
-    @SneakyThrows
     public E selectOne(){
         page(1,1);
         return request.selectOne();
 
     }
-    @SneakyThrows
     public List<E> selectList(){
         return  request.selectList();
     }
@@ -101,17 +98,14 @@ public class BaseModelSelectWrapper<E>
         return selectPage();
     }
 
-    @SneakyThrows
     public Page<E> selectPage(){
        return request.selectPage();
     }
 
-    @SneakyThrows
     public int count(){
         return request.count();
     }
 
-    @SneakyThrows
     public <K> Map<K,E> selectByMap(String key){
         return (Map<K,E>)request.selectByMap(key);
 
@@ -119,7 +113,6 @@ public class BaseModelSelectWrapper<E>
     }
 
 
-    @SneakyThrows
     public <K> Map<K,List<E>> selectByGroup(String key){
         return (Map<K,List<E>>)request.selectByGroup(key);
     }

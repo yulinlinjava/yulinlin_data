@@ -1,26 +1,16 @@
 package com.yulinlin.jdbc.postgresql;
 
-import com.yulinlin.data.core.alias.AliasContent;
-import com.yulinlin.data.core.anno.JoinAggregations;
-import com.yulinlin.data.core.anno.JoinField;
-import com.yulinlin.data.core.anno.JoinLazy;
-import com.yulinlin.data.core.anno.JoinMeta;
-import com.yulinlin.data.core.anno.JoinMetrics;
-import com.yulinlin.data.core.anno.JoinQuery;
 import com.yulinlin.data.core.anno.JoinTable;
-import com.yulinlin.data.core.anno.JoinTableList;
 import com.yulinlin.data.core.anno.TextTypeEnum;
 import com.yulinlin.data.core.schema.SchemaMode;
-import com.yulinlin.data.lang.reflection.AnnotationUtil;
-import com.yulinlin.data.lang.reflection.ReflectionUtil;
 import com.yulinlin.data.lang.util.DateTime;
+import com.yulinlin.jdbc.schema.AbstractJdbcSchemaManager;
 import com.yulinlin.jdbc.schema.EntityIndexResolver;
 import com.yulinlin.jdbc.schema.SchemaSqlExecutor;
 import com.yulinlin.jdbc.schema.SchemaColumnAlter;
 import com.yulinlin.jdbc.schema.SchemaErrors;
 import com.yulinlin.jdbc.schema.TextColumnResolver;
 
-import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
@@ -40,15 +30,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeMap;
 import java.util.HexFormat;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** Creates and validates conservative PostgreSQL tables from one schema owner per table. */
-public final class PostgresqlSchemaManager {
+public final class PostgresqlSchemaManager extends AbstractJdbcSchemaManager<PostgresqlSchemaManager.Table> {
     private enum StorageType {
         BOOLEAN("BOOLEAN"), INTEGER("INTEGER"), BIGINT("BIGINT"), REAL("DOUBLE PRECISION"),
         DATE("DATE"), TIME("TIME WITHOUT TIME ZONE"), DATETIME("TIMESTAMP WITHOUT TIME ZONE"),
@@ -57,15 +45,17 @@ public final class PostgresqlSchemaManager {
         StorageType(String ddl) { this.ddl = ddl; }
     }
 
-    private record EntityType(Class<?> type, boolean underscore) { }
     private record Column(String name, StorageType type, boolean primary, int textLength,
-                          boolean validateLength, String description, boolean fullText) { }
-    private record Table(String schema, String name, List<Column> columns,
-                         List<EntityIndexResolver.Definition> indexes) { }
+                          boolean validateLength, String description, boolean fullText) implements SchemaColumn {
+        @Override public Object storage() { return type; }
+    }
+    record Table(String schema, String name, List<Column> columns,
+                 List<EntityIndexResolver.Definition> indexes) { }
     private record TableRef(String catalog, String schema, String name, String type) { }
-    private record ActualIndex(List<String> columns, boolean unique, boolean ascending) { }
 
-    private final Map<EntityType, Optional<Table>> mappings = new ConcurrentHashMap<>();
+    public PostgresqlSchemaManager() {
+        super("postgresql", "PostgreSQL");
+    }
 
     public synchronized boolean ensureTable(Connection connection, Class<?> entity, boolean underscore,
                                             SchemaMode mode,
@@ -108,8 +98,15 @@ public final class PostgresqlSchemaManager {
             }
             ensureColumns(connection, actual, table, mode, executor);
             if (alterColumnType && mode == SchemaMode.CREATE) alterColumns(connection, actual, table, executor);
-            validate(connection, actual, table, mode, alterColumnType);
-            ensureIndexes(connection, actual, table, mode, executor);
+            validateColumns(displayName(table), table.columns(), readColumns(connection, actual), mode, alterColumnType,
+                    PostgresqlSchemaManager::diagnosticColumn);
+            if (!table.indexes().isEmpty()) {
+                SchemaSqlExecutor ddl = executor;
+                if (createMissingIndexes(displayName(table), table.indexes(), readIndexes(connection, actual), mode, true,
+                        index -> ddl.execute(createIndexSql(table, index)))) {
+                    verifyIndexes(displayName(table), table.indexes(), readIndexes(connection, actual), mode);
+                }
+            }
             ensureFullTextIndexes(connection, actual, table, mode, fullText, executor);
             return true;
         } catch (SQLException error) {
@@ -128,82 +125,31 @@ public final class PostgresqlSchemaManager {
         return table == null ? List.of() : createTableSql(table, fullText);
     }
 
-    private Table table(Class<?> entity, boolean underscore) {
-        if (entity == null) return null;
-        return mappings.computeIfAbsent(new EntityType(entity, underscore), key -> {
-            JoinTable annotation = AnnotationUtil.findAnnotation(key.type(), JoinTable.class);
-            return isSimpleTable(key.type(), annotation)
-                    ? Optional.of(describe(key.type(), annotation, key.underscore())) : Optional.empty();
-        }).orElse(null);
-    }
-
-    private static boolean isSimpleTable(Class<?> type, JoinTable table) {
-        return table != null && table.autoSchema() && !table.value().isBlank()
-                && table.left().isEmpty() && table.right().isEmpty() && table.on().isEmpty()
-                && AnnotationUtil.findAnnotation(type, JoinTableList.class) == null
-                && !type.isInterface() && !Modifier.isAbstract(type.getModifiers())
-                && ReflectionUtil.getAllDeclaredFields(type).stream().noneMatch(field ->
-                AnnotationUtil.findAnnotation(field, JoinAggregations.class) != null
-                        || AnnotationUtil.findAnnotation(field, JoinMetrics.class) != null);
-    }
-
-    private static Table describe(Class<?> entity, JoinTable table, boolean underscore) {
+    @Override
+    protected Table describe(Class<?> entity, JoinTable table, boolean underscore) {
         String[] tableName = tableName(table.value());
-        AliasContent aliases = AliasContent.newInstance(entity, underscore);
-        Map<String, Column> columns = new TreeMap<>();
-        Map<String, String> persistentFields = new HashMap<>();
-        for (var field : ReflectionUtil.getAllDeclaredFields(entity)) {
-            if (Modifier.isStatic(field.getModifiers()) || Modifier.isTransient(field.getModifiers())
-                    || field.isSynthetic()) continue;
-            JoinField mapping = AnnotationUtil.findAnnotation(field, JoinField.class);
-            if (mapping != null && (!mapping.exist() || !mapping.function().isEmpty())) continue;
-            if (AnnotationUtil.findAnnotation(field, JoinQuery.class) != null
-                    || AnnotationUtil.findAnnotation(field, JoinLazy.class) != null) continue;
-            String name = aliases.toColumn(field.getName());
-            if (name.contains(".")) throw new IllegalArgumentException(
-                    "PostgreSQL 字段映射包含表限定名；请使用普通列名并检查 @JoinField。实体：" + entity.getName() + ": " + name);
-            identifier(name);
-            JoinMeta meta = AnnotationUtil.findAnnotation(field, JoinMeta.class);
-            TextColumnResolver.Definition text = TextColumnResolver.resolve(field, mapping);
-            boolean primary = meta != null && meta.primaryKey();
-            StorageType type = storageType(field.getType(), text);
-            boolean fullText = mapping != null && mapping.fullText();
+        EntityFields fields = entityFields(entity, table.value(), underscore, PostgresqlSchemaManager::identifier);
+        List<Column> columns = new ArrayList<>();
+        for (EntityField field : fields.columns()) {
+            TextColumnResolver.Definition text = field.text();
+            StorageType type = storageType(field.field().getType(), text);
+            boolean fullText = field.mapping() != null && field.mapping().fullText();
             if (fullText && type != StorageType.STRING && type != StorageType.TEXT) {
                 throw new IllegalArgumentException("PostgreSQL 全文索引要求文本字段；请修正字段类型或移除 fullText=true。字段："
-                        + entity.getName() + "." + field.getName());
+                        + entity.getName() + "." + field.field().getName());
             }
-            if (primary && type == StorageType.TEXT) {
+            if (field.primary() && type == StorageType.TEXT) {
                 throw new IllegalArgumentException("PostgreSQL 自动 Schema 不支持大文本主键；请改用有界字符串或数字主键。字段："
-                        + table.value() + "." + name);
+                        + table.value() + "." + field.column());
             }
-            int textLength = primary && type == StorageType.STRING && text.length() == 0
-                    ? TextColumnResolver.DEFAULT_PRIMARY_KEY_LENGTH : text.length();
-            Column column = new Column(name, type, primary, textLength,
-                    text.explicitLength(), text.description(), fullText);
-            if (columns.putIfAbsent(name.toLowerCase(Locale.ROOT), column) != null) {
-                throw new IllegalArgumentException("PostgreSQL 存在重复列映射；请修正实体字段或 @JoinField(name)。列：" + table.value() + "." + name);
-            }
-            persistentFields.putIfAbsent(field.getName(), name);
-        }
-        if (columns.isEmpty()) throw new IllegalArgumentException("未找到持久化字段；请检查实体字段及 @JoinField(exist=false) 配置。实体：" + entity.getName());
-        if (columns.values().stream().filter(Column::primary).count() > 1) {
-            throw new IllegalArgumentException(
-                    "ORM 模型操作不支持复合主键；请仅保留一个主键字段，或使用自定义 SQL 管理复合主键表。实体：" + entity.getName());
+            columns.add(new Column(field.column(), type, field.primary(), field.textLength(type == StorageType.STRING),
+                    text.explicitLength(), text.description(), fullText));
         }
         List<EntityIndexResolver.Definition> indexes =
-                EntityIndexResolver.resolve(entity, tableName[1], persistentFields);
-        Map<String, Column> byName = new HashMap<>();
-        columns.values().forEach(column -> byName.put(column.name().toLowerCase(Locale.ROOT), column));
-        for (EntityIndexResolver.Definition index : indexes) {
-            for (String name : index.columns()) {
-                Column column = byName.get(name.toLowerCase(Locale.ROOT));
-                if (column != null && column.type() == StorageType.TEXT) {
-                    throw new IllegalArgumentException("PostgreSQL 自动 Schema 不支持 TEXT 普通索引；请移除该 @JoinIndex 字段，按用途选择全文索引或手动管理。字段："
-                            + table.value() + "." + column.name());
-                }
-            }
-        }
-        return new Table(tableName[0], tableName[1], List.copyOf(columns.values()), indexes);
+                EntityIndexResolver.resolve(entity, tableName[1], fields.fieldColumns());
+        rejectIndexedColumns(table.value(), indexes, byName(columns), column -> column.type() == StorageType.TEXT,
+                "PostgreSQL 自动 Schema 不支持 TEXT 普通索引；请移除该 @JoinIndex 字段，按用途选择全文索引或手动管理。");
+        return new Table(tableName[0], tableName[1], List.copyOf(columns), indexes);
     }
 
     private static String[] tableName(String value) {
@@ -297,43 +243,31 @@ public final class PostgresqlSchemaManager {
         return null;
     }
 
-    private static void ensureColumns(Connection connection, TableRef reference, Table table,
-                                      SchemaMode mode,
-                                      SchemaSqlExecutor executor) throws SQLException {
-        Map<String, Column> actual = readColumns(connection, reference);
-        boolean changed = false;
-        for (Column expected : table.columns()) {
-            if (actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) continue;
-            if (expected.primary() || mode == SchemaMode.VALIDATE) {
-                throw incompatibleColumn(table, expected, null, mode, false);
-            }
-            executor.execute(addColumnSql(table, expected));
-            if (!expected.description().isBlank()) executor.execute(commentSql(table, expected));
-            changed = true;
+    /** PostgreSQL 加列只改目录（无默认值时不重写表），逐列执行；IF NOT EXISTS 兼容多实例并发。 */
+    private void ensureColumns(Connection connection, TableRef reference, Table table,
+                               SchemaMode mode,
+                               SchemaSqlExecutor executor) throws SQLException {
+        List<Column> missing = missingColumns(displayName(table), table.columns(), readColumns(connection, reference),
+                mode, PostgresqlSchemaManager::diagnosticColumn);
+        if (missing.isEmpty()) return;
+        for (Column column : missing) {
+            executor.execute(addColumnSql(table, column));
+            if (!column.description().isBlank()) executor.execute(commentSql(table, column));
         }
-        if (changed) {
-            actual = readColumns(connection, reference);
-            for (Column expected : table.columns()) {
-                if (!actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) {
-                    throw SchemaErrors.missing("postgresql", displayName(table) + "." + expected.name(), mode);
-                }
-            }
-        }
+        requireColumns(displayName(table), table.columns(), readColumns(connection, reference), mode);
     }
 
-    private static void alterColumns(Connection connection, TableRef reference, Table table,
-                                     SchemaSqlExecutor executor) throws SQLException {
+    private void alterColumns(Connection connection, TableRef reference, Table table,
+                              SchemaSqlExecutor executor) throws SQLException {
         Map<String, Column> actual = readColumns(connection, reference);
-        if (actual.values().stream().filter(Column::primary).count()
-                != table.columns().stream().filter(Column::primary).count())
-            throw SchemaErrors.primary("postgresql", displayName(table));
+        requirePrimaryCount(displayName(table), table.columns(), actual);
         List<String> statements = new ArrayList<>();
         for (Column expected : table.columns()) {
-            Column found = actual.get(expected.name().toLowerCase(Locale.ROOT));
+            Column found = actual.get(key(expected.name()));
             if (found == null || found.primary() != expected.primary())
-                throw incompatibleColumn(table, expected, found, SchemaMode.CREATE, true);
-            if (found.type() == expected.type()
-                    && (!expected.validateLength() || found.textLength() >= expected.textLength())) continue;
+                throw incompatibleColumn(displayName(table), expected, found, SchemaMode.CREATE, true,
+                        PostgresqlSchemaManager::diagnosticColumn);
+            if (!needsAlter(expected, found)) continue;
             SchemaColumnAlter.check("postgresql", connection, reference.catalog(), reference.schema(), reference.name(), found.name());
             String type = expected.type() == StorageType.STRING && expected.textLength() > 0
                     ? "VARCHAR(" + expected.textLength() + ")" : expected.type().ddl;
@@ -345,24 +279,6 @@ public final class PostgresqlSchemaManager {
         }
         // 不删除默认值/约束；数据库无法自动适配它们时直接失败，由用户手动迁移。
         for (String sql : statements) SchemaColumnAlter.execute(executor, sql);
-    }
-
-    private static void validate(Connection connection, TableRef reference, Table expected,
-                                 SchemaMode mode, boolean alterColumnType) throws SQLException {
-        Set<String> primary = readPrimaryKeys(connection, reference);
-        Map<String, Column> actual = readColumns(connection, reference, primary);
-        for (Column column : expected.columns()) {
-            Column found = actual.get(column.name().toLowerCase(Locale.ROOT));
-            // 显式长度是所需容量：已有列更长可兼容，不自动缩短或扩容。
-            if (found == null || found.type() != column.type() || found.primary() != column.primary()
-                    || column.validateLength() && found.textLength() < column.textLength()) {
-                throw incompatibleColumn(expected, column, found, mode, alterColumnType);
-            }
-        }
-        long expectedPrimary = expected.columns().stream().filter(Column::primary).count();
-        if (primary.size() != expectedPrimary) {
-            throw SchemaErrors.primary("postgresql", displayName(expected));
-        }
     }
 
     private static Set<String> readPrimaryKeys(Connection connection, TableRef reference) throws SQLException {
@@ -395,45 +311,9 @@ public final class PostgresqlSchemaManager {
         return actual;
     }
 
-    private static IllegalStateException incompatibleColumn(Table table, Column expected, Column actual,
-                                                            SchemaMode mode, boolean alterColumnType) {
-        return SchemaErrors.column("postgresql", displayName(table), diagnosticColumn(expected),
-                actual == null ? null : diagnosticColumn(actual), mode, alterColumnType);
-    }
-
     private static SchemaErrors.Column diagnosticColumn(Column column) {
         return new SchemaErrors.Column(column.name(), column.type().name(),
                 SchemaErrors.textType(column.type().ddl, column.textLength()), column.primary(), column.textLength());
-    }
-
-    private static void ensureIndexes(Connection connection, TableRef reference, Table table,
-                                      SchemaMode mode,
-                                      SchemaSqlExecutor executor) throws SQLException {
-        if (table.indexes().isEmpty()) return;
-        Map<String, ActualIndex> actual = readIndexes(connection, reference);
-        boolean changed = false;
-        for (EntityIndexResolver.Definition expected : table.indexes()) {
-            ActualIndex found = actual.get(expected.name().toLowerCase(Locale.ROOT));
-            if (found == null) {
-                if (mode == SchemaMode.VALIDATE) {
-                    throw SchemaErrors.missing("postgresql", displayName(table) + " 索引 " + expected.name(), mode);
-                }
-                executor.execute(createIndexSql(table, expected));
-                changed = true;
-            } else {
-                validateIndex(table, expected, found);
-            }
-        }
-        if (changed) {
-            actual = readIndexes(connection, reference);
-            for (EntityIndexResolver.Definition expected : table.indexes()) {
-                ActualIndex found = actual.get(expected.name().toLowerCase(Locale.ROOT));
-                if (found == null) {
-                    throw SchemaErrors.missing("postgresql", displayName(table) + " 索引 " + expected.name(), mode);
-                }
-                validateIndex(table, expected, found);
-            }
-        }
     }
 
     private static void ensureFullTextIndexes(Connection connection, TableRef reference, Table table,
@@ -542,22 +422,6 @@ public final class PostgresqlSchemaManager {
         } catch (NoSuchAlgorithmException error) {
             throw new IllegalStateException("运行环境缺少 SHA-256 算法，无法生成稳定索引名；请检查 JDK 安装及安全提供者", error);
         }
-    }
-
-    private static void validateIndex(Table table, EntityIndexResolver.Definition expected, ActualIndex actual) {
-        if (expected.unique() != actual.unique() || !actual.ascending()
-                || !sameColumns(expected.columns(), actual.columns())) {
-            throw SchemaErrors.index("postgresql", displayName(table) + "." + expected.name(),
-                    expected.columns(), expected.unique(), actual.columns(), actual.unique(), actual.ascending());
-        }
-    }
-
-    private static boolean sameColumns(List<String> left, List<String> right) {
-        if (left.size() != right.size()) return false;
-        for (int index = 0; index < left.size(); index++) {
-            if (!left.get(index).equalsIgnoreCase(right.get(index))) return false;
-        }
-        return true;
     }
 
     private static StorageType jdbcStorageType(int type, String typeName) {

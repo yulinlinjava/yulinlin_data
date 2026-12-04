@@ -1,6 +1,5 @@
 package com.yulinlin.data.lang.reflection;
 
-import lombok.SneakyThrows;
 import org.springframework.cglib.proxy.Callback;
 import org.springframework.cglib.proxy.Enhancer;
 
@@ -22,7 +21,6 @@ public class ProxyUtil {
         return source;
     }
 
-    @SneakyThrows
     //得到代理类型
     public static Class getProxyClass(Class clazz) {
         String name = clazz.getName();
@@ -32,8 +30,12 @@ public class ProxyUtil {
         }
 
         name =  name.substring(0,i);
-
-        return Class.forName(name);
+        try {
+            // 使用代理类自身的类加载器，避免在多类加载器（如 DevTools、容器）中找不到原类。
+            return Class.forName(name, false, clazz.getClassLoader());
+        } catch (ClassNotFoundException e) {
+            throw new IllegalStateException("无法从代理类解析原始类型：" + clazz.getName(), e);
+        }
 
     }
 

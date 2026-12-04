@@ -1,6 +1,5 @@
 package com.yulinlin.data.lang.util;
 
-import lombok.SneakyThrows;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.reflect.Field;
@@ -42,7 +41,6 @@ public class GenericClass extends BaseGeneric {
      * 转换字段
      * @return
      */
-    @SneakyThrows
     public  GenericField asField(String name) {
 
         Class entity =  getRawType();

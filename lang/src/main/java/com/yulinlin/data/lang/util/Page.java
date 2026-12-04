@@ -143,15 +143,4 @@ public class Page<E>  implements Iterable<E>{
         return new Page<>(list);
     }
 
-    public static void main(String[] args) {
-        Page<Integer> of = Page.of(Arrays.asList(1, 2, 3, 4, 5, 6));
-
-        for(int i = 0;i<100;i++){
-            Page<Integer> random = of.random(3);
-            System.out.println(random.list.toString());
-        }
-
-        int a = 0;
-
-    }
 }

@@ -216,6 +216,7 @@ public class JdbcSession extends AbstractJdbcSession implements TransactionSessi
 
 
 
+    // 执行链透明传播：驱动/客户端受检异常原样交给事务边界和调用方，不在此包装。
     @SneakyThrows
 
     protected Integer executeUpdateNode(Connection connection, List<ParseResult> list) {
@@ -373,6 +374,7 @@ public class JdbcSession extends AbstractJdbcSession implements TransactionSessi
 
 
 
+    // 执行链透明传播：驱动/客户端受检异常原样交给事务边界和调用方，不在此包装。
     @SneakyThrows
     public List<IDataBuffer> executeSelectNode(Connection connection, SqlNode node) {
         try (PreparedStatement statement = connection.prepareStatement(node.getSql())) {

@@ -5,6 +5,8 @@ import org.springframework.http.client.ClientHttpRequest;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 
+import com.yulinlin.data.lang.context.ThreadContexts;
+import com.yulinlin.data.lang.context.ThreadValue;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,7 +24,7 @@ final class HttpRequestFactory implements ClientHttpRequestFactory, AutoCloseabl
     private final HttpClient httpClient;
     private final boolean owned;
     private final Duration defaultTimeout;
-    private final ThreadLocal<Duration> requestTimeout = new ThreadLocal<>();
+    private final ThreadValue<Duration> requestTimeout = ThreadContexts.value("HttpRequestFactory.requestTimeout");
 
     HttpRequestFactory(Duration timeout, HttpClient httpClient) {
         this.defaultTimeout = requirePositiveTimeout(timeout);
@@ -40,14 +42,8 @@ final class HttpRequestFactory implements ClientHttpRequestFactory, AutoCloseabl
     }
 
     <T> T withTimeout(Duration timeout, Supplier<T> operation) {
-        Duration previous = requestTimeout.get();
-        if (timeout == null) requestTimeout.remove();
-        else requestTimeout.set(requirePositiveTimeout(timeout));
-        try {
+        try (var ignored = requestTimeout.open(timeout == null ? null : requirePositiveTimeout(timeout))) {
             return operation.get();
-        } finally {
-            if (previous == null) requestTimeout.remove();
-            else requestTimeout.set(previous);
         }
     }
 

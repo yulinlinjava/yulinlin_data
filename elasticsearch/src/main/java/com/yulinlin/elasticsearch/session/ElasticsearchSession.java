@@ -54,6 +54,7 @@ public class ElasticsearchSession extends AbstractSession  {
         schemaManager.initialize(client, entityClasses, isMapUnderscoreToCamelCase(), mode);
     }
 
+    // 执行链透明传播：驱动/客户端受检异常原样交给事务边界和调用方，不在此包装。
     @SneakyThrows
     @Override
     protected IDataBuffer executeCount(ParseResult request) {
@@ -85,6 +86,7 @@ public class ElasticsearchSession extends AbstractSession  {
         return executeSelect(request);
     }
 
+    // 执行链透明传播：驱动/客户端受检异常原样交给事务边界和调用方，不在此包装。
     @SneakyThrows
     @Override
     protected Integer executeUpdate(List<ParseResult> list,RequestType requestType) {
@@ -117,6 +119,7 @@ public class ElasticsearchSession extends AbstractSession  {
         return total;
     }
 
+    // 执行链透明传播：驱动/客户端受检异常原样交给事务边界和调用方，不在此包装。
     @SneakyThrows
     @Override
     protected List<IDataBuffer> executeSelect(ParseResult request) {
@@ -149,6 +152,7 @@ public class ElasticsearchSession extends AbstractSession  {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** 原生查询命令（见 EsCommandParse）：search 每条命中一行；aggregate 一行 {total, aggregations}；count 一行 {count}；mapping 每个索引一行 {index, mappings}。 */
+    // 执行链透明传播：驱动/客户端受检异常原样交给事务边界和调用方，不在此包装。
     @SneakyThrows
     private List<IDataBuffer> executeCommand(EsCommand command) {
         switch (command.kind()) {
@@ -205,6 +209,7 @@ public class ElasticsearchSession extends AbstractSession  {
         return parseJson(JsonpUtils.toJsonString(value, client._jsonpMapper()));
     }
 
+    // 执行链透明传播：驱动/客户端受检异常原样交给事务边界和调用方，不在此包装。
     @SneakyThrows
     private static Object parseJson(String json) {
         return JSON.readValue(json, Object.class);

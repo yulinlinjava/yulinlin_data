@@ -14,6 +14,8 @@ import java.net.URLEncoder;
 
 public class ResponseUtil {
 
+	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ResponseUtil.class);
+
 
 	public static HttpServletResponse getResponse() {
 		HttpServletResponse response = ((ServletRequestAttributes)RequestContextHolder.getRequestAttributes()).getResponse();
@@ -99,7 +101,8 @@ public class ResponseUtil {
 			out.write(obj);
 			out.flush();
 		} catch (IOException e) {
-			e.printStackTrace();
+			// 多为客户端提前断开，记录后继续，不影响服务端状态。
+			log.warn("写出响应失败：{}", e.toString());
 		} finally {
 			if(out != null) {
 				out.close();
@@ -142,8 +145,7 @@ public class ResponseUtil {
 					ImageIO.write(image, "JPEG", out);
 				    out.flush();
 				} catch (IOException e) {
-					// TODO Auto-generated catch block
-					e.printStackTrace();
+					log.warn("写出图片响应失败：{}", e.toString());
 				}finally {
 					try {
 						if(out != null) {
@@ -151,8 +153,7 @@ public class ResponseUtil {
 						}
 					
 					} catch (IOException e) {
-						// TODO Auto-generated catch block
-						e.printStackTrace();
+						log.debug("关闭响应输出流失败：{}", e.toString());
 					}
 				}
 			

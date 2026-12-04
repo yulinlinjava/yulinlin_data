@@ -1,7 +1,6 @@
 package com.yulinlin.starter.util;
 
 import com.yulinlin.data.lang.util.StringUtil;
-import lombok.SneakyThrows;
 import org.springframework.util.StreamUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -35,16 +34,16 @@ public class RequestUtil {
     }
 
 
-    @SneakyThrows
     public static byte[] getRequestBody(){
 
 
         HttpServletRequest request =  getRequest();
-
-
-        InputStream inputStream = request.getInputStream();
-
-       return StreamUtils.copyToByteArray(inputStream);
+        try {
+            InputStream inputStream = request.getInputStream();
+            return StreamUtils.copyToByteArray(inputStream);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException("读取请求体失败：" + request.getRequestURI(), e);
+        }
 
 
 

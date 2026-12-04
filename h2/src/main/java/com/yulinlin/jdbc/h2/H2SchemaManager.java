@@ -1,26 +1,16 @@
 package com.yulinlin.jdbc.h2;
 
-import com.yulinlin.data.core.alias.AliasContent;
-import com.yulinlin.data.core.anno.JoinAggregations;
-import com.yulinlin.data.core.anno.JoinField;
-import com.yulinlin.data.core.anno.JoinLazy;
-import com.yulinlin.data.core.anno.JoinMeta;
-import com.yulinlin.data.core.anno.JoinMetrics;
-import com.yulinlin.data.core.anno.JoinQuery;
 import com.yulinlin.data.core.anno.JoinTable;
-import com.yulinlin.data.core.anno.JoinTableList;
 import com.yulinlin.data.core.anno.TextTypeEnum;
 import com.yulinlin.data.core.schema.SchemaMode;
-import com.yulinlin.data.lang.reflection.AnnotationUtil;
-import com.yulinlin.data.lang.reflection.ReflectionUtil;
 import com.yulinlin.data.lang.util.DateTime;
+import com.yulinlin.jdbc.schema.AbstractJdbcSchemaManager;
 import com.yulinlin.jdbc.schema.EntityIndexResolver;
 import com.yulinlin.jdbc.schema.SchemaSqlExecutor;
 import com.yulinlin.jdbc.schema.SchemaColumnAlter;
 import com.yulinlin.jdbc.schema.SchemaErrors;
 import com.yulinlin.jdbc.schema.TextColumnResolver;
 
-import java.lang.reflect.Modifier;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
@@ -35,14 +25,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeMap;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** Describes simple entity tables and creates or validates them with H2 metadata. */
-public final class H2SchemaManager {
+public final class H2SchemaManager extends AbstractJdbcSchemaManager<H2SchemaManager.Table> {
     private enum StorageType {
         BOOLEAN("BOOLEAN"), INTEGER("INTEGER"), BIGINT("BIGINT"), REAL("DOUBLE PRECISION"),
         DATE("DATE"), TIME("TIME"), DATETIME("TIMESTAMP"),
@@ -50,26 +38,19 @@ public final class H2SchemaManager {
         private final String ddl;
         StorageType(String ddl) { this.ddl = ddl; }
     }
-    private record EntityType(Class<?> type, boolean underscore) { }
     private record Column(String name, StorageType type, boolean primary, int textLength,
-                          boolean validateLength, String description) { }
-    private record Table(String name, List<Column> columns, List<EntityIndexResolver.Definition> indexes) { }
+                          boolean validateLength, String description) implements SchemaColumn {
+        @Override public Object storage() { return type; }
+    }
+    record Table(String name, List<Column> columns, List<EntityIndexResolver.Definition> indexes) { }
     private record TableRef(String catalog, String schema, String name, String type) { }
-    private record ActualIndex(List<String> columns, boolean unique, boolean ascending) { }
 
-    private final Map<EntityType, Optional<Table>> mappings = new ConcurrentHashMap<>();
+    public H2SchemaManager() {
+        super("h2", "H2");
+    }
 
     boolean isTableEntity(Class<?> entity, boolean underscore) {
         return table(entity, underscore) != null;
-    }
-
-    private Table table(Class<?> entity, boolean underscore) {
-        if (entity == null) return null;
-        return mappings.computeIfAbsent(new EntityType(entity, underscore), key -> {
-            JoinTable annotation = AnnotationUtil.findAnnotation(key.type(), JoinTable.class);
-            return isSimpleTable(key.type(), annotation)
-                    ? Optional.of(describe(key.type(), annotation, key.underscore())) : Optional.empty();
-        }).orElse(null);
     }
 
     public synchronized boolean ensureTable(Connection connection, Class<?> entity, boolean underscore,
@@ -82,6 +63,7 @@ public final class H2SchemaManager {
                                             SchemaMode mode, boolean alterColumnType,
                                             SchemaSqlExecutor executor) {
         executor = SchemaErrors.executor("h2", executor);
+        SchemaSqlExecutor ddl = executor;
         Table table = table(entity, underscore);
         if (table == null || mode == SchemaMode.NONE) return false;
         try {
@@ -105,8 +87,12 @@ public final class H2SchemaManager {
             if (alterColumnType && mode == SchemaMode.CREATE && alterColumns(connection, actual, table, columns, executor)) {
                 columns = readColumns(connection, actual);
             }
-            validate(columns, table, mode, alterColumnType);
-            ensureIndexes(connection, actual, table, mode, executor);
+            validateColumns(table.name(), table.columns(), columns, mode, alterColumnType, H2SchemaManager::diagnosticColumn);
+            if (!table.indexes().isEmpty() && createMissingIndexes(table.name(), table.indexes(),
+                    readIndexes(connection, actual), mode, !connection.isReadOnly(),
+                    index -> createIndex(table.name(), index, ddl))) {
+                verifyIndexes(table.name(), table.indexes(), readIndexes(connection, actual), mode);
+            }
             return true;
         } catch (SQLException error) {
             throw SchemaErrors.failure("h2", table.name() + "（实体 " + entity.getName() + "）", error);
@@ -119,66 +105,26 @@ public final class H2SchemaManager {
         return table == null ? List.of() : createTableSql(table);
     }
 
-    private static boolean isSimpleTable(Class<?> type, JoinTable table) {
-        return table != null && table.autoSchema() && !table.value().isBlank() && table.left().isEmpty() && table.right().isEmpty()
-                && table.on().isEmpty() && AnnotationUtil.findAnnotation(type, JoinTableList.class) == null
-                && !type.isInterface() && !Modifier.isAbstract(type.getModifiers())
-                && ReflectionUtil.getAllDeclaredFields(type).stream().noneMatch(field ->
-                        AnnotationUtil.findAnnotation(field, JoinAggregations.class) != null
-                                || AnnotationUtil.findAnnotation(field, JoinMetrics.class) != null);
-    }
-
-    private static Table describe(Class<?> entity, JoinTable table, boolean underscore) {
+    @Override
+    protected Table describe(Class<?> entity, JoinTable table, boolean underscore) {
         identifier(table.value());
-        AliasContent aliases = AliasContent.newInstance(entity, underscore);
-        Map<String, Column> columns = new TreeMap<>();
-        Map<String, String> persistentFields = new HashMap<>();
-        for (var field : ReflectionUtil.getAllDeclaredFields(entity)) {
-            if (Modifier.isStatic(field.getModifiers()) || Modifier.isTransient(field.getModifiers()) || field.isSynthetic()) continue;
-            JoinField mapping = AnnotationUtil.findAnnotation(field, JoinField.class);
-            if (mapping != null && (!mapping.exist() || !mapping.function().isEmpty())) continue;
-            if (AnnotationUtil.findAnnotation(field, JoinQuery.class) != null
-                    || AnnotationUtil.findAnnotation(field, JoinLazy.class) != null) continue;
-            String name = aliases.toColumn(field.getName());
-            if (name.contains(".")) throw new IllegalArgumentException(
-                    "H2 字段映射包含表限定名；请使用普通列名并检查 @JoinField。实体：" + entity.getName() + ": " + name);
-            identifier(name);
-            JoinMeta meta = AnnotationUtil.findAnnotation(field, JoinMeta.class);
-            TextColumnResolver.Definition text = TextColumnResolver.resolve(field, mapping);
-            boolean primary = meta != null && meta.primaryKey();
-            StorageType type = storageType(field.getType(), text);
-            if (primary && type == StorageType.TEXT) {
+        EntityFields fields = entityFields(entity, table.value(), underscore, H2SchemaManager::identifier);
+        List<Column> columns = new ArrayList<>();
+        for (EntityField field : fields.columns()) {
+            TextColumnResolver.Definition text = field.text();
+            StorageType type = storageType(field.field().getType(), text);
+            if (field.primary() && type == StorageType.TEXT) {
                 throw new IllegalArgumentException("H2 大文本列不能作为自动建表主键；请改用有界字符串或数字主键。字段："
-                        + table.value() + "." + name);
+                        + table.value() + "." + field.column());
             }
-            int textLength = primary && type == StorageType.STRING && text.length() == 0
-                    ? TextColumnResolver.DEFAULT_PRIMARY_KEY_LENGTH : text.length();
-            Column column = new Column(name, type, primary, textLength,
-                    text.explicitLength(), text.description());
-            if (columns.putIfAbsent(name.toLowerCase(Locale.ROOT), column) != null) {
-                throw new IllegalArgumentException("H2 存在重复列映射；请修正实体字段或 @JoinField(name)。列：" + table.value() + "." + name);
-            }
-            persistentFields.putIfAbsent(field.getName(), name);
-        }
-        if (columns.isEmpty()) throw new IllegalArgumentException("未找到持久化字段；请检查实体字段及 @JoinField(exist=false) 配置。实体：" + entity.getName());
-        if (columns.values().stream().filter(Column::primary).count() > 1) {
-            throw new IllegalArgumentException(
-                    "ORM 模型操作不支持复合主键；请仅保留一个主键字段，或使用自定义 SQL 管理复合主键表。实体：" + entity.getName());
+            columns.add(new Column(field.column(), type, field.primary(), field.textLength(type == StorageType.STRING),
+                    text.explicitLength(), text.description()));
         }
         List<EntityIndexResolver.Definition> indexes =
-                EntityIndexResolver.resolve(entity, table.value(), persistentFields);
-        Map<String, Column> byName = new HashMap<>();
-        columns.values().forEach(column -> byName.put(column.name().toLowerCase(Locale.ROOT), column));
-        for (EntityIndexResolver.Definition index : indexes) {
-            for (String name : index.columns()) {
-                Column column = byName.get(name.toLowerCase(Locale.ROOT));
-                if (column != null && column.type() == StorageType.TEXT) {
-                    throw new IllegalArgumentException("H2 自动 Schema 不支持 CLOB 普通索引；请移除该 @JoinIndex 字段或手动设计索引。字段："
-                            + table.value() + "." + column.name());
-                }
-            }
-        }
-        return new Table(table.value(), List.copyOf(columns.values()), indexes);
+                EntityIndexResolver.resolve(entity, table.value(), fields.fieldColumns());
+        rejectIndexedColumns(table.value(), indexes, byName(columns), column -> column.type() == StorageType.TEXT,
+                "H2 自动 Schema 不支持 CLOB 普通索引；请移除该 @JoinIndex 字段或手动设计索引。");
+        return new Table(table.value(), List.copyOf(columns), indexes);
     }
 
     private static StorageType storageType(Class<?> type, TextColumnResolver.Definition text) {
@@ -267,22 +213,16 @@ public final class H2SchemaManager {
     }
 
     /** 补齐缺失列并返回最新列元数据，供改列和校验复用。 */
-    private static Map<String, Column> ensureColumns(Connection connection, TableRef reference, Table table,
-                                                     SchemaMode mode,
-                                                     SchemaSqlExecutor executor) throws SQLException {
+    private Map<String, Column> ensureColumns(Connection connection, TableRef reference, Table table,
+                                              SchemaMode mode,
+                                              SchemaSqlExecutor executor) throws SQLException {
         Map<String, Column> actual = readColumns(connection, reference);
-        List<Column> missing = new ArrayList<>();
-        for (Column expected : table.columns()) {
-            if (actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) continue;
-            if (expected.primary() || mode == SchemaMode.VALIDATE) {
-                throw incompatibleColumn(table, expected, null, mode, false);
-            }
-            if (connection.isReadOnly()) {
-                throw SchemaErrors.readOnly("h2", table.name() + "." + expected.name());
-            }
-            missing.add(expected);
-        }
+        List<Column> missing = missingColumns(table.name(), table.columns(), actual, mode,
+                H2SchemaManager::diagnosticColumn);
         if (missing.isEmpty()) return actual;
+        if (connection.isReadOnly()) {
+            throw SchemaErrors.readOnly("h2", table.name() + "." + missing.get(0).name());
+        }
         try {
             executor.execute(addColumnsSql(table.name(), missing));
         } catch (SQLException error) {
@@ -296,27 +236,21 @@ public final class H2SchemaManager {
             if (!column.description().isBlank()) executor.execute(commentSql(table.name(), column));
         }
         actual = readColumns(connection, reference);
-        for (Column expected : table.columns()) {
-            if (!actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) {
-                throw SchemaErrors.missing("h2", table.name() + "." + expected.name(), mode);
-            }
-        }
+        requireColumns(table.name(), table.columns(), actual, mode);
         return actual;
     }
 
-    private static boolean alterColumns(Connection connection, TableRef reference, Table table,
-                                        Map<String, Column> actual,
-                                        SchemaSqlExecutor executor) throws SQLException {
-        if (actual.values().stream().filter(Column::primary).count()
-                != table.columns().stream().filter(Column::primary).count())
-            throw SchemaErrors.primary("h2", table.name());
+    private boolean alterColumns(Connection connection, TableRef reference, Table table,
+                                 Map<String, Column> actual,
+                                 SchemaSqlExecutor executor) throws SQLException {
+        requirePrimaryCount(table.name(), table.columns(), actual);
         List<String> statements = new ArrayList<>();
         for (Column expected : table.columns()) {
-            Column found = actual.get(expected.name().toLowerCase(Locale.ROOT));
+            Column found = actual.get(key(expected.name()));
             if (found == null || found.primary() != expected.primary())
-                throw incompatibleColumn(table, expected, found, SchemaMode.CREATE, true);
-            if (found.type() == expected.type()
-                    && (!expected.validateLength() || found.textLength() >= expected.textLength())) continue;
+                throw incompatibleColumn(table.name(), expected, found, SchemaMode.CREATE, true,
+                        H2SchemaManager::diagnosticColumn);
+            if (!needsAlter(expected, found)) continue;
             SchemaColumnAlter.check("h2", connection, reference.catalog(), reference.schema(), reference.name(), found.name());
             String type = expected.type() == StorageType.STRING && expected.textLength() > 0
                     ? "CHARACTER VARYING(" + expected.textLength() + ")" : expected.type().ddl;
@@ -325,22 +259,6 @@ public final class H2SchemaManager {
         }
         for (String sql : statements) SchemaColumnAlter.execute(executor, sql);
         return !statements.isEmpty();
-    }
-
-    private static void validate(Map<String, Column> actual, Table expected,
-                                 SchemaMode mode, boolean alterColumnType) {
-        for (Column column : expected.columns()) {
-            Column found = actual.get(column.name().toLowerCase(Locale.ROOT));
-            // 显式长度是所需容量：已有列更长可兼容，不自动缩短或扩容。
-            if (found == null || found.type() != column.type() || found.primary() != column.primary()
-                    || column.validateLength() && found.textLength() < column.textLength()) {
-                throw incompatibleColumn(expected, column, found, mode, alterColumnType);
-            }
-        }
-        long expectedPrimary = expected.columns().stream().filter(Column::primary).count();
-        if (actual.values().stream().filter(Column::primary).count() != expectedPrimary) {
-            throw SchemaErrors.primary("h2", expected.name());
-        }
     }
 
     private static Map<String, Column> readColumns(Connection connection, TableRef reference) throws SQLException {
@@ -370,46 +288,9 @@ public final class H2SchemaManager {
         return actual;
     }
 
-    private static IllegalStateException incompatibleColumn(Table table, Column expected, Column actual,
-                                                            SchemaMode mode, boolean alterColumnType) {
-        return SchemaErrors.column("h2", table.name(), diagnosticColumn(expected),
-                actual == null ? null : diagnosticColumn(actual), mode, alterColumnType);
-    }
-
     private static SchemaErrors.Column diagnosticColumn(Column column) {
         return new SchemaErrors.Column(column.name(), column.type().name(),
                 SchemaErrors.textType(column.type().ddl, column.textLength()), column.primary(), column.textLength());
-    }
-
-    private static void ensureIndexes(Connection connection, TableRef reference, Table table,
-                                      SchemaMode mode,
-                                      SchemaSqlExecutor executor) throws SQLException {
-        if (table.indexes().isEmpty()) return;
-        Map<String, ActualIndex> actual = readIndexes(connection, reference);
-        boolean created = false;
-        for (EntityIndexResolver.Definition expected : table.indexes()) {
-            ActualIndex found = actual.get(expected.name().toLowerCase(Locale.ROOT));
-            if (found == null) {
-                if (mode == SchemaMode.VALIDATE) {
-                    throw SchemaErrors.missing("h2", table.name() + " 索引 " + expected.name(), mode);
-                }
-                if (connection.isReadOnly()) {
-                    throw SchemaErrors.readOnly("h2", table.name() + " 索引 " + expected.name());
-                }
-                createIndex(table.name(), expected, executor);
-                created = true;
-            } else {
-                validateIndex(table.name(), expected, found);
-            }
-        }
-        if (created) {
-            actual = readIndexes(connection, reference);
-            for (EntityIndexResolver.Definition expected : table.indexes()) {
-                ActualIndex found = actual.get(expected.name().toLowerCase(Locale.ROOT));
-                if (found == null) throw SchemaErrors.missing("h2", table.name() + " 索引 " + expected.name(), mode);
-                validateIndex(table.name(), expected, found);
-            }
-        }
     }
 
     private static Map<String, ActualIndex> readIndexes(Connection connection, TableRef table) throws SQLException {
@@ -450,22 +331,6 @@ public final class H2SchemaManager {
                 .collect(java.util.stream.Collectors.joining(", "));
         return "CREATE " + (index.unique() ? "UNIQUE " : "") + "INDEX IF NOT EXISTS "
                 + quote(index.name()) + " ON " + quote(table) + " (" + columns + ")";
-    }
-
-    private static void validateIndex(String table, EntityIndexResolver.Definition expected, ActualIndex actual) {
-        if (expected.unique() != actual.unique() || !actual.ascending()
-                || !sameColumns(expected.columns(), actual.columns())) {
-            throw SchemaErrors.index("h2", table + "." + expected.name(), expected.columns(), expected.unique(),
-                    actual.columns(), actual.unique(), actual.ascending());
-        }
-    }
-
-    private static boolean sameColumns(List<String> left, List<String> right) {
-        if (left.size() != right.size()) return false;
-        for (int index = 0; index < left.size(); index++) {
-            if (!left.get(index).equalsIgnoreCase(right.get(index))) return false;
-        }
-        return true;
     }
 
     private static StorageType jdbcStorageType(int type) {

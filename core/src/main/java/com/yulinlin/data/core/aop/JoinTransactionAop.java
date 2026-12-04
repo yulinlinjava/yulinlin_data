@@ -4,7 +4,6 @@ import com.yulinlin.data.core.anno.JoinTransaction;
 import com.yulinlin.data.core.exception.OrmException;
 import com.yulinlin.data.core.session.RouteSession;
 import com.yulinlin.data.core.session.SessionUtil;
-import lombok.SneakyThrows;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
 import org.springframework.aop.support.AopUtils;
@@ -126,7 +125,9 @@ public final class JoinTransactionAop extends StaticMethodMatcherPointcutAdvisor
         return !(winner instanceof NoRollbackRuleAttribute);
     }
 
-    @SneakyThrows private static Object proceed(MethodInvocation invocation) { return invocation.proceed(); }
+    /** 事务切面必须原样抛出业务方法的受检异常，不能包装，否则调用方的 catch 与 rollbackFor 规则都会失效。 */
+    @lombok.SneakyThrows
+    private static Object proceed(MethodInvocation invocation) { return invocation.proceed(); }
 
     @Override public void setBeanFactory(BeanFactory beanFactory) {
         if (beanFactory instanceof ListableBeanFactory listable) beans = listable;

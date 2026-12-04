@@ -7,14 +7,6 @@ public class SqlNodeList {
 
     private boolean update;
 
-   private static ThreadLocal<SqlNodeList> updateLocal = ThreadLocal.withInitial(() -> {
-        return  new SqlNodeList(true);
-    });
-
-    private static  ThreadLocal<SqlNodeList> queryLocal = ThreadLocal.withInitial(() -> {
-        return  new SqlNodeList(false);
-    });
-
     private SqlNodeList(boolean update) {
         this.update = update;
     }
@@ -65,13 +57,13 @@ public class SqlNodeList {
         map.clear();
     }
 
+    /** 每次返回新实例：原先按线程复用同一实例，同线程重入写入时内层 close 会清掉外层尚未执行的语句。 */
     public static SqlNodeList newUpdate(){
-        return SqlNodeList.updateLocal.get();
-
+        return new SqlNodeList(true);
     }
 
     public static SqlNodeList newQuery(){
-        return SqlNodeList.queryLocal.get();
+        return new SqlNodeList(false);
     }
 
 }

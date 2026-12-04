@@ -2,6 +2,9 @@ package com.yulinlin.jdbc.session;
 
 
 import com.yulinlin.data.core.cache.CacheKey;
+import com.yulinlin.data.lang.context.ThreadContexts;
+import com.yulinlin.data.lang.context.ThreadFlag;
+import com.yulinlin.data.lang.context.ThreadValue;
 import com.yulinlin.data.core.coder.IDataBuffer;
 import com.yulinlin.data.core.node.INode;
 import com.yulinlin.data.core.parse.ParseResult;
@@ -35,18 +38,16 @@ public abstract class AbstractJdbcSession extends AbstractSession implements Ent
     private JdbcSessionProperties properties = new JdbcSessionProperties();
     private volatile int parallelConnections = properties.getParallelConnections();
     private volatile int executeBatchSize = properties.getExecuteBatchSize();
-    private final ThreadLocal<JdbcTransactionResources> transactionResources = new ThreadLocal<>();
-    private final ThreadLocal<Boolean> consumingRow = new ThreadLocal<>();
+    private final ThreadValue<JdbcTransactionResources> transactionResources = ThreadContexts.value("JdbcSession.transactionResources");
+    private final ThreadFlag consumingRow = ThreadContexts.flag("JdbcSession.consumingRow");
 
     private void checkNotConsumingRow() {
-        if (Boolean.TRUE.equals(consumingRow.get()))
+        if (consumingRow.isSet())
             throw new IllegalStateException("selectEach 消费者内不能重入当前 Session 的查询、写入或事务操作");
     }
 
     protected final void consumeSelectEachRow(IDataBuffer row, Consumer<IDataBuffer> consumer) {
-        consumingRow.set(true);
-        try { consumer.accept(row); }
-        finally { consumingRow.remove(); }
+        try (var ignored = consumingRow.open()) { consumer.accept(row); }
     }
 
     protected DataSource dataSource;
@@ -222,7 +223,6 @@ public abstract class AbstractJdbcSession extends AbstractSession implements Ent
         return executeSelect(request);
     }
 
-    @lombok.SneakyThrows
     @Override
     protected List<IDataBuffer> executeSelect(ParseResult request) {
         SqlNode sqlNode = (SqlNode)request.getRequest();
@@ -235,6 +235,7 @@ public abstract class AbstractJdbcSession extends AbstractSession implements Ent
     }
 
     /** Queries and diagnostics share the same transaction resource and connection lifetime. */
+    /** 执行链透明传播：executionFailure 归类后的驱动异常原样抛出，不再包装。 */
     @lombok.SneakyThrows
     protected final <T> T withQueryConnection(QueryConnectionWork<T> work) {
         checkNotConsumingRow();
@@ -298,7 +299,7 @@ public abstract class AbstractJdbcSession extends AbstractSession implements Ent
     private void finishTransactionResource(boolean rollback) {
         checkNotConsumingRow();
         JdbcTransactionResources resources = transactionResources.get();
-        transactionResources.remove();
+        transactionResources.clear();
         if (resources != null) resources.finish(rollback);
     }
 

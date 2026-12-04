@@ -180,7 +180,7 @@ public final class EhcacheQueryCache implements QueryCache {
                     state.upgradeToTable();
                     continue;
                 }
-                state.increment(partition.valueKey());
+                state.invalidate(partition.valueKey());
             }
         }
     }
@@ -339,22 +339,32 @@ public final class EhcacheQueryCache implements QueryCache {
                         long oversizedEntries, long serializationFailures) {
     }
 
+    /**
+     * 条件值的版本取自本表单调递增的序号：被淘汰或失效的值再次出现时一定拿到新版本，
+     * 旧条目不可达。版本表按 LRU 淘汰冷门值，值多时不再清空整表。
+     */
     private static final class PartitionState {
-        private final Map<String, Long> versions = new HashMap<>();
+        private final Map<String, Long> versions = new LinkedHashMap<>(16, 0.75f, true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+                return size() > MAX_PARTITION_VALUES_PER_TABLE;
+            }
+        };
         private String field;
         private boolean table;
         private long tableVersion;
+        private long sequence;
 
         private long partitionVersion(String valueKey) {
             Long version = versions.get(valueKey);
             if (version != null) return version;
-            if (versions.size() >= MAX_PARTITION_VALUES_PER_TABLE) rotateTable();
-            versions.put(valueKey, 0L);
-            return 0L;
+            long created = ++sequence;
+            versions.put(valueKey, created);
+            return created;
         }
 
-        private void increment(String valueKey) {
-            versions.computeIfPresent(valueKey, (ignored, version) -> version + 1L);
+        /** 下次读取该值时分配新版本。 */
+        private void invalidate(String valueKey) {
+            versions.remove(valueKey);
         }
 
         private void upgradeToTable() {

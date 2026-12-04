@@ -54,12 +54,21 @@ yulinlin:
 | `record-statistics` | `false` | 是否记录 L1/Redis 命中、未命中、写入失败和异步丢弃统计；默认关闭热点计数 |
 | `caffeine.enabled` | `true` | 是否启用进程内 L1；关闭后每次缓存读取和版本判断都访问 Redis |
 | `caffeine.maximum-size` | `10000` | L1 最大条目数，ORM 查询与 `CacheClient` 共用 |
+| `caffeine.broadcast` | `true` | 失效时通过 Redis Pub/Sub 通知其他实例，使其 L1 立即改用新版本 |
+| `caffeine.version-refresh` | `1s` | 本地版本号的租约；到期后重新读取 Redis 共享版本，是广播丢失时多实例之间的最长陈旧时间。设为 `0` 表示每次都读 Redis 版本 |
 
 `async`只用于写入普通缓存值。删除、namespace 失效、单条件分区失效和清空操作始终同步写 Redis，避免旧缓存继续可达。后台线程取到第一条任务后立即 `drainTo` 当时已经存在的任务，并使用 Pipeline 批量发送；`batch-size`是单批上限，不是等待阈值。异步队列满时仅跳过该条 Redis L2 写入，查询仍可回源，不做重试。
 
-`caffeine.enabled=true` 适合单实例或允许一个 L1 TTL 内短暂不一致的业务。每个节点的 L1 和本地版本快照互不广播，其他节点更新数据后，本节点可能继续命中旧 L1，直到条目过期。需要多个实例都立即依据 Redis 版本读取时设置为 `false`；本模块不引入 Pub/Sub、分布式锁或强一致协议。
+多实例部署时，L1 通过两种方式跟上其他实例的写入：
 
-L1 与 Redis 使用同一个解析后的 TTL，但 Redis 命中后重新放入 L1 会从当前时间重新计算该 TTL，因此 L1 最晚可能比 Redis 条目多存活一个 TTL。单机加速场景可以接受；需要严格以 Redis 过期时间为准时关闭 L1。
+- 广播：某个实例提交后递增 Redis 中的版本，并通过 `<key-prefix>:meta:events` 频道通知其他实例；收到消息的实例立即推进本地版本，旧 L1 条目随即不可达，通常在毫秒级生效。
+- 版本租约：本地版本号最多使用 `version-refresh`（默认 1 秒）就重新读取 Redis。订阅断线、重连期间漏掉的消息由租约兜底，因此多实例之间的陈旧时间不超过一个租约。
+
+这不是强一致协议：广播与租约之间仍可能有短暂窗口，事务外要求绝对实时的查询使用 `CacheMode.NONE`，或关闭 L1（`caffeine.enabled=false`）让每次读取都按 Redis 版本判断。
+
+版本读取会合并：普通查询用一次 `HMGET` 取全局版本和所有相关表版本；单条件分区查询用一个 Lua 脚本完成模式判断和条件值版本读取。L1 租约内的版本不访问 Redis。分区元数据的 Key 带 `{...}` hash tag，Redis Cluster 下脚本涉及的 Key 位于同一槽位。
+
+L1 与 Redis 使用同一个解析后的 TTL，但 Redis 命中后重新放入 L1 会从当前时间重新计算该 TTL，因此 L1 最晚可能比 Redis 条目多存活一个 TTL。这只影响按 TTL 自然过期的数据（例如绕过 ORM 直接改库的数据）；经 ORM 写入触发的失效会通过版本号立即生效。需要严格以 Redis 过期时间为准时关闭 L1。
 
 Redis 中保存的是 Smile/JSON/Kryo 原始字节，不做 Base64。缓存值带有版本、序列化格式和 TTL 信封，因此修改 `serializer` 后仍能读取未过期的旧格式条目。使用 `smile` 或 `json` 时，实体和业务缓存对象必须符合 Jackson 反序列化要求。
 

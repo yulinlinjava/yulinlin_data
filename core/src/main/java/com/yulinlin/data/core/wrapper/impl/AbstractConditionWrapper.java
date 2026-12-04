@@ -11,7 +11,6 @@ import com.yulinlin.data.lang.lambda.LambdaPropertyFunction;
 import com.yulinlin.data.core.node.*;
 import com.yulinlin.data.core.node.base.*;
 import com.yulinlin.data.core.wrapper.IConditionWrapper;
-import lombok.SneakyThrows;
 
 import java.util.*;
 import java.util.function.Consumer;
@@ -307,11 +306,12 @@ public abstract class AbstractConditionWrapper<E>
         return condition(name,ConditionEnum.in,coll);
     }
 
-    @SneakyThrows
     protected AbstractConditionWrapper<E> newInstance(){
-        AbstractConditionWrapper<E> r = (AbstractConditionWrapper<E>) getClass().getConstructor().newInstance();
-
-        return r;
+        try {
+            return (AbstractConditionWrapper<E>) getClass().getConstructor().newInstance();
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("条件包装类必须提供 public 无参构造器，或覆写 newInstance()：" + getClass().getName(), e);
+        }
     }
 
 

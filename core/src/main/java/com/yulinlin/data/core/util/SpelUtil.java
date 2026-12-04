@@ -32,21 +32,4 @@ public class SpelUtil {
     }
 
 
-    public static void main(String[] args) {
-        long x = System.currentTimeMillis();
-
-        for(int i = 0;i<100000;i++){
-            HashMap<String, Object> data = new HashMap<>();
-
-            data.put("a","a");
-           //Object s =  ReflectionUtil.parse(data,"a");
-           Object a  = SpelUtil.parse(data,"#a+'user'");
-           int c  = 0;
-        }
-
-        long y = System.currentTimeMillis();
-
-        System.out.println(y-x);
-    }
-
 }

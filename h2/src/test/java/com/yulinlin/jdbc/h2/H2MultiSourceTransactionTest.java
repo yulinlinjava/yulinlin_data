@@ -140,4 +140,23 @@ class H2MultiSourceTransactionTest {
         assertEquals(0, count("b"));
         assertFalse(route.isOpenTransaction());
     }
+
+    /** 提交、回滚、嵌套回滚、提交失败之后，当前线程不残留任何框架上下文（线程池复用时不会串数据）。 */
+    @Test void leavesNoThreadContextBehind() throws Exception {
+        route.transaction(() -> { insert("a", 1); insert("b", 1); return null; });
+        assertThrows(IllegalStateException.class, () -> route.transaction(() -> {
+            insert("a", 2);
+            throw new IllegalStateException("abort");
+        }));
+        route.transaction(() -> {
+            assertThrows(IllegalStateException.class, () -> route.transaction(() -> {
+                insert("b", 2);
+                throw new IllegalStateException("inner");
+            }));
+            return null;
+        });
+        assertThrows(IllegalStateException.class, () -> route.transaction(() -> { insert("a", 3); insert("bad", 3); return null; }));
+        insert("a", 4);
+        assertEquals(List.of(), com.yulinlin.data.lang.context.ThreadContexts.active());
+    }
 }

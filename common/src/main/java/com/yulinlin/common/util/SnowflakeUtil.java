@@ -46,10 +46,5 @@ public class SnowflakeUtil {
         return getSnowflake().nextId();
     }
 
-    public static void main(String[] args) {
-
-        Snowflake snowflake = getSnowflake();
-        System.out.println(snowflake.toString());
-    }
 
 }

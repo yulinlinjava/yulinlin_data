@@ -3,9 +3,9 @@ package com.yulinlin.data.core.session;
 import com.yulinlin.data.core.anno.JoinCluster;
 import com.yulinlin.data.core.loadbalan.LoadBalance;
 import com.yulinlin.data.core.wrapper.IWrapperFactory;
-import lombok.SneakyThrows;
 
-import java.util.LinkedList;
+import com.yulinlin.data.lang.context.ThreadContexts;
+import com.yulinlin.data.lang.context.ThreadStack;
 import java.util.List;
 import java.util.Set;
 
@@ -21,9 +21,7 @@ public class RegisterSession {
     }
 
     // 无事务时也可使用的选库作用域，不是事务上下文。
-    private final ThreadLocal<LinkedList<EntitySession>> threadLocal= ThreadLocal.withInitial(()  -> {
-        return  new LinkedList<>();
-    });
+    private final ThreadStack<EntitySession> threadLocal = ThreadContexts.stack("RegisterSession.sessionScope");
 
     public  void registerSession(List<EntitySession> list){
         for (EntitySession session : list) {
@@ -44,7 +42,6 @@ public class RegisterSession {
         return loadBalance.loadBalance(group, cluster);
     }
 
-    @SneakyThrows
     public  void remove(EntitySession session){
         loadBalance.remove(session);
     }
@@ -54,15 +51,15 @@ public class RegisterSession {
         pushSession(code,JoinCluster.master);
     }
     public  void pushSession(EntitySession session) {
-        threadLocal.get().addFirst(session);
+        threadLocal.push(session);
     }
     public  void pushSession(String code, JoinCluster tag){
         EntitySession session  =  session(code,tag);
-        threadLocal.get().addFirst(session);
+        threadLocal.push(session);
     }
 
     public  void popSession(){
-        threadLocal.get().removeFirst();
+        threadLocal.pop();
     }
 
     public  void clear(){
@@ -85,8 +82,8 @@ public class RegisterSession {
     /** 只选择候选节点；RouteSession 在 before 过滤器确定最终路由后才绑定资源。 */
     protected EntitySession selectSession(String code, JoinCluster tag) {
         if(code == null || code.isBlank()){
-            if(threadLocal.get().size() > 0){
-               return threadLocal.get().getFirst();
+            if(!threadLocal.isEmpty()){
+               return threadLocal.peek();
             }else {
                 code = defaultSessionGroup();
             }

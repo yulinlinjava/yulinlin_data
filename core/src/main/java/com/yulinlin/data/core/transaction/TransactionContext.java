@@ -6,16 +6,18 @@ import com.yulinlin.data.core.cache.QueryCache;
 import com.yulinlin.data.core.proxy.EntityProxyFactory.ProxyChanges;
 import com.yulinlin.data.core.session.EntitySession;
 import com.yulinlin.data.core.session.RouteSession;
-import lombok.SneakyThrows;
+
+import com.yulinlin.data.lang.context.ThreadContexts;
+import com.yulinlin.data.lang.context.ThreadValue;
 
 import java.util.*;
 
 /** RouteSession 的内部事务状态；只保存数据，不独立决定事务生命周期。 */
 public final class TransactionContext {
-    private static final ThreadLocal<TransactionContext> CURRENT = new ThreadLocal<>();
+    private static final ThreadValue<TransactionContext> CURRENT = ThreadContexts.value("TransactionContext.current");
     public static TransactionContext current() { return CURRENT.get(); }
     public static void bind(TransactionContext context) { CURRENT.set(context); }
-    public static void unbind(TransactionContext context) { if (CURRENT.get() == context) CURRENT.remove(); }
+    public static void unbind(TransactionContext context) { if (CURRENT.get() == context) CURRENT.clear(); }
     public final RouteSession route;
     private final TransactionLog transactionLog;
     public boolean rollbackOnly;
@@ -106,7 +108,8 @@ public final class TransactionContext {
         catch (Throwable error) { fail(error); }
     }
 
-    @SneakyThrows
+    /** 原样抛出事务过程中记录的第一个失败（可能是业务受检异常），不能包装，否则改变调用方看到的异常类型。 */
+    @lombok.SneakyThrows
     public void throwIfFailed() { if (failure != null) throw failure; }
 
     /** 按 Provider 合并本事务的失效范围，不重复保存同一张表或分区。 */

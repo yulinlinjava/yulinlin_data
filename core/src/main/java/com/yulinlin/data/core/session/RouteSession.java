@@ -2,10 +2,6 @@ package com.yulinlin.data.core.session;
 
 import com.yulinlin.data.core.anno.JoinCluster;
 import com.yulinlin.data.core.anno.JoinSession;
-import com.yulinlin.data.core.cache.CacheNamespace;
-import com.yulinlin.data.core.cache.CacheNamespaceResolver;
-import com.yulinlin.data.core.cache.CachePartition;
-import com.yulinlin.data.core.cache.CachePartitionResolver;
 import com.yulinlin.data.core.cache.NoOpQueryCache;
 import com.yulinlin.data.core.cache.QueryCache;
 import com.yulinlin.data.core.exception.NoticeException;
@@ -16,26 +12,24 @@ import com.yulinlin.data.core.request.BaseRequest;
 import com.yulinlin.data.core.request.ExecuteRequest;
 import com.yulinlin.data.core.request.QueryRequest;
 import com.yulinlin.data.core.transaction.TransactionListener;
-import com.yulinlin.data.core.exception.OrmException;
-import com.yulinlin.data.core.transaction.TransactionContext.Frame;
 import com.yulinlin.data.core.transaction.TransactionContext;
 import com.yulinlin.data.core.transaction.TransactionContext.CacheInvalidation;
 import com.yulinlin.data.lang.reflection.AnnotationUtil;
 import com.yulinlin.data.lang.util.Page;
 import com.yulinlin.data.lang.util.StringUtil;
+import com.yulinlin.data.lang.context.ThreadContexts;
+import com.yulinlin.data.lang.context.ThreadCounter;
+import com.yulinlin.data.lang.context.ThreadCounters;
+import com.yulinlin.data.lang.context.ThreadFlag;
 import lombok.Builder;
-import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.function.Predicate;
 import java.util.function.Consumer;
-import java.util.concurrent.atomic.LongAdder;
 
 @Builder
 @Slf4j
@@ -69,85 +63,36 @@ public class RouteSession extends RegisterSession implements TransactionSession 
     @Builder.Default
     private boolean clearOnWrite = true;
 
-    private final ThreadLocal<Integer> annotatedSessionDepth = ThreadLocal.withInitial(() -> 0);
-    private final ThreadLocal<Boolean> consumingRows = new ThreadLocal<>();
+    private final ThreadCounter annotatedSessionDepth = ThreadContexts.counter("RouteSession.annotatedSessionDepth");
+    private final ThreadFlag consumingRows = ThreadContexts.flag("RouteSession.consumingRows");
 
-    private void checkNotConsumingRows() {
-        if (Boolean.TRUE.equals(consumingRows.get()))
+    /** 事务协调（开启、登记、嵌套保存点、顺序提交、回滚）；只是拆出的代码位置，语义不变。 */
+    private final RouteTransactionCoordinator transactions = new RouteTransactionCoordinator(this);
+
+    void checkNotConsumingRows() {
+        if (consumingRows.isSet())
             throw new IllegalStateException("selectEach 消费者内不能重入 ORM 查询、写入或事务操作；请在消费结束后执行");
     }
 
     private TransactionContext context() {
-        TransactionContext context = TransactionContext.current();
-        if (context != null && context.route != this) throw new OrmException("同一事务不能混用不同 RouteSession");
-        return context;
+        return transactions.context();
     }
+
+    List<TransactionListener> transactionListeners() { return transactionListeners; }
+    boolean transactionLogEnabled() { return transactionLog; }
 
     public void setTransactionListeners(List<TransactionListener> listeners) { transactionListeners = List.copyOf(listeners); }
     public void setTransactionLog(boolean enabled) { transactionLog = enabled; }
     @Override public boolean isOpenTransaction() { return context() != null; }
-    protected int transactionDepth() { var context = context(); return context == null ? 0 : context.depth(); }
+    protected int transactionDepth() { return transactions.depth(); }
     public final Object transactionIdentity() { return context(); }
     public final boolean isOutermostTransaction() { return transactionDepth() == 1; }
-    @Override public void setRollbackOnly() { var context = context(); if (context != null) context.frame().rollbackOnly = true; }
-    @Override public boolean isRollbackOnly() {
-        var context = context();
-        return context != null && (context.rollbackOnly || context.frame().rollbackOnly
-                || context.sessions.stream().anyMatch(EntitySession::isRollbackOnly));
-    }
+    @Override public void setRollbackOnly() { transactions.setRollbackOnly(); }
+    @Override public boolean isRollbackOnly() { return transactions.isRollbackOnly(); }
 
-    @Override @SneakyThrows
-    public void startTransaction() {
-        checkNotConsumingRows();
-        TransactionContext context = context();
-        if (context == null) {
-            context = new TransactionContext(this, transactionLog);
-            TransactionContext.bind(context);
-            txLog(context, "事务开启");
-            try { for (var listener : transactionListeners) listener.startTransaction(); }
-            catch (Throwable error) {
-                context.fail(error);
-                finishTransaction(context, true);
-            }
-            return;
-        }
-        if (context.closing || isRollbackOnly()) throw new OrmException("当前事务不能再开启嵌套范围");
-        // 外层待写数据先落到保存点之前；创建失败不进入内层。
-        if (context.proxyChanges() != null) context.proxyChanges().flush();
-        Frame frame = new Frame();
-        if (context.proxyChanges() != null) frame.proxySnapshot = context.proxyChanges().snapshot();
-        for (EntitySession session : context.sessions) frame.savepoints.put(session, session.createSavepoint());
-        context.frames.addLast(frame);
-        txLog(context, "嵌套事务开启");
-    }
+    @Override public void startTransaction() { transactions.start(); }
 
-    @Override @SneakyThrows
-    protected EntitySession enlist(EntitySession session) {
-        TransactionContext context = context();
-        if (context == null) return session;
-        // Elasticsearch 等没有事务：不登记，请求立即执行，事务回滚时不会撤销
-        if (!session.supportsTransactions()) return session;
-        if (context.sessions.contains(session)) return session;
-        EntitySession bound = context.session(session.group());
-        if (bound != null) throw new OrmException("同一事务中数据源组 " + session.group() + " 只能使用一个节点");
-        if (session.cluster() != JoinCluster.master) throw new OrmException("ORM 事务只能绑定 master 节点");
-        if (session.isOpenTransaction()) throw new OrmException("Session 已有独立资源事务，请统一使用 RouteSession.transaction");
-        if (context.closing) throw new OrmException("事务正在结束，不能再登记数据源：" + session.group());
-        context.sessions.add(session);
-        try {
-            session.startTransaction();
-            boolean first = true;
-            for (Frame frame : context.frames) {
-                if (first) first = false;
-                else frame.savepoints.put(session, session.createSavepoint());
-            }
-            txLog(context, "事务登记数据源 " + com.yulinlin.data.core.transaction.TransactionLog.token(session.group()));
-            return session;
-        } catch (Throwable error) {
-            context.rollbackOnly = true;
-            throw error;
-        }
-    }
+    @Override protected EntitySession enlist(EntitySession session) { return transactions.enlist(session); }
 
     @Override protected EntitySession resolveSession(String group, JoinCluster cluster) {
         var context = context();
@@ -159,136 +104,11 @@ public class RouteSession extends RegisterSession implements TransactionSession 
     }
     @Override public void clear() { /* 活动事务的连接和节点保持固定。 */ }
 
-    @Override @SneakyThrows
-    public void commitTransaction() {
-        checkNotConsumingRows();
-        TransactionContext context = context();
-        if (context == null) throw new OrmException("没有可提交的 ORM 事务");
-        if (context.depth() == 1) { finishTransaction(context, false); return; }
-        Frame frame = context.frame();
-        try {
-            if (isRollbackOnly()) throw new OrmException("当前嵌套范围只能回滚");
-            if (context.proxyChanges() != null) context.proxyChanges().flush();
-            if (isRollbackOnly()) throw new OrmException("当前嵌套范围只能回滚");
-            for (var e : frame.savepoints.entrySet()) e.getKey().releaseSavepoint(e.getValue());
-        } catch (Throwable error) {
-            try { rollbackNested(context, frame); }
-            catch (Throwable cleanup) { if (cleanup != error) error.addSuppressed(cleanup); }
-            throw error;
-        }
-        context.frames.removeLast();
-        context.frame().merge(frame);
-        txLog(context, "嵌套事务成功，等待外层提交");
-    }
+    @Override public void commitTransaction() { transactions.commit(); }
 
-    @Override public void rollbackTransaction() {
-        checkNotConsumingRows();
-        TransactionContext context = context();
-        if (context == null) throw new OrmException("没有可回滚的 ORM 事务");
-        if (context.depth() == 1) finishTransaction(context, true);
-        else rollbackNested(context, context.frame());
-    }
+    @Override public void rollbackTransaction() { transactions.rollback(); }
 
-    @SneakyThrows
-    private void rollbackNested(TransactionContext context, Frame frame) {
-        Throwable failure = null;
-        try {
-            var entries = new ArrayList<>(frame.savepoints.entrySet());
-            for (int i = entries.size() - 1; i >= 0; i--) {
-                try { entries.get(i).getKey().rollbackToSavepoint(entries.get(i).getValue()); }
-                catch (Throwable error) {
-                    context.rollbackOnly = true;
-                    if (failure == null) failure = error; else if (failure != error) failure.addSuppressed(error);
-                }
-            }
-        } catch (Throwable error) { if (failure == null) failure = error; context.rollbackOnly = true; }
-        try {
-            if (context.proxyChanges() != null) context.proxyChanges().restore(frame.proxySnapshot);
-        } catch (Throwable error) {
-            context.rollbackOnly = true;
-            if (failure == null) failure = error; else if (failure != error) failure.addSuppressed(error);
-        } finally {
-            context.frames.removeLast();
-        }
-        if (failure != null) {
-            context.transactionLog().error("嵌套事务回滚失败", "depth=" + context.depth(), failure);
-            context.fail(failure);
-            throw failure;
-        }
-        txLog(context, "嵌套事务已回滚");
-    }
-
-    private void finishTransaction(TransactionContext context, boolean requestedRollback) {
-        context.closing = true;
-        Frame frame = context.frame();
-        try {
-            if (!requestedRollback && !isRollbackOnly()) {
-                for (var listener : transactionListeners) listener.commitTransaction();
-                if (context.proxyChanges() != null) context.proxyChanges().flush();
-                context.beforeCommitDone = true;
-            }
-            if (requestedRollback || isRollbackOnly()) {
-                if (!requestedRollback) context.fail(new OrmException("事务已失效或标记回滚，不能提交"));
-                rollbackResources(context);
-            } else {
-                context.commitAttempted = true;
-                // 按登记顺序依次提交；某个提交失败时，之后未提交的会话由 rollbackResources 回滚
-                var committedGroups = new ArrayList<String>();
-                for (EntitySession session : context.sessions) {
-                    try {
-                        session.commitTransaction();
-                        committedGroups.add(session.group());
-                    } catch (Throwable error) {
-                        if (!committedGroups.isEmpty())
-                            error.addSuppressed(new OrmException("数据源 " + committedGroups + " 已提交，无法撤销；"
-                                    + session.group() + " 及之后登记的数据源将回滚"));
-                        throw error;
-                    }
-                }
-                context.committed = true;
-                txLog(context, "事务提交完成");
-            }
-        } catch (Throwable error) {
-            context.fail(error);
-            rollbackResources(context);
-        } finally {
-            if (context.proxyChanges() != null) context.attempt(context.proxyChanges()::close);
-            context.completed = true;
-            context.frames.clear();
-            TransactionContext.unbind(context);
-            for (var listener : transactionListeners) context.attempt(listener::afterCompletion);
-        }
-        // 提交结果未知时也失效缓存，但只在确定提交成功时发成功通知。
-        if (context.commitAttempted) frame.invalidations.forEach((cache, changes) -> context.attempt(() -> changes.apply(cache)));
-        if (context.committed) {
-            for (var listener : transactionListeners) context.attempt(listener::afterCommit);
-            frame.afterCommitTasks.forEach(context::attempt);
-        }
-        context.throwIfFailed();
-    }
-
-    private void rollbackResources(TransactionContext context) {
-        for (var listener : transactionListeners) context.attempt(listener::rollbackTransaction);
-        if (context.proxyChanges() != null) context.attempt(context.proxyChanges()::rollback);
-        for (int i = context.sessions.size() - 1; i >= 0; i--) {
-            EntitySession session = context.sessions.get(i);
-            if (session.isOpenTransaction()) context.attempt(session::rollbackTransaction);
-        }
-        txLog(context, "事务回滚处理结束");
-    }
-
-    public void afterCommit(Runnable action) {
-        var context = context();
-        if (context == null || context.beforeCommitDone || context.completed) throw new OrmException("afterCommit 需要活动 ORM 事务");
-        context.frame().afterCommitTasks.add(Objects.requireNonNull(action, "action"));
-    }
-
-    private static void txLog(TransactionContext context, String message) {
-        context.transactionLog().info(message, "depth=" + context.depth() + " group="
-                + (context.sessions.isEmpty() ? "unbound" : String.join(",", context.sessions.stream()
-                        .map(s -> com.yulinlin.data.core.transaction.TransactionLog.token(s.group())).toList()))
-                + " rollbackOnly=" + context.rollbackOnly);
-    }
+    public void afterCommit(Runnable action) { transactions.afterCommit(action); }
 
     private record PreparedRequest(EntitySession session, BaseRequest<?> request, int routeDepth) {
     }
@@ -368,7 +188,6 @@ public class RouteSession extends RegisterSession implements TransactionSession 
     }
 
 
-    @SneakyThrows
     private  <E> E execute(BaseRequest request){
         checkNotConsumingRows();
         ExecuteRequest<?> original = (ExecuteRequest<?>) request;
@@ -430,10 +249,7 @@ public class RouteSession extends RegisterSession implements TransactionSession 
 
     /** 独立维护事务已经提交后，清理目标实体命名空间；不用于代替普通写请求失效流程。 */
     public void invalidateMaintenanceCache(EntitySession target, Class<?> entityClass) {
-        if (!queryCache().available()) return;
-        var namespaces = CacheNamespaceResolver.resolve(target.getClass(), target.group(), entityClass,
-                List.of(), java.util.Set.of());
-        queryCache().invalidate(namespaces);
+        WriteCacheInvalidator.invalidateEntity(queryCache(), target, entityClass);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -530,43 +346,17 @@ public class RouteSession extends RegisterSession implements TransactionSession 
     }
 
     private CacheInvalidation resolveInvalidation(EntitySession session, ExecuteRequest<?> request) {
-        if (!queryCache().available() || !request.shouldClearCache(clearOnWrite)) return null;
-        CacheInvalidation pending = new CacheInvalidation();
-        pending.namespaces.addAll(CacheNamespaceResolver.resolve(
-                session.getClass(), session.group(), request.getFromClass(),
-                request.getWrappers(), request.getCacheNamespaces()));
-        if (pending.namespaces.isEmpty()) {
-            pending.all = true;
-            log.warn("无法识别写操作的缓存命名空间，提交成功后将清理全部查询缓存");
-        } else if (pending.namespaces.size() != 1 || request.getWrappers().isEmpty()) {
-            pending.namespaces.forEach(pending::addPartitionTable);
-        } else {
-            CacheNamespace namespace = pending.namespaces.iterator().next();
-            for (com.yulinlin.data.core.node.INode wrapper : request.getWrappers()) {
-                CachePartition partition = session instanceof AbstractSession abstractSession
-                        ? CachePartitionResolver.write(namespace, wrapper,
-                                field -> abstractSession.cacheColumn(request.getFromClass(), field),
-                                abstractSession::cachePartitionValue).orElse(null)
-                        : CachePartitionResolver.write(namespace, wrapper).orElse(null);
-                if (partition == null) {
-                    pending.addPartitionTable(namespace);
-                    break;
-                }
-                pending.addPartition(partition);
-            }
-        }
-        return pending;
+        return WriteCacheInvalidator.resolve(queryCache(), clearOnWrite, session, request);
     }
 
     private void scheduleInvalidation(CacheInvalidation invalidation) {
         if (invalidation == null || invalidation.empty()) return;
-        var context = context();
-        if (context == null) invalidation.apply(queryCache());
-        else context.frame().invalidations.computeIfAbsent(queryCache(), ignored -> new CacheInvalidation()).merge(invalidation);
+        WriteCacheInvalidator.schedule(queryCache(), context(), invalidation);
     }
 
 
-    private static ThreadLocal<Map<Class,LongAdder>> mapThreadLocal = ThreadLocal.withInitial(() ->new HashMap<>());
+    /** 按实体类型统计的查询重入深度，防止关联加载无限递归。 */
+    private static final ThreadCounters<Class<?>> queryDepth = ThreadContexts.counters("RouteSession.queryDepth");
 
     public static int deep = 6;
 
@@ -574,11 +364,10 @@ public class RouteSession extends RegisterSession implements TransactionSession 
     private <E> E executeList(QueryRequest<?> req, RequestType requestType) {
         // Keep the recursion guard for raw SQL, without requiring an entity or changing the request.
         Class<?> depthKey = req.getFromClass() == null ? Object.class : req.getFromClass();
-        LongAdder depth = mapThreadLocal.get().computeIfAbsent(depthKey, ignored -> new LongAdder());
-        if (depth.intValue() >= deep)
+        if (queryDepth.get(depthKey) >= deep)
             throw new NoticeException("递归查询深度超过" + deep + ",请使用懒加载:"
                     + (depthKey == Object.class ? "自定义SQL" : depthKey.getName()));
-        depth.increment();
+        queryDepth.increment(depthKey);
         PreparedRequest prepared = null;
         try {
             prepared = before(req);
@@ -602,9 +391,7 @@ public class RouteSession extends RegisterSession implements TransactionSession 
             afterRows(session, request, data);
             return (E) data;
         } finally {
-            depth.decrement();
-            if (depth.intValue() == 0) mapThreadLocal.get().remove(depthKey);
-            if (mapThreadLocal.get().isEmpty()) mapThreadLocal.remove();
+            queryDepth.decrement(depthKey);
             if (prepared != null) release(prepared);
         }
     }
@@ -657,12 +444,10 @@ public class RouteSession extends RegisterSession implements TransactionSession 
             actual.validateSelectEach();
             filterManager.checkSelectEach(prepared.session().group(), actual);
             return prepared.session().selectEach(actual, row -> {
-                consumingRows.set(true);
-                try {
+                try (var ignored = consumingRows.open()) {
                     filterManager.afterRow(prepared.session().group(), actual, row);
                     consumer.accept(row);
                 }
-                finally { consumingRows.remove(); }
             });
         } finally { release(prepared); }
     }
@@ -693,7 +478,8 @@ public class RouteSession extends RegisterSession implements TransactionSession 
 
     }
 
-    @SneakyThrows
+    /** 透明转发 callable 抛出的受检异常，不包装。 */
+    @lombok.SneakyThrows
     public <E> E callable(String code, Callable<E> callable){
         pushSession(code);
         try {
@@ -735,67 +521,24 @@ public class RouteSession extends RegisterSession implements TransactionSession 
         return transaction(callable, rollbackRule, null);
     }
 
-    @SneakyThrows
+    /** 事务模板：业务受检异常原样抛出，回滚规则按原始异常类型判定，不能包装。 */
     public <V> V transaction(Callable<V> callable, Predicate<Throwable> rollbackRule, java.time.Duration timeout) {
-        Objects.requireNonNull(callable, "callable");
-        Objects.requireNonNull(rollbackRule, "rollbackRule");
-        if (timeout != null && (timeout.isNegative() || timeout.isZero()))
-            throw new IllegalArgumentException("事务超时必须大于 0");
-        startTransaction();
-        TransactionContext context = context();
-        Frame frame = context.frame();
-        if (timeout != null) {
-            frame.timed = true;
-            frame.deadlineNanos = System.nanoTime() + timeout.toNanos();
-        }
-        int depth = context.depth();
-        V value;
-        try {
-            value = callable.call();
-            if (context() != context || context.frame() != frame)
-                throw new OrmException("transaction 回调内的手动事务未按嵌套顺序配对");
-        } catch (Throwable error) {
-            try {
-                if (context() == context && context.depth() >= depth) {
-                    if (context.frame() != frame) {
-                        context.rollbackOnly = true;
-                        while (context() == context && context.depth() >= depth) {
-                            try { rollbackTransaction(); }
-                            catch (Throwable cleanup) { if (cleanup != error) error.addSuppressed(cleanup); }
-                        }
-                    } else {
-                        boolean rollback = true;
-                        try { rollback = rollbackRule.test(error); }
-                        catch (Throwable ruleFailure) { if (ruleFailure != error) error.addSuppressed(ruleFailure); }
-                        if (rollback) rollbackTransaction();
-                        else commitTransaction();
-                    }
-                }
-            } catch (Throwable cleanup) {
-                if (cleanup != error) error.addSuppressed(cleanup);
-            }
-            throw error;
-        }
-        // 提交后回调失败不能再次回滚已结束的范围或外层事务。
-        commitTransaction();
-        return value;
+        return transactions.run(callable, rollbackRule, timeout);
     }
 
     /** Enters a route selected by {@link JoinSession}; method-level routing outranks entity metadata. */
     public void pushAnnotatedSession(String code, JoinCluster cluster) {
         pushSession(code, cluster);
-        annotatedSessionDepth.set(annotatedSessionDepth.get() + 1);
+        annotatedSessionDepth.increment();
     }
 
     /** Leaves the most recent annotation-selected route and restores the enclosing route. */
     public void popAnnotatedSession() {
-        int depth = annotatedSessionDepth.get();
-        if (depth <= 0) throw new IllegalStateException("No @JoinSession route to leave");
+        if (annotatedSessionDepth.get() <= 0) throw new IllegalStateException("No @JoinSession route to leave");
         try {
             popSession();
         } finally {
-            if (depth == 1) annotatedSessionDepth.remove();
-            else annotatedSessionDepth.set(depth - 1);
+            annotatedSessionDepth.decrement();
         }
     }
 

@@ -1,5 +1,7 @@
 package com.yulinlin.security.aop;
 
+import com.yulinlin.data.lang.context.ThreadContexts;
+import com.yulinlin.data.lang.context.ThreadFlag;
 import com.yulinlin.security.aop.ApiAuthPolicy.Check;
 import com.yulinlin.security.aop.ApiAuthPolicy.Policy;
 import com.yulinlin.security.auth.ISecurityManager;
@@ -29,7 +31,7 @@ public final class ApiAuthAspect extends StaticMethodMatcherPointcutAdvisor impl
     public static final int ORDER = 9990;
 
     private final Supplier<? extends ISecurityManager> securityManagers;
-    private final ThreadLocal<Boolean> resolvingUser = new ThreadLocal<>();
+    private final ThreadFlag resolvingUser = ThreadContexts.flag("ApiAuthAspect.resolvingUser");
     private final ClassValue<Boolean> candidates = new ClassValue<>() {
         @Override protected Boolean computeValue(Class<?> type) {
             if (!ApiAuthPolicy.hasDeclarations(type)) return false;
@@ -79,15 +81,12 @@ public final class ApiAuthAspect extends StaticMethodMatcherPointcutAdvisor impl
     }
 
     private IUserDetails currentUser() {
-        if (Boolean.TRUE.equals(resolvingUser.get())) {
+        if (resolvingUser.isSet()) {
             throw new IllegalStateException("ISecurityManager 获取当前用户时不能再调用受鉴权保护的方法，请直接读取认证数据");
         }
-        resolvingUser.set(true);
-        try {
+        try (var ignored = resolvingUser.open()) {
             ISecurityManager manager = Objects.requireNonNull(securityManagers.get(), "ISecurityManager 未配置");
             return manager.getUserDetails();
-        } finally {
-            resolvingUser.remove();
         }
     }
 

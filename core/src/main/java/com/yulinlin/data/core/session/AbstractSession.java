@@ -1,6 +1,8 @@
 package com.yulinlin.data.core.session;
 
 import com.yulinlin.data.core.alias.AliasContent;
+import com.yulinlin.data.lang.context.ThreadContexts;
+import com.yulinlin.data.lang.context.ThreadValue;
 import com.yulinlin.data.core.cache.CacheKey;
 import com.yulinlin.data.core.cache.CacheMissException;
 import com.yulinlin.data.core.cache.CacheMode;
@@ -31,7 +33,6 @@ import com.yulinlin.data.core.wrapper.impl.AbstractSelectWrapper;
 import com.yulinlin.data.lang.util.Page;
 import com.yulinlin.data.lang.util.SegmentLock;
 import com.yulinlin.data.lang.reflection.ReflectionUtil;
-import lombok.SneakyThrows;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -67,7 +68,8 @@ public abstract class AbstractSession extends LoadBalanceSession implements Enti
 
 
     /** 非 JDBC 后端的资源参与标记，不是业务事务上下文，也不表示具备服务端回滚能力。 */
-    private final ThreadLocal<Boolean> resourceRollbackOnly = new ThreadLocal<>();
+    /** 非 JDBC 后端的事务参与标记：null 未参与，false 参与中，true 只能回滚。 */
+    private final ThreadValue<Boolean> resourceRollbackOnly = ThreadContexts.value("AbstractSession.resourceRollbackOnly");
 
     /** Non-relational or externally managed sessions have no automatic table DDL by default. */
     @Override
@@ -233,7 +235,6 @@ public abstract class AbstractSession extends LoadBalanceSession implements Enti
                 && supportsParallelWrites();
     }
 
-    @SneakyThrows
     protected <E> E executeOperation(Callable<E> callable,ParseResult result){
         // Guards run before database work and are not execution-result observers.
         // Rejections still follow this session's normal transaction failure handling.
@@ -257,7 +258,8 @@ public abstract class AbstractSession extends LoadBalanceSession implements Enti
     }
 
 
-    @SneakyThrows
+    /** 执行链透明传播：驱动异常（如 SQLException）原样交给事务边界和调用方，不在此包装。 */
+    @lombok.SneakyThrows
     protected <E> E executeOperation(Callable<E> callable){
         try {
             return callable.call();
@@ -311,8 +313,6 @@ public abstract class AbstractSession extends LoadBalanceSession implements Enti
 
 
 
-
-    @SneakyThrows
 
     public <E> Integer  execute(ExecuteRequest<E> request,RequestType requestType) {
 
@@ -496,7 +496,6 @@ public abstract class AbstractSession extends LoadBalanceSession implements Enti
 
     }
 
-    @SneakyThrows
     @Override
     public <E> Page<E> page(QueryRequest<E> request) {
         Integer count = count(request);
@@ -558,8 +557,8 @@ public abstract class AbstractSession extends LoadBalanceSession implements Enti
     @Override public void startTransaction() {
         if (resourceRollbackOnly.get() == null) resourceRollbackOnly.set(false);
     }
-    @Override public void commitTransaction() { resourceRollbackOnly.remove(); }
-    @Override public void rollbackTransaction() { resourceRollbackOnly.remove(); }
+    @Override public void commitTransaction() { resourceRollbackOnly.clear(); }
+    @Override public void rollbackTransaction() { resourceRollbackOnly.clear(); }
     @Override public boolean isOpenTransaction() { return resourceRollbackOnly.get() != null; }
     @Override public void setRollbackOnly() {
         if (isOpenTransaction()) resourceRollbackOnly.set(true);

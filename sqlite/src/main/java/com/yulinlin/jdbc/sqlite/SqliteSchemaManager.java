@@ -1,49 +1,34 @@
 package com.yulinlin.jdbc.sqlite;
 
-import com.yulinlin.data.core.alias.AliasContent;
-import com.yulinlin.data.core.anno.JoinAggregations;
-import com.yulinlin.data.core.anno.JoinField;
-import com.yulinlin.data.core.anno.JoinLazy;
-import com.yulinlin.data.core.anno.JoinMeta;
-import com.yulinlin.data.core.anno.JoinMetrics;
-import com.yulinlin.data.core.anno.JoinQuery;
 import com.yulinlin.data.core.anno.JoinTable;
-import com.yulinlin.data.core.anno.JoinTableList;
 import com.yulinlin.data.core.anno.TextTypeEnum;
 import com.yulinlin.data.core.schema.SchemaMode;
-import com.yulinlin.data.lang.reflection.AnnotationUtil;
-import com.yulinlin.data.lang.reflection.ReflectionUtil;
+import com.yulinlin.jdbc.schema.AbstractJdbcSchemaManager;
 import com.yulinlin.jdbc.schema.EntityIndexResolver;
 import com.yulinlin.jdbc.schema.SchemaSqlExecutor;
 import com.yulinlin.jdbc.schema.SchemaErrors;
 import com.yulinlin.jdbc.schema.TextColumnResolver;
 
-import java.lang.reflect.Modifier;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** Builds entity mappings once and ensures tables using a caller-owned connection. No scans or commits. */
-public final class SqliteSchemaManager {
-    private record EntityType(Class<?> type, boolean underscore) { }
+public final class SqliteSchemaManager extends AbstractJdbcSchemaManager<SqliteSchemaManager.Table> {
+    /** SQLite 只比较类型亲和性（affinity），不校验声明长度。 */
     private record Column(String name, String type, String ddl, boolean primary,
-                          boolean largeText, int textLength) { }
-    private record Table(String name, List<Column> columns, List<EntityIndexResolver.Definition> indexes) { }
-    private record ActualIndex(List<String> columns, boolean unique, boolean plain) { }
-    private final Map<EntityType, Optional<Table>> mappings = new ConcurrentHashMap<>();
+                          boolean largeText, int textLength) implements SchemaColumn {
+        @Override public Object storage() { return type; }
+        @Override public boolean validateLength() { return false; }
+    }
+    record Table(String name, List<Column> columns, List<EntityIndexResolver.Definition> indexes) { }
+
+    public SqliteSchemaManager() {
+        super("sqlite", "SQLite");
+    }
 
     boolean isTableEntity(Class<?> entity, boolean underscore) {
         return table(entity, underscore) != null;
-    }
-
-    private Table table(Class<?> entity, boolean underscore) {
-        if (entity == null) return null;
-        return mappings.computeIfAbsent(new EntityType(entity, underscore), key -> {
-            JoinTable annotation = AnnotationUtil.findAnnotation(key.type(), JoinTable.class);
-            return isSimpleTable(key.type(), annotation)
-                    ? Optional.of(describe(key.type(), annotation, key.underscore())) : Optional.empty();
-        }).orElse(null);
     }
 
     /** Does not close the connection, change autoCommit, or complete the caller's transaction. */
@@ -73,13 +58,21 @@ public final class SqliteSchemaManager {
                 for (Column expected : table.columns()) {
                     Column found = actual.get(expected.name().toLowerCase(Locale.ROOT));
                     if (found != null && !found.type().equals(expected.type())) {
-                        throw incompatibleColumn(table, expected, found, mode, true);
+                        throw incompatibleColumn(table.name(), expected, found, mode, true,
+                                SqliteSchemaManager::diagnosticColumn);
                     }
                 }
             }
             actual = ensureColumns(connection, table, actual, mode, executor);
-            validate(table, actual, mode, alterColumnType);
-            ensureIndexes(connection, table, mode, executor);
+            validateColumns(table.name(), table.columns(), actual, mode, alterColumnType,
+                    SqliteSchemaManager::diagnosticColumn);
+            if (!table.indexes().isEmpty()) {
+                SchemaSqlExecutor ddl = executor;
+                if (createMissingIndexes(table.name(), table.indexes(), readIndexes(connection, table.name()), mode,
+                        !connection.isReadOnly(), index -> ddl.execute(createIndexSql(table.name(), index)))) {
+                    verifyIndexes(table.name(), table.indexes(), readIndexes(connection, table.name()), mode);
+                }
+            }
             return true;
         } catch (SQLException e) {
             throw SchemaErrors.failure("sqlite", table.name() + "（实体 " + entity.getName() + "）", e);
@@ -125,67 +118,29 @@ public final class SqliteSchemaManager {
         return "ALTER TABLE " + quote(table) + " ADD COLUMN " + columnDefinition(column);
     }
 
-    private static boolean isSimpleTable(Class<?> type, JoinTable table) {
-        return table != null && table.autoSchema() && !table.value().isBlank() && table.left().isEmpty() && table.right().isEmpty()
-                && table.on().isEmpty() && AnnotationUtil.findAnnotation(type, JoinTableList.class) == null
-                && !type.isInterface() && !Modifier.isAbstract(type.getModifiers())
-                && ReflectionUtil.getAllDeclaredFields(type).stream().noneMatch(field ->
-                        AnnotationUtil.findAnnotation(field, JoinAggregations.class) != null
-                                || AnnotationUtil.findAnnotation(field, JoinMetrics.class) != null);
-    }
-
-    private Table describe(Class<?> entity, JoinTable table, boolean underscore) {
+    @Override
+    protected Table describe(Class<?> entity, JoinTable table, boolean underscore) {
         identifier(table.value());
-        var aliases = AliasContent.newInstance(entity, underscore);
-        Map<String, Column> columns = new TreeMap<>();
-        Map<String, String> persistentFields = new HashMap<>();
-        for (var field : ReflectionUtil.getAllDeclaredFields(entity)) {
-            if (Modifier.isStatic(field.getModifiers()) || Modifier.isTransient(field.getModifiers()) || field.isSynthetic()) continue;
-            JoinField mapping = AnnotationUtil.findAnnotation(field, JoinField.class);
-            if (mapping != null && (!mapping.exist() || !mapping.function().isEmpty())) continue;
-            if (AnnotationUtil.findAnnotation(field, JoinQuery.class) != null
-                    || AnnotationUtil.findAnnotation(field, JoinLazy.class) != null) continue;
-            String name = aliases.toColumn(field.getName());
-            // Qualified names are fields of a joined/query-only model, not physical local columns.
-            if (name.contains(".")) throw new IllegalArgumentException("SQLite 字段映射包含表限定名；请使用普通列名并检查 @JoinField。实体：" + entity.getName() + ": " + name);
-            identifier(name);
-            JoinMeta meta = AnnotationUtil.findAnnotation(field, JoinMeta.class);
-            TextColumnResolver.Definition text = TextColumnResolver.resolve(field, mapping);
-            boolean primary = meta != null && meta.primaryKey();
-            String type = storageType(field.getType());
-            if (primary && text.type() == TextTypeEnum.text) {
+        EntityFields fields = entityFields(entity, table.value(), underscore, SqliteSchemaManager::identifier);
+        List<Column> columns = new ArrayList<>();
+        for (EntityField field : fields.columns()) {
+            TextColumnResolver.Definition text = field.text();
+            String type = storageType(field.field().getType());
+            if (field.primary() && text.type() == TextTypeEnum.text) {
                 throw new IllegalArgumentException("SQLite 自动 Schema 不支持大文本主键；请改用字符串或数字主键。字段："
-                        + table.value() + "." + name);
+                        + table.value() + "." + field.column());
             }
-            int textLength = primary && "TEXT".equals(type) && text.length() == 0
-                    ? TextColumnResolver.DEFAULT_PRIMARY_KEY_LENGTH : text.length();
+            int textLength = field.textLength("TEXT".equals(type));
             String ddl = "TEXT".equals(type) && textLength > 0 && text.type() != TextTypeEnum.text
                     ? "VARCHAR(" + textLength + ")" : type;
-            var column = new Column(name, type, ddl, primary,
-                    text.type() == TextTypeEnum.text, textLength);
-            if (columns.putIfAbsent(name.toLowerCase(Locale.ROOT), column) != null) {
-                throw new IllegalArgumentException("SQLite 存在重复列映射；请修正实体字段或 @JoinField(name)。列：" + table.value() + "." + name);
-            }
-            persistentFields.putIfAbsent(field.getName(), name);
-        }
-        if (columns.isEmpty()) throw new IllegalArgumentException("未找到持久化字段；请检查实体字段及 @JoinField(exist=false) 配置。实体：" + entity.getName());
-        if (columns.values().stream().filter(Column::primary).count() > 1) {
-            throw new IllegalArgumentException("ORM 模型操作不支持复合主键；请仅保留一个主键字段，或使用自定义 SQL 管理复合主键表。实体：" + entity.getName());
+            columns.add(new Column(field.column(), type, ddl, field.primary(),
+                    text.type() == TextTypeEnum.text, textLength));
         }
         List<EntityIndexResolver.Definition> indexes =
-                EntityIndexResolver.resolve(entity, table.value(), persistentFields);
-        Map<String, Column> byName = new HashMap<>();
-        columns.values().forEach(column -> byName.put(column.name().toLowerCase(Locale.ROOT), column));
-        for (EntityIndexResolver.Definition index : indexes) {
-            for (String name : index.columns()) {
-                Column column = byName.get(name.toLowerCase(Locale.ROOT));
-                if (column != null && column.largeText()) {
-                    throw new IllegalArgumentException("SQLite 自动 Schema 不支持声明的大文本索引；请移除该 @JoinIndex 字段或手动设计索引。字段："
-                            + table.value() + "." + column.name());
-                }
-            }
-        }
-        return new Table(table.value(), List.copyOf(columns.values()), indexes);
+                EntityIndexResolver.resolve(entity, table.value(), fields.fieldColumns());
+        rejectIndexedColumns(table.value(), indexes, byName(columns), Column::largeText,
+                "SQLite 自动 Schema 不支持声明的大文本索引；请移除该 @JoinIndex 字段或手动设计索引。");
+        return new Table(table.value(), List.copyOf(columns), indexes);
     }
 
     private static String storageType(Class<?> type) {
@@ -211,18 +166,18 @@ public final class SqliteSchemaManager {
         }
     }
 
-    private static Map<String, Column> ensureColumns(Connection connection, Table table,
-                                                     Map<String, Column> actual,
-                                                     SchemaMode mode,
-                                                     SchemaSqlExecutor executor) throws SQLException {
-        boolean changed = false;
-        for (Column expected : table.columns()) {
-            if (actual.containsKey(expected.name().toLowerCase(Locale.ROOT))) continue;
-            if (expected.primary()) throw incompatibleColumn(table, expected, null, mode, false);
-            if (mode == SchemaMode.VALIDATE) throw incompatibleColumn(table, expected, null, mode, false);
-            if (connection.isReadOnly()) {
-                throw SchemaErrors.readOnly("sqlite", table.name() + "." + expected.name());
-            }
+    private Map<String, Column> ensureColumns(Connection connection, Table table,
+                                              Map<String, Column> actual,
+                                              SchemaMode mode,
+                                              SchemaSqlExecutor executor) throws SQLException {
+        List<Column> missing = missingColumns(table.name(), table.columns(), actual, mode,
+                SqliteSchemaManager::diagnosticColumn);
+        if (missing.isEmpty()) return actual;
+        if (connection.isReadOnly()) {
+            throw SchemaErrors.readOnly("sqlite", table.name() + "." + missing.get(0).name());
+        }
+        // SQLite 每条 ALTER TABLE 只能加一列；加列只改表定义，不重写数据。
+        for (Column expected : missing) {
             try {
                 executor.execute(addColumnSql(table.name(), expected));
             } catch (SQLException error) {
@@ -231,15 +186,9 @@ public final class SqliteSchemaManager {
                     throw error;
                 }
             }
-            changed = true;
         }
-        if (!changed) return actual;
         Map<String, Column> updated = readColumns(connection, table);
-        for (Column expected : table.columns()) {
-            if (!updated.containsKey(expected.name().toLowerCase(Locale.ROOT))) {
-                throw SchemaErrors.missing("sqlite", table.name() + "." + expected.name(), mode);
-            }
-        }
+        requireColumns(table.name(), table.columns(), updated, mode);
         return updated;
     }
 
@@ -263,60 +212,9 @@ public final class SqliteSchemaManager {
         return actual;
     }
 
-    private static void validate(Table table, Map<String, Column> actual, SchemaMode mode, boolean alterColumnType) {
-        for (Column expected : table.columns()) {
-            Column column = actual.get(expected.name().toLowerCase(Locale.ROOT));
-            if (column == null || !column.type().equals(expected.type()) || column.primary() != expected.primary()) {
-                throw incompatibleColumn(table, expected, column, mode, alterColumnType);
-            }
-        }
-        if (actual.values().stream().filter(Column::primary).count() != table.columns().stream().filter(Column::primary).count()) {
-            throw SchemaErrors.primary("sqlite", table.name());
-        }
-    }
-
-    private static IllegalStateException incompatibleColumn(Table table, Column expected, Column actual,
-                                                            SchemaMode mode, boolean alterColumnType) {
-        return SchemaErrors.column("sqlite", table.name(), diagnosticColumn(expected),
-                actual == null ? null : diagnosticColumn(actual), mode, alterColumnType);
-    }
-
     private static SchemaErrors.Column diagnosticColumn(Column column) {
         return new SchemaErrors.Column(column.name(), column.type(), column.ddl(),
                 column.primary(), column.textLength());
-    }
-
-    private static void ensureIndexes(Connection connection, Table table,
-                                      SchemaMode mode,
-                                      SchemaSqlExecutor executor) throws SQLException {
-        if (table.indexes().isEmpty()) return;
-        Map<String, ActualIndex> actual = readIndexes(connection, table.name());
-        boolean created = false;
-        for (EntityIndexResolver.Definition expected : table.indexes()) {
-            ActualIndex found = actual.get(expected.name().toLowerCase(Locale.ROOT));
-            if (found == null) {
-                if (mode == SchemaMode.VALIDATE) {
-                    throw SchemaErrors.missing("sqlite", table.name() + " 索引 " + expected.name(), mode);
-                }
-                if (connection.isReadOnly()) {
-                    throw SchemaErrors.readOnly("sqlite", table.name() + " 索引 " + expected.name());
-                }
-                createIndex(table.name(), expected, executor);
-                created = true;
-            } else {
-                validateIndex(table.name(), expected, found);
-            }
-        }
-        if (created) {
-            actual = readIndexes(connection, table.name());
-            for (EntityIndexResolver.Definition expected : table.indexes()) {
-                ActualIndex found = actual.get(expected.name().toLowerCase(Locale.ROOT));
-                if (found == null) {
-                    throw SchemaErrors.missing("sqlite", table.name() + " 索引 " + expected.name(), mode);
-                }
-                validateIndex(table.name(), expected, found);
-            }
-        }
     }
 
     private static Map<String, ActualIndex> readIndexes(Connection connection, String table) throws SQLException {
@@ -349,32 +247,11 @@ public final class SqliteSchemaManager {
         return indexes;
     }
 
-    private static void createIndex(String table, EntityIndexResolver.Definition index,
-                                    SchemaSqlExecutor executor) throws SQLException {
-        executor.execute(createIndexSql(table, index));
-    }
-
     private static String createIndexSql(String table, EntityIndexResolver.Definition index) {
         String columns = index.columns().stream().map(SqliteSchemaManager::quote)
                 .collect(java.util.stream.Collectors.joining(", "));
         return "CREATE " + (index.unique() ? "UNIQUE " : "") + "INDEX IF NOT EXISTS "
                 + quote(index.name()) + " ON " + quote(table) + " (" + columns + ")";
-    }
-
-    private static void validateIndex(String table, EntityIndexResolver.Definition expected, ActualIndex actual) {
-        if (expected.unique() != actual.unique() || !actual.plain()
-                || !sameColumns(expected.columns(), actual.columns())) {
-            throw SchemaErrors.index("sqlite", table + "." + expected.name(), expected.columns(), expected.unique(),
-                    actual.columns(), actual.unique(), actual.plain());
-        }
-    }
-
-    private static boolean sameColumns(List<String> left, List<String> right) {
-        if (left.size() != right.size()) return false;
-        for (int index = 0; index < left.size(); index++) {
-            if (!left.get(index).equalsIgnoreCase(right.get(index))) return false;
-        }
-        return true;
     }
 
     private static String affinity(String declared) {

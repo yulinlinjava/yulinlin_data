@@ -81,10 +81,13 @@ public class EsGroupWrapperParse implements IParse<GroupWrapper> {
             String alias = group.getAlias();
 
             root.aggregations(alias,f -> {
+                Aggregation.Builder.ContainerBuilder terms;
                 GroupUtil.set(f);
-
-                Aggregation.Builder.ContainerBuilder terms =(Aggregation.Builder.ContainerBuilder) parseManager.parse(group.getGroup(),params);
-                GroupUtil.set(null);
+                try {
+                    terms = (Aggregation.Builder.ContainerBuilder) parseManager.parse(group.getGroup(),params);
+                } finally {
+                    GroupUtil.set(null);
+                }
                 buildAggregation(f,groups,functions,having,i+1,params,parseManager);
                 return terms;
             });
@@ -95,17 +98,20 @@ public class EsGroupWrapperParse implements IParse<GroupWrapper> {
 
 
             GroupUtil.set(root);
-            Collection<FunctionAsField> list = functions.getList();
+            try {
+                Collection<FunctionAsField> list = functions.getList();
 
-            for (FunctionAsField function :list) {
-                String alias = function.getAlias();
+                for (FunctionAsField function :list) {
+                    String alias = function.getAlias();
 
-                ObjectBuilder<AggregationVariant> builder =(ObjectBuilder) parseManager.parse(function.getFunction(),params);
-                AggregationVariant build = builder.build();
+                    ObjectBuilder<AggregationVariant> builder =(ObjectBuilder) parseManager.parse(function.getFunction(),params);
+                    AggregationVariant build = builder.build();
 
-                root.aggregations(alias,build._toAggregation());
+                    root.aggregations(alias,build._toAggregation());
+                }
+            } finally {
+                GroupUtil.set(null);
             }
-            GroupUtil.set(null);
 
             BucketSelectorAggregation bucketSelectorAggregation = buildHaving(having);
 

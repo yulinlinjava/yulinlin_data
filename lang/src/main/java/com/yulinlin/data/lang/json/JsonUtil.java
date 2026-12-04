@@ -5,8 +5,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.SneakyThrows;
 
+import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
@@ -56,18 +56,22 @@ public class JsonUtil {
 
         return (E)val;
     }
-    @SneakyThrows
     public static String toJson(Object obj)  {
 
-        ObjectMapper mapper =getMapper();
-
-            return mapper.writeValueAsString(obj);
+        try {
+            return getMapper().writeValueAsString(obj);
+        } catch (JsonProcessingException e) {
+            throw new UncheckedIOException("JSON 序列化失败：" + (obj == null ? "null" : obj.getClass().getName()), e);
+        }
 
     }
 
-    @SneakyThrows
     public static <T> T parseJson(String json,TypeReference<T> typeReference) {
-        return getMapper().readValue(json,typeReference);
+        try {
+            return getMapper().readValue(json, typeReference);
+        } catch (JsonProcessingException e) {
+            throw new UncheckedIOException("JSON 解析失败：" + typeReference.getType(), e);
+        }
     }
     public static <T> T to(Object from,Class<T> cla,Class<?>... clazz) {
         return parseJson(toJson(from),cla,clazz);

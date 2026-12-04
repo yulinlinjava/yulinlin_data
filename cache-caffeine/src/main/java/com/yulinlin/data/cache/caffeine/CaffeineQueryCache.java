@@ -14,7 +14,6 @@ import com.yulinlin.data.core.cache.QueryCacheProperties;
 
 import java.time.Duration;
 import java.lang.reflect.Type;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -26,6 +25,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class CaffeineQueryCache implements QueryCache {
     @Override public String providerName() { return "caffeine"; }
 
+    /** 每张表在内存里保留版本号的条件值个数；超出后淘汰最久未用的值，不再清空整表。 */
     private static final int MAX_PARTITION_VALUES = 4096;
 
     private final Cache<CacheKey, Entry> cache;
@@ -134,7 +134,7 @@ public final class CaffeineQueryCache implements QueryCache {
             synchronized (state) {
                 if (state.mode == PartitionMode.UNSEEN || state.mode == PartitionMode.TABLE) continue;
                 if (state.field.equals(partition.field())) {
-                    state.increment(partition.valueKey());
+                    state.invalidate(partition.valueKey());
                 } else {
                     state.upgradeToTable();
                 }
@@ -226,23 +226,35 @@ public final class CaffeineQueryCache implements QueryCache {
         TABLE
     }
 
-    /** Mutable state is deliberately guarded by the state instance; transitions and versions stay atomic. */
+    /**
+     * Mutable state is deliberately guarded by the state instance; transitions and versions stay atomic.
+     * <p>
+     * 条件值的版本取自本表单调递增的序号，而不是从 0 开始：某个值被淘汰或失效后再次出现时，
+     * 一定拿到从未用过的新版本，旧条目自然不可达。因此版本表可以按 LRU 淘汰冷门值，
+     * 不需要在值多时清空整表。
+     */
     private static final class PartitionState {
         private PartitionMode mode = PartitionMode.UNSEEN;
         private String field;
         private long tableVersion;
-        private final Map<String, Long> valueVersions = new HashMap<>();
+        private long sequence;
+        private final Map<String, Long> valueVersions = new LinkedHashMap<>(16, 0.75f, true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+                return size() > MAX_PARTITION_VALUES;
+            }
+        };
 
         private long version(String valueKey) {
             Long version = valueVersions.get(valueKey);
             if (version != null) return version;
-            if (valueVersions.size() >= MAX_PARTITION_VALUES) invalidateTable();
-            valueVersions.put(valueKey, 0L);
-            return 0L;
+            long created = ++sequence;
+            valueVersions.put(valueKey, created);
+            return created;
         }
 
-        private void increment(String valueKey) {
-            valueVersions.computeIfPresent(valueKey, (ignored, version) -> version + 1);
+        /** 下次读取该值时分配新版本。 */
+        private void invalidate(String valueKey) {
+            valueVersions.remove(valueKey);
         }
 
         private void upgradeToTable() {

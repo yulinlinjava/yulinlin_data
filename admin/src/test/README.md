@@ -1,6 +1,6 @@
 # Admin ORM 事务人工验证
 
-本目录用于 admin 应用集成与人工验证案例，包括事务验证、行为回放和报告导出。各库模块的单元测试与模块集成回归放在各自的 `src/test/java`，资源放在各自的 `src/test/resources`；目录约定见[测试代码布局](../../../doc/internal/maintenance.md#测试代码布局)。
+本目录用于 admin 应用集成与人工验证案例，包括事务验证、行为回放和报告导出。各库模块的单元测试与模块集成回归放在各自的 `src/test/java`，资源放在各自的 `src/test/resources`；目录约定见[测试代码布局](../../../doc/internal/maintenance.md#test-layout)。
 
 直接运行 [AdminOrmTransactionTest](java/com/yulinlin/admin/jdbc/AdminOrmTransactionTest.java)。
 

@@ -27,7 +27,7 @@ AbstractLoadBalance 只有一个注册组时直接选组；多个组使用应用
 
 注册/移除发布只读 copy-on-write 快照；RandomLoadBalance 健康快照绑定注册快照，旧 ping 不恢复已移除节点。标签过滤不因单节点绕过。0 权重不参与，负权重拒绝；long 总和、[0,total) 抽样避免整数溢出和首节点偏置。
 
-非事务请求重新选节点；ORM 事务只绑定一个组的 master 节点。heartbeat 当前是空钩子，本轮不恢复自动后台调度；ping 是显式健康刷新。底层 JdbcSession.ping 仍主要返回 true，不代表真实服务探测已实现。
+非事务请求重新选节点；ORM 事务只绑定一个组的 master 节点。heartbeat 是空钩子，没有自动后台调度；ping 是显式健康刷新。底层 JdbcSession.ping 仍主要返回 true，不代表真实服务探测已实现。
 
 只读快照保护集合访问，不提供在途事务的资源租约。运行中随意改 group/cluster、关闭共享客户端或卸载租户仍需业务协调。
 

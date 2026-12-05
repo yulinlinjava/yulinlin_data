@@ -48,6 +48,7 @@ JWT 客户端默认在后续请求携带 `Authorization: Bearer <token>`，请�
 
 静态资源按实际资源处理器识别，包括 MVC 资源映射和默认 Servlet 的静态资源转发，无需添加路径白名单。Controller 返回文件，或接口路径以 `.js`、`.html` 等结尾，仍按业务接口鉴权；不属于自动放行的静态资源。资源是否存在、缓存与响应状态由资源服务正常处理。本模块的放行不会覆盖网关或外部认证体系在请求到达 MVC 前的拦截规则。
 
+<a id="token-header"></a>
 ## 配置 Token 请求头
 
 只更换请求头名称或前缀，不需要编写拦截器。例如客户端直接发送 `token: <token>`：
@@ -78,7 +79,7 @@ token: 用户的Token
 适用范围：
 
 - `security-jwt` 和使用默认 Token 拦截器的自定义安全管理器直接使用这组配置。
-- `security-sa-token` 优先使用 `sa-token.*` 配置的凭证；没有原生凭证时才读取上述备用请求头。原生凭证无效时不尝试另一份身份。通常只维护原生约定，见[配置案例](native-config.md#sa-token-请求头登录案例)。
+- `security-sa-token` 优先使用 `sa-token.*` 配置的凭证；没有原生凭证时才读取上述备用请求头。原生凭证无效时不尝试另一份身份。通常只维护原生约定，见[配置案例](native-config.md#sa-token-header-login)。
 - 自定义 `LoginInterceptor` Bean 仍优先，由其决定如何读取凭证；代码中写死的请求头不会被 YAML 自动替换。只需要改请求头时，可移除自定义拦截器，使用默认实现与这组配置。
 
 ## 公开接口的可选登录

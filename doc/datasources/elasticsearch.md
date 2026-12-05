@@ -60,18 +60,19 @@ var page = request.selectPage();   // 内部自行调用 count，再按原查询
 
 统一接口仍返回 `Integer`，有效范围是 `0` 至 `2147483647`；超过范围明确抛错，不截断为负数。ES 请求异常原样传播，失败分片或无效负数结果会报错，不把错误当成 0 或缓存不完整总数。框架不会设置提前终止计数的 `terminate_after`。
 
-**分组计数不在本次支持范围。** `GroupWrapper` 的 count（包括依赖该计数的分组分页入口）明确抛出不支持异常：文档总数、当前返回的桶数都不能代替完整分组数，尤其不能忽略 HAVING。原有分组列表查询、普通 select、投影、排序和高亮实现不变。复杂分组总数请使用原生聚合并由业务明确精度和分页语义。
+**不支持分组计数。** `GroupWrapper` 的 count（包括依赖该计数的分组分页入口）明确抛出不支持异常：文档总数、当前返回的桶数都不能代替完整分组数，尤其不能忽略 HAVING。分组列表查询、普通 select、投影、排序和高亮正常支持。复杂分组总数请使用原生聚合并由业务明确精度和分页语义。
 
 [ES 计数回归测试](../../elasticsearch/src/test/java/com/yulinlin/elasticsearch/EsCountTest.java)使用真实 Java Client 和内存模拟传输层，覆盖请求解析、公开 Session count/page、计数边界、分片失败、异常传播、缓存、监听和原查询保持；不连接外部 ES，不能替代真实集群与权限配置的集成验证。
 
 ## 查询能力边界
 
-框架保留普通字段条件与 `and/or/not` 分组，不提供统一或 ES 专属的 nested 查询入口。`NestedNode`、对应 `NestedParse` 和注册已删除，无兼容开关；使用过这些类的项目需要移除调用并重新编译，各模块使用同一版本。
+框架提供普通字段条件与 `and/or/not` 分组，不提供 nested 查询入口。
 
-点路径字段仍作为普通字段解析，例如 `.eq("profile.name", "Alice")` 生成普通 term 条件，不会自动包装为 nested 查询，也不能作为旧 `NestedNode` 的等价替代。条件分组只表示布尔组合，不表示数组元素的关联匹配。
+点路径字段仍作为普通字段解析，例如 `.eq("profile.name", "Alice")` 生成普通 term 条件，不会自动包装为 nested 查询。条件分组只表示布尔组合，不表示数组元素的关联匹配。
 
-确需 nested 查询时，可以使用下文的[原生查询命令](#原生查询命令)（经过 ORM 路由和结果编解码），或直接使用 Elasticsearch 原生客户端并自行维护相应 Mapping 和查询语义；自动配置提供的 `ElasticsearchClient` 仍保留。这类调用直接访问 ES，不经过 ORM 的路由、结果编解码或查询缓存，不能假定享有 Wrapper 的执行行为。本次删除不修改已有索引、Mapping 或文档数据。
+确需 nested 查询时，可以使用下文的[原生查询命令](#原生查询命令)（经过 ORM 路由和结果编解码），或直接使用 Elasticsearch 原生客户端并自行维护相应 Mapping 和查询语义；自动配置会提供 `ElasticsearchClient`。直接用客户端的调用直接访问 ES，不经过 ORM 的路由、结果编解码或查询缓存，不能假定享有 Wrapper 的执行行为。
 
+<a id="native-command"></a>
 ## 原生查询命令
 
 需要 Wrapper 表达不了的查询（nested、复杂 bool、原生聚合等）时，可以把 ES 请求体写成 JSON，通过 `CommandNode` 交给 ES 会话执行。和 JDBC 的原生 SQL 一样走 `QueryRequest`，经过 ORM 路由、执行日志和结果编解码：

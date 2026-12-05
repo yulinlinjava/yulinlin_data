@@ -17,7 +17,7 @@
 
 **全量维护例外入口：** DataSyncClient.sync(source,target,class) 通过 RouteSession 选择 master，再借 JdbcSession 独立维护连接，不加入业务事务、不走业务过滤器或代理。FullSyncMapping 校验单表实体与实际单列主键；JdbcFullSyncJob 复用源/目标各自 CoderManager 和 Session 读取/绑定策略。每批目标业务行与 yulinlin_sync_progress 检查点同连接提交，确认成功后调用 RouteSession.invalidateMaintenanceCache 清理目标命名空间。sync 自动续传；restart 重置该任务进度，不清空目标。禁止在业务事务中调用，不能把维护连接能力用于普通 CRUD 绕开 RouteSession。
 
-**全量/增量衔接：** 当前采用轻量方案，日常增量正常运行，全量只由人工在维护窗口调用；空规则也可仅提供人工 API。启动入口 SyncManager.start(groups) 只校验组并调度增量，不接收全量执行器，不扫描实体。启动自动全量开关和相关执行器已移除；人工全量保留独立入口，不自动协调停写。
+**全量/增量衔接：** 当前采用轻量方案，日常增量正常运行，全量只由人工在维护窗口调用；空规则也可仅提供人工 API。启动入口 SyncManager.start(groups) 只校验组并调度增量，不接收全量执行器，不扫描实体。没有启动时自动全量；人工全量是独立入口，不自动协调停写。
 
 ManualGuard 对本进程所有写向目标 group 的规则提供维护保护：进入前要求空闲且无积压/暂停，未满足直接拒绝，不等待排空；全量期间停止调度，退出时恢复正常规则调度，但不解除错误暂停。它不会阻止源业务提交或停止其他实例；业务必须先停写、结束在途事务并排空后台写任务及增量，成功核对后再恢复写入。普通全量失败也会释放维护保护，所以调用方必须继续保持停写以便续传；检测冲突时需人工修复，不能自动重放可能重复的 inc/dec。持久化检查点只属于全量任务，不等于增量已具备可靠投递；提交结果不确定时仅更新错误状态，不用内存中的旧游标覆盖数据库进度。
 
@@ -43,7 +43,7 @@ CacheClient 不提供 ORM 表/实体清理入口，不依赖 ORM 注解解析或
 
 **模型计数更新：** EntityCounter.update(model) 由 CounterUpdate 的 ClassValue 元数据识别唯一主键和可更新字段，终结时固定主键/数字快照，忽略非数字及零值。CounterNumbers 负责更新/插入共用的不可变数字转换，模型更新与链式更新统一以 BigDecimal 增量进入同一按组/实体/主键聚合区；同一行同步合并，整份新值计算完成后才替换。入队先解析实际数据源组，后台不依赖调用线程选库上下文。执行时通过空 IUpdateWrapper 仅生成 inc/dec 和主键条件，不走实体更新工厂，不触发 updateBefore/default 字段覆盖，再交 RouteSession 完成事务、解析、日志和缓存处理。失败增量恢复到活动区；不能承诺提交结果不确定时恰好一次。
 
-**算术参数边界：** EntityCounter 链式 inc(x) 表示加 x、dec(x) 表示减 x，都接受正负整数、小数及现有原子数字类型。每次调用通过 CounterNumbers.snapshot 固定 BigDecimal 快照，拒绝 null/非有限浮点数/不支持的 Number 类型；Builder 和聚合器均使用 BigDecimal 合并，不再先转 long，dec 在 BigDecimal 上取负。终结时复制增量 Map，抵消为零不生成字段更新。输出参数能精确表示为 long 时保持整数，否则保留 BigDecimal；最终范围、精度由目标数据库列决定。JDBC UpdateFieldsParse 对 inc/dec 的数字使用 IParamsContext.putNumberGetKey，SimpParamsContext 保存原生数字、SqlParamsContext 负责委托，防止 BigDecimal 存储编码变成字符串后无法执行 PostgreSQL 数字加减。普通存储字段仍走原编码器，不改变表结构和数字文本存储约定；目标列必须能进行算术运算。
+**算术参数边界：** EntityCounter 链式 inc(x) 表示加 x、dec(x) 表示减 x，都接受正负整数、小数及现有原子数字类型。每次调用通过 CounterNumbers.snapshot 固定 BigDecimal 快照，拒绝 null/非有限浮点数/不支持的 Number 类型；Builder 和聚合器均使用 BigDecimal 合并，不转成 long，dec 在 BigDecimal 上取负。终结时复制增量 Map，抵消为零不生成字段更新。输出参数能精确表示为 long 时保持整数，否则保留 BigDecimal；最终范围、精度由目标数据库列决定。JDBC UpdateFieldsParse 对 inc/dec 的数字使用 IParamsContext.putNumberGetKey，SimpParamsContext 保存原生数字、SqlParamsContext 负责委托，防止 BigDecimal 存储编码变成字符串后无法执行 PostgreSQL 数字加减。普通存储字段仍走原编码器，不改变表结构和数字文本存储约定；目标列必须能进行算术运算。
 
 **事务与 sync 代理：** RouteSession 的 TransactionContext 保存已登记的 Session 列表（每组一个 master 节点）及保存点帧栈，每帧按 Session 记录保存点。嵌套前刷新外层代理，内层成功前刷新并合并回调/缓存记录，内层回滚恢复代理快照并丢弃该帧记录。最外层按登记顺序逐个物理提交（非两阶段提交），解绑后通知成功。ES 等不支持事务的 Session 不登记，请求直接执行。
 
@@ -62,11 +62,11 @@ CacheClient 不提供 ORM 表/实体清理入口，不依赖 ORM 注解解析或
 
 ## 过滤器边界
 
-查询与写入共用 PreparedRequest，携带最终 Request、Session 和真实入栈次数，不再用 Request.sessionChange 猜测清理次数。beforeQuery/beforeWrite 的新请求必须被采用，继承调用者路由/执行选项，同时检查 group 和 cluster。动态表名改写在 SQL 解析和缓存之前完成，fromClass 不必改变。具体 Session 的 `setFilterManager/getFilterManager` 已移除，第三方工厂也应停止配置这项依赖。
+查询与写入共用 PreparedRequest，携带最终 Request、Session 和真实入栈次数，据此决定清理次数。beforeQuery/beforeWrite 的新请求必须被采用，继承调用者路由/执行选项，同时检查 group 和 cluster。动态表名改写在 SQL 解析和缓存之前完成，fromClass 不必改变。具体 Session 不持有过滤器管理器，第三方工厂也不要为它配置过滤器。
 
 IQueryFilter 和 IWriteFilter 只参与各自类型的请求；InitFilter 通过 afterRow 初始化，TableLogicFilter 同时处理两类请求，SyncRequestFilter 只处理写入。afterRow 返回 void，仅原地增强，缓存命中仍执行；分页内部 count/select 不重复增强，total/extra 不变。普通 afterWrite 异常仍向外传播并标记当前路由事务回滚；后台队列写后 RuntimeException 不重试已执行 Node。完整规则见[过滤器](../orm/filters.md#请求与结果增强过滤器)。
 
-IRequestFilter、IEntityFilter、旧 before/after 以及管理器 afterQuery 整结果入口均已移除，没有兼容分支。IFilter 仅包含 test/order，查询和写入分别实现 IQueryFilter/IWriteFilter，实体类型匹配直接写在 test 中。supportsSelectEach 仅属于查询接口；自定义管理器可通过 checkSelectEach 拒绝流式请求，默认允许。afterRow、afterWrite 返回 void，RouteSession 保留结果容器及实际计数，后置钩子不改写 List/Page/count/影响行数。
+IFilter 仅包含 test/order，查询和写入分别实现 IQueryFilter/IWriteFilter，实体类型匹配直接写在 test 中。supportsSelectEach 仅属于查询接口；自定义管理器可通过 checkSelectEach 拒绝流式请求，默认允许。afterRow、afterWrite 返回 void，RouteSession 保留结果容器及实际计数，后置钩子不改写 List/Page/count/影响行数。
 
 SimpFilterManager 注册时复制并稳定排序，Comparator.comparingInt 避免 order 相减溢出，发布 volatile 数组快照。test 每次执行，不缓存依赖当前请求或用户的匹配结果；过滤器本身须无请求级共享状态。回归测试包括 core 的 FilterManagerTest、h2 的 H2RouteFilterTest/H2SelectEachTest，以及 data-sync 的 SyncTransactionScopeTest，覆盖分流、顺序、缓存、分页、逐行初始化、异常和写后通知。
 

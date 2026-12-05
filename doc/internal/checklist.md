@@ -2,12 +2,12 @@
 
 [文档首页](../README.md) / [内部维护](README.md)
 
-修改框架的检查项及日志命名迁移。
+修改框架的检查项及日志辅助类。
 
 ## 本页导航
 
 - [维护与 AI 检查清单](#维护与-ai-检查清单)
-- [日志类命名与迁移](#日志类命名与迁移)
+- [日志辅助类](#日志辅助类)
 
 ## 维护与 AI 检查清单
 
@@ -20,18 +20,18 @@
 7. 日志在 Session 中直接调用辅助类，可选监听器只观察执行事件。日志级别不能控制 monitor 是否收集，日志文本变更不能改变监控接口字段。
 8. Session、解析器、编码器与监听器通常被多请求共享；请求参数、别名、事务状态不能放入这些组件的普通实例字段。
 9. 统一 API 不代表统一后端能力：多库本地协调不是 XA，非 JDBC 不自动获得回滚能力，批处理不是提交，内存延迟队列不是可靠消息系统。
-10. 默认只允许源码/文档编辑与静态阅读检查。未经当前任务明确授权，不编译、打包、运行测试/JMH、Spring YAML 绑定测试或 git diff --check；测试代码及资源放在所属模块的 src/test/java 和 src/test/resources，admin 保留应用集成与人工验证案例，详见[测试代码布局](maintenance.md#测试代码布局)。
+10. 默认只允许源码/文档编辑与静态阅读检查。未经当前任务明确授权，不编译、打包、运行测试/JMH、Spring YAML 绑定测试或 git diff --check；测试代码及资源放在所属模块的 src/test/java 和 src/test/resources，admin 保留应用集成与人工验证案例，详见[测试代码布局](maintenance.md#test-layout)。
 
-### 日志类命名与迁移
+### 日志辅助类
 
-三个普通日志辅助类统一命名为：
+日志辅助类：
 
 | 后端 | 类 | 直接调用方 |
 | --- | --- | --- |
 | JDBC | [JdbcExecutionLog](../../jdbc/src/main/java/com/yulinlin/jdbc/log/JdbcExecutionLog.java) | JdbcSession，MySQL/PostgreSQL/H2/SQLite 复用 |
 | Elasticsearch | [EsExecutionLog](../../elasticsearch/src/main/java/com/yulinlin/elasticsearch/log/EsExecutionLog.java) | ElasticsearchSession |
 
-这些类都不是 Bean，没有管理器和自动分发。SqlNodeLog、EsRequestLog 旧名称已移除，不保留空转发兼容类；外部直接引用须更新 import。Lombok 生成的 logger 名称也跟随类名改变，使用完整旧类名配置日志级别或采集过滤的项目需要迁移；按包配置的规则不变。事务日志 TransactionLog 与执行监听接口名称不变。
+这些类都不是 Bean，没有管理器和自动分发。Lombok 生成的 logger 名称就是类名，可按完整类名或包名配置日志级别。事务日志由 TransactionLog 输出。
 
 内部架构任务可提供[组件边界](architecture.md)、[执行链](execution.md)和本文给 AI；需要实现新模块时再提供[扩展流程](extension.md)。业务 AI 指南只合并清单中标记导出的主题，不混入内部架构正文。本文没有运行时验证结论；修改后核对实际源码，不凭文档推断已编译或测试通过。
 

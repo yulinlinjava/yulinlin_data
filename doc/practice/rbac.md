@@ -17,7 +17,7 @@
 
 源码位于 [admin/rbac](../../admin/src/main/java/com/yulinlin/admin/rbac)，请求示例位于 [admin/rbac.http](../../admin/rbac.http)。案例只有 `rbac_user`、`rbac_role` 两张业务表，使用 JDK 25、MySQL 和纯无状态 `security-jwt`，不保存登录记录，未引入 Spring Security，也不同时引入 Sa-Token。
 
-> 2026-10-21：admin 源码和相关回归用例已迁移到统一 LoginAuthenticator。AdminAuthenticationService 同时实现 LoginAuthenticator<PasswordLogin> 和 UserStore，认证名为 password；登录响应和 JWT 携带 authType。完整扩展接入见[用户模型与认证器](../security/user.md)。本轮仅修改源码和文档，未编译、未执行测试或数据库联调。
+认证入口是统一的 LoginAuthenticator：AdminAuthenticationService 同时实现 LoginAuthenticator<PasswordLogin> 和 UserStore，认证名为 password；登录响应和 JWT 携带 authType。完整扩展接入见[用户模型与认证器](../security/user.md)。
 
 ### 启动方式与完整配置
 
@@ -63,11 +63,11 @@ yulinlin:
       enabled: true
 ```
 
-RBAC 不使用 `@Profile` 条件，登录接口、Service、Repository 和公共鉴权 AOP 随 admin 正常启动。案例默认的 Schema 扫描只包含 RBAC 实体，不会改动旧 `SysUserEntity` 的表；环境配置如果扩大扫描范围，以实际配置为准。案例使用全局默认 group；如果业务同时使用多个 group，应按[多数据源](../datasources/routing.md)和 [Schema](../datasources/schema.md) 专题添加明确的 `@JoinSession` 路由和对应扫描。
+RBAC 不使用 `@Profile` 条件，登录接口、Service、Repository 和公共鉴权 AOP 随 admin 正常启动。案例默认的 Schema 扫描只包含 RBAC 实体，不会改动 admin 中其他实体的表；环境配置如果扩大扫描范围，以实际配置为准。案例使用全局默认 group；如果业务同时使用多个 group，应按[多数据源](../datasources/routing.md)和 [Schema](../datasources/schema.md) 专题添加明确的 `@JoinSession` 路由和对应扫描。
 
 Admin 默认不提供 CryptoCodec，也不配置设备密钥，框架不接管报文加解密；案例 Controller 的 `@ApiCrypto(false)` 此时不会触发正文处理，可以直接发送普通 JSON。要接入框架加密，按[接口加密](../security/crypto.md)配置设备密钥（含 `unknown`）和 CBC IV，或提供[自定义 CryptoCodec](../security/crypto-codec.md)，保持 `crypto.advice-enabled=true`（默认）并启用 `crypto.enabled`，再移除对应 Controller 的 `@ApiCrypto(false)`（或改为 true），即可跟随全局严格加密。无注解接口也参与；保留 false 的接口兼容请求并返回明文。全局 `enabled=false` 仍兼容解密，不是完全关闭；`advice-enabled=false` 才会停用两个 MVC Advice，同时保留 Codec 供手动调用。文件、监控等接口配置排除路径；报文加密不替代 HTTPS。
 
-登录接口每 IP 每分钟最多 10 次，使用现有 `@ApiLimit`。默认按连接地址计数；部署在 Nginx 或网关之后时，把代理地址加入 `yulinlin.security.limit.trusted-proxies`，才会从右往左解析 `X-Forwarded-For` 取得真实客户端 IP，见[自定义 IP 获取](../security/rate-limit.md#自定义-ip-获取)。框架的[登录防爆破](../security/login-guard.md)默认开启：同一账号在同一 IP 失败 5 次、或同一 IP 失败 20 次后锁定 15 分钟，`RbacExceptionHandler` 返回 429 和 `Retry-After`。
+登录接口每 IP 每分钟最多 10 次，使用现有 `@ApiLimit`。默认按连接地址计数；部署在 Nginx 或网关之后时，把代理地址加入 `yulinlin.security.limit.trusted-proxies`，才会从右往左解析 `X-Forwarded-For` 取得真实客户端 IP，见[自定义 IP 获取](../security/rate-limit.md#client-ip)。框架的[登录防爆破](../security/login-guard.md)默认开启：同一账号在同一 IP 失败 5 次、或同一 IP 失败 20 次后锁定 15 分钟，`RbacExceptionHandler` 返回 429 和 `Retry-After`。
 
 ### 两表模型与状态枚举
 
@@ -133,19 +133,19 @@ return R.ok(security.login(new PasswordLogin(request.username(), request.passwor
 
 响应为 `R<LoginResult>`，`data` 包含 `token`、`expiresAt`、`user`、`authType`。authType 为成功认证器的 name。默认 JWT 使用 HS256，只承载用户 ID 和必要登录元数据，不保存密码或角色权限。`AdminAuthenticationService.load(userId)` 每次请求查最新用户及关联角色，生成不可变 `AdminUserDetails`，不是持久化完整用户快照。角色权限变化在下一次请求生效，同一请求期间读取同一线程快照。
 
-本案例密码登录的 authType 固定为 `password`，其他服务端代码可通过 `SecurityUtil.getAuthType()` 读取。Admin 不开放 ID 登录接口，也不接受客户端自报 authType。新架构要求 JWT 包含有效 deviceType/authType；缺少这些字段的旧 Token 需要重新登录。
+本案例密码登录的 authType 固定为 `password`，其他服务端代码可通过 `SecurityUtil.getAuthType()` 读取。Admin 不开放 ID 登录接口，也不接受客户端自报 authType。JWT 必须包含有效 deviceType/authType，缺少时按未登录处理。
 
-账号认证和用户加载共用一个业务 Bean，不需要额外注册第二个 UserStore。登录按用户名查询，后续请求始终按 Token 内的稳定用户 ID 查询；修改用户名不会把旧 Token 错当成另一个用户名。原独立 AdminUserStore 已合并，不再保留重复组件。
+账号认证和用户加载共用一个业务 Bean，不需要额外注册第二个 UserStore。登录按用户名查询，后续请求始终按 Token 内的稳定用户 ID 查询；修改用户名不会把已签发的 Token 错当成另一个用户名。
 
 前端后续请求携带 `Authorization: Bearer <token>`。JWT 按 `yulinlin.security.jwt.ttl` 到期，查询/刷新资料不续期；同一用户可以持有多个 JWT。注销和请求结束都只清理当前线程，客户端应自行删除 Token；再次提交旧 JWT 仍可通过验证，直到过期或用户不允许访问。签名密钥、issuer 等校验配置不变时，重启无需恢复登录记录，未过期 Token 仍可用。后台线程不继承身份。
 
-admin 不声明 `ISecurityManager` Bean，框架自动提供唯一的 JWT 管理器；不再有登录 Store 或按用户撤销 API。需要注销后强制失效、踢人或在线会话管理时，改选 security-sa-token，或实现自己的 ISecurityManager；不能给纯 JWT 加一个 Redis 配置就自动获得有状态能力。选型与扩展见[JWT 与 Sa-Token 对比](../security/modules.md#jwt-与-sa-token-如何选择)和[自定义实现](../security/extension.md#接入外部安全框架)。
+admin 不声明 `ISecurityManager` Bean，框架自动提供唯一的 JWT 管理器；没有登录 Store 或按用户撤销 API。需要注销后强制失效、踢人或在线会话管理时，改选 security-sa-token，或实现自己的 ISecurityManager；不能给纯 JWT 加一个 Redis 配置就自动获得有状态能力。选型与扩展见[JWT 与 Sa-Token 对比](../security/modules.md#jwt-与-sa-token-如何选择)和[自定义实现](../security/extension.md#接入外部安全框架)。
 
 密码使用 JDK `PBKDF2WithHmacSHA256`，每次生成独立 16 字节随机盐、600000 次迭代和 256 位校验值；通过 `MessageDigest.isEqual` 比较。参数参考 [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)。数据库只保存版本、迭代数、盐和哈希组成的字符串，用户 VO、`IUserDetails` 以及日志不包含密码哈希。登录查库不加 `@JoinCache`，SQL 参数日志也默认关闭。
 
 用户名不存在和密码错误统一提示“用户名或密码错误”，抛出 `LoginException` 并由案例异常处理器返回 HTTP 401。业务请求可携带 code，但本例未接入验证码服务，非空 code 会明确拒绝；验证码不传给框架，业务先完成验证码检查，再调用 login(new PasswordLogin(...))。
 
-案例复用 security 公共鉴权 AOP：三个 Controller 类使用 `@ApiLogin`，登录方法通过 `@ApiPublic` 放行，其他方法默认需要登录；管理方法使用 `@ApiPerm("user:update")` 等权限声明。不再实现 AdminSecurityManager，也不再自建随机 Token、用户权限快照缓存或登录拦截器。
+案例复用 security 公共鉴权 AOP：三个 Controller 类使用 `@ApiLogin`，登录方法通过 `@ApiPublic` 放行，其他方法默认需要登录；管理方法使用 `@ApiPerm("user:update")` 等权限声明。案例不自建 ISecurityManager、随机 Token、用户权限快照缓存或登录拦截器。
 
 Permission 枚举仍是业务权限字典，角色集合和用户详情按原有规则加载；公共注解使用字符串编码，也可使用业务定义的 public static final String 常量，不能在注解参数中调用枚举 getCode()。权限精确匹配，无角色名自动越权或通配符解释。未登录/Token 失效为 HTTP 401，缺少权限为 HTTP 403；完整规则和 AOP 边界见[接口安全专题](../security/authorization.md#鉴权声明注解)。Service 仍负责业务事务、内置管理员保护和提交后刷新，不把登录检查加到 ISecurityManager 自己的身份加载路径上。
 
@@ -167,7 +167,7 @@ Controller 全部使用 `@PostMapping`，参数对象集中在 `RbacRequests`，
 
 ### Service 完整 CRUD 与对外边界
 
-两个业务 Service 直接实现框架的 `ISuperService`，不再是只提供几个自定义方法的普通类，也不继承已经弃用的 ServiceImpl：
+两个业务 Service 直接实现框架的 `ISuperService`：
 
 ```java
 @Service("rbacRoleService")
@@ -248,8 +248,6 @@ public void assignRoles(RbacRequests.AssignRoles request) {
 | `/roles/deleteBatch` | `{"ids":["角色ID1","角色ID2"]}`；同样禁止删除 admin | `role:delete` |
 
 推荐按 [rbac.http](../../admin/rbac.http) 顺序执行：管理员登录 → 创建只读角色 → 创建用户 → 用户登录 → 验证 403 → 修改角色权限 → 用原 Token 验证新增权限 → 停用账号 → 验证原 Token 返回 401。请求文件有演示密码和占位管理员密码，使用前替换；重复创建同名用户或角色会被唯一约束拒绝。
-
-本案例于 2026-10-21 更新为 LoginAuthenticator 统一认证入口，同步迁移相关回归用例源码和 HTTP 请求示例；遵循仓库维护约定，未执行编译、打包、测试或真实 MySQL 联调，不能将提供请求示例视为已经验收通过。
 
 ---
 

@@ -143,6 +143,6 @@ McpAuditTargetProvider auditTargets() {
 
 ## 其他
 
-- **`McpTaskOutputResolver`**：参数是已经校验过的 32 位十六进制任务 ID，返回输出文件路径。可以用来兼容旧的输出目录。
+- **`McpTaskOutputResolver`**：参数是已经校验过的 32 位十六进制任务 ID，返回输出文件路径。需要把任务输出放到自定义目录时实现它。
 - **`CommandExecutor`**：`start(command, directory)` 返回一个受任务服务跟踪的 `Process`。
 - **`McpManagementGuard`**：覆盖时应当先调用 `McpHttpGuard.check(request)`，再校验自己的请求头。不能只校验固定请求头而忽略 Origin。

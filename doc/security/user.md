@@ -235,6 +235,7 @@ UserStore.load 不验证密码、不签发 Token，不递归读取 SecurityConte
 
 JWT/Sa-Token 认证器返回的安全用户直接用于当前登录，下一次请求才按 ID 重新加载；请求内复用快照。业务缓存需要自行处理角色/状态变更，refresh 不会替业务清理缓存。
 
+<a id="session-management"></a>
 ## 会话管理与数量限制
 
 Sa-Token 默认开启统一会话管理，数量默认不限；JWT 默认不参与，只有显式配置 `enabled: true` 才因不支持而启动报错。仅使用公共 security/匿名实现时默认不参与。

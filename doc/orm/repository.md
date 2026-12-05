@@ -13,7 +13,7 @@
 
 ## Repository 接口
 
-Repository 根据方法名生成普通 Wrapper 查询。引入模块后自动启用，不再需要扫描注解：
+Repository 根据方法名生成普通 Wrapper 查询。引入模块后自动启用，无需扫描注解：
 
 ```xml
 <dependency>

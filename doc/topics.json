@@ -5,8 +5,14 @@
     "ai": true,
     "pages": [
       {
+        "file": "start/ai-rules.md",
+        "title": "AI 使用规则",
+        "core": true
+      },
+      {
         "file": "start/modules.md",
-        "title": "模块选择与版本"
+        "title": "模块选择与版本",
+        "core": true
       },
       {
         "file": "start/comparison.md",

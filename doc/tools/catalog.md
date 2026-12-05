@@ -32,7 +32,7 @@
 
 ## lang 公开类型目录
 
-下面按包列出当前全部公开类型，便于外部 AI 判断准确入口。未列为首选的兼容类型也没有删除。
+下面按包列出全部公开类型，便于外部 AI 判断准确入口。标为 `@Deprecated` 的类型不要使用。
 
 | 包 | 公开类型 | 定位 |
 | --- | --- | --- |
@@ -46,7 +46,7 @@
 | `lang.reflection` | ReflectionUtil、GenericUtil、AnnotationUtil、SerializableUtil、MethodHandlesUtil、ProxyUtil、ReflectAsmUtil | 反射、泛型、注解、序列化和代理 |
 | `lang.security` | CryptoDataResponse | security 模块响应加密 SPI |
 | `lang.tuple` | Triple、MutablePair、MutableTriple | 轻量位置容器 |
-| `lang.util` | DateTime、Page、StringUtil、RandomUtil、Snowflake、WeightedSelector、SegmentLock、ThreadUtil、ListString、CodeObject、Currency、Money、Coin、ClassUtil、ScanUtils、BaseGeneric、GenericClass、GenericField、GenericMethod | 通用值、并发、扫描和兼容泛型工具 |
+| `lang.util` | DateTime、Page、StringUtil、RandomUtil、Snowflake、WeightedSelector、SegmentLock、ThreadUtil、ListString、CodeObject、Currency、Money、Coin、ClassUtil、ScanUtils、BaseGeneric、GenericClass、GenericField、GenericMethod | 通用值、并发、扫描和泛型工具 |
 
 `DeepCopies`、`ValueCopies`、`HandleAccess` 是包内实现，不是外部 API。
 

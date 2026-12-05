@@ -42,7 +42,7 @@ var users = query.selectList();
 | selectList / count | 列表 / 计数 |
 | selectEach(consumer) | H2、MySQL、PG 的普通查询逐条消费；返回 long 类型的成功消费条数，不查询总数 |
 | selectPage(page, size) | 数据库分页，调用前校验页码和大小 |
-| useIndex("idx_name", ...) | 仅 H2 生效，支持普通/分组查询、分页及派生 count；MySQL、PostgreSQL 等其他后端忽略合法提示、不报不支持错误，继续由数据库自动选择索引，详见 [H2 索引提示](../datasources/h2.md#单次查询索引提示) |
+| useIndex("idx_name", ...) | 仅 H2 生效，支持普通/分组查询、分页及派生 count；MySQL、PostgreSQL 等其他后端忽略合法提示、不报不支持错误，继续由数据库自动选择索引，详见 [H2 索引提示](../datasources/h2.md#index-hint) |
 | explain() / explainCount() | H2、MySQL、PG 的普通 EXPLAIN：分别查看当前查询和派生 count 的原生计划，详见[查看执行计划](#查看执行计划) |
 | selectByMap("id") | Java 端索引，重复键由后项覆盖 |
 | selectByGroup("status") | Java 端组织结果，不是 SQL GROUP BY |
@@ -69,7 +69,7 @@ var users = ModelSelectWrapper.newInstance("mysql", DemoUser.class)
         .selectList();
 ```
 
-Model 层也只保留实体泛型 `E`：`ModelConditionWrapper<E>`、各 `BaseModel...Wrapper<E>` 和各 `Model...Wrapper<E>` 都不再暴露条件实现类型 `W` 或自身类型 `R`。通过普通方法覆写返回具体 Wrapper，查询条件后仍可调用 `selectList()`／`selectPage()`／`exist()`，更新和删除条件后仍可调用 `execute()`；条件构建和执行逻辑仍复用基类。
+Model 层只有实体泛型 `E`：`ModelConditionWrapper<E>`、各 `BaseModel...Wrapper<E>` 和各 `Model...Wrapper<E>` 都不暴露条件实现类型或自身类型。通过普通方法覆写返回具体 Wrapper，查询条件后仍可调用 `selectList()`／`selectPage()`／`exist()`，更新和删除条件后仍可调用 `execute()`；条件构建和执行逻辑仍复用基类。
 
 ```java
 ModelSelectWrapper<DemoUser> query = ModelSelectWrapper.newInstance(DemoUser.class)
@@ -81,15 +81,13 @@ boolean exists = query.exist();
 
 `where`、`and`、`or`、`not` 和分组 `having` 的 Model 回调统一接收 `IConditionWrapper<E>`；底层 Wrapper 的 `where`／`having` 也支持复用这个接口类型的消费者。Model 查询的排序回调接收 `BaseModelSelectWrapper<E>`；`apply` 回调接收 `ISelectWrapper<E>` 或 `IGroupWrapper<E>`，查询 `fieldMeta` 接收 `IAsFieldListWrapper<E>`，不要求调用方指定具体实现类型。
 
-布尔条件语义保持原样：条件接口的无参 `and()`／`or()`／`not()` 返回新建子组；消费者重载返回父条件，便于继续追加同级条件。`and(已有条件)` 合并已有条件树，可以接收 `IConditionWrapper<?>`；Lambda 属性方法仍按实体 `E` 检查类型。`struct()` 和 `meta(...)` 的作用不变。
+布尔条件语义：条件接口的无参 `and()`／`or()`／`not()` 返回新建子组；消费者重载返回父条件，便于继续追加同级条件。`and(已有条件)` 合并已有条件树，可以接收 `IConditionWrapper<?>`；Lambda 属性方法仍按实体 `E` 检查类型。`struct()` 用于构建条件结构，`meta(...)` 用于元数据。
 
-这是源码 API 调整，显式声明 `IConditionWrapper<E, R>` 的代码需改为 `IConditionWrapper<E>`，`AbstractConditionWrapper<E, R>` 改为 `AbstractConditionWrapper<E>`；回调中的具体实现类型改为条件接口。不要将 `new ConditionManager<E>().eq(...)` 的结果赋给 `ConditionManager<E>`，应使用 `IConditionWrapper<E>` 接收。自定义实现和依赖框架的模块需要重新编译，不提供旧泛型形式的兼容入口。
-
-Model 调用方的迁移：`ModelSelectWrapper<E, W>`（以及 Group／Update／Delete）改为 `ModelSelectWrapper<E>`；`BaseModel...Wrapper<E, W, R>` 改为 `BaseModel...Wrapper<E>`，插入基类的 `<E, R>` 同样改为 `<E>`。显式工厂调用 `ModelSelectWrapper.<E, W>newInstance(...)` 改为 `ModelSelectWrapper.<E>newInstance(...)`，通常直接省略显式类型参数即可。自定义子类若新增专有链式方法，可自行覆写所需方法并返回子类类型。
+条件变量统一声明为 `IConditionWrapper<E>`，例如 `new ConditionManager<E>().eq(...)` 的结果用 `IConditionWrapper<E>` 接收，不要声明为 `ConditionManager<E>`。Model Wrapper 的显式工厂调用写成 `ModelSelectWrapper.<E>newInstance(...)`，通常直接省略类型参数。自定义子类若新增专有链式方法，可自行覆写所需方法并返回子类类型。
 
 ## 底层 Wrapper 与工厂
 
-底层查询、分组、插入、更新、删除接口统一为 `ISelectWrapper<E>`、`IGroupWrapper<E>`、`IInsertWrapper<E>`、`IUpdateWrapper<E>`、`IDeleteWrapper<E>`。字段、更新字段、投影、指标和聚合组件同样只保留实体类型 `E`，不再让调用方传入 `R / W / C / U / M / A` 等实现类型。对应抽象实现和内置具体实现也只保留 `E`。
+底层查询、分组、插入、更新、删除接口统一为 `ISelectWrapper<E>`、`IGroupWrapper<E>`、`IInsertWrapper<E>`、`IUpdateWrapper<E>`、`IDeleteWrapper<E>`。字段、更新字段、投影、指标和聚合组件同样只有实体类型 `E`，调用方不需要传入实现类型。对应抽象实现和内置具体实现也只有 `E`。
 
 ```java
 import com.yulinlin.data.core.session.SessionUtil;
@@ -122,11 +120,11 @@ IUpdateWrapper<DemoUser> update = factory.<DemoUser>createUpdateWrapper()
 | 更新 `fields` | `IUpdateFieldsWrapper<E>`，支持 `.field(...).inc(...).dec(...)`，不会退回普通字段接口 |
 | 分组 `metrics()`、`aggregations()` | `IMetricsWrapper<E>`、`IAggregationsWrapper<E>`，返回对应子组件，继续链式配置 |
 
-共用能力接口保留简单返回类型参数，例如 `ITableWrapper<R>`、`IPageWrapper<R>`、`ISortWrapper<E, R>`、`IWhereWrapper<E, R>`、`IHavingWrapper<E, R>`、`IJoinWrapper<E, R>` 和 `IMetaNode<R>`。这里的 `R` 只表示所属 Wrapper 的返回类型，不再要求递归泛型约束。内置具体类用协变返回保留 `SelectWrapper<E>` 等具体类型；元数据、字段构建和请求复制仍复用原逻辑，此次不改变复制的深浅或支持范围。
+共用能力接口保留简单返回类型参数，例如 `ITableWrapper<R>`、`IPageWrapper<R>`、`ISortWrapper<E, R>`、`IWhereWrapper<E, R>`、`IHavingWrapper<E, R>`、`IJoinWrapper<E, R>` 和 `IMetaNode<R>`。这里的 `R` 只表示所属 Wrapper 的返回类型，没有递归泛型约束。内置具体类用协变返回 `SelectWrapper<E>` 等具体类型。
 
-迁移时将旧的 `ISelectWrapper<E, R, W, C>` 等操作接口改为仅 `<E>`，字段和指标接口的 `<E, R>` 同样改为 `<E>`。工厂显式类型参数只传实体；回调中的具体实现声明改为上表的接口类型。公共接口不再承诺返回某个指定的条件／字段实现，但仍支持注册自定义 Wrapper 工厂、继承抽象实现及覆写组件创建方法。依赖实现专有方法的代码需通过业务自定义入口调用；自定义子类需要自己的链式返回类型时覆写相应方法。升级后需重新编译调用方和自定义实现。
+工厂显式类型参数只传实体；回调参数使用上表的接口类型。公共接口不承诺返回某个指定的条件／字段实现，但支持注册自定义 Wrapper 工厂、继承抽象实现及覆写组件创建方法。自定义子类需要自己的链式返回类型时覆写相应方法。
 
-传入已有条件的查询重载 `select.where(condition)` 会把条件加入查询，保留原条件树；已修复旧实现把传入条件加入自身、形成循环引用的问题。分组、更新、删除的既有条件组合／替换语义保持原样。
+传入已有条件的查询重载 `select.where(condition)` 会把条件加入查询，保留原条件树。
 
 ## 大结果集逐条消费
 
@@ -183,7 +181,7 @@ mvn -pl h2,mysql,postgresql -am test -Dtest=JdbcSelectEachTest,H2SelectEachTest,
 
 ### 计数与分页总数
 
-JDBC 普通查询的 `count()` 和 `selectPage()` 总数直接使用 `COUNT(1)`，保留原来的 FROM、JOIN/ON 和 WHERE，不再额外包装一层 `SELECT 1` 子查询。例如对 DemoUser 按状态计数，SQL 结构如下（省略方言的标识符引号）：
+JDBC 普通查询的 `count()` 和 `selectPage()` 总数直接使用 `COUNT(1)`，保留查询的 FROM、JOIN/ON 和 WHERE，不额外包装子查询。例如对 DemoUser 按状态计数，SQL 结构如下（省略方言的标识符引号）：
 
 ```sql
 SELECT COUNT(1) AS total FROM ai_demo_user WHERE status = ?
@@ -204,6 +202,7 @@ SELECT COUNT(1) AS total FROM (
 
 分组 count 同样不带列表的排序和分页。`explainCount()` 复用同一计数解析：普通查询解释直接 COUNT，分组查询解释保留子查询的 COUNT；执行计划与实际计数 SQL 保持一致。这是 SQL 生成的局部简化，实际性能取决于数据库的执行计划。
 
+<a id="explain-plan"></a>
 ### 查看执行计划
 
 `ModelSelectWrapper`、`ModelGroupWrapper` 和 `QueryRequest` 提供 `explain()`、`explainCount()`，返回 `List<Map<String, Object>>`。**H2、MySQL、PostgreSQL 支持这两个入口，均只发送普通 `EXPLAIN`，不启用 `ANALYZE`。** 其他内置后端明确报不支持，不会回退执行原查询。

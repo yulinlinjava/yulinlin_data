@@ -15,7 +15,7 @@ ORM 自己管理事务；回调和两种注解都进入同一个 RouteSession。
 - [排查事务是否提交](#排查事务是否提交)
 - [提交成功回调](#提交成功回调)
 - [路由是唯一业务入口](#路由是唯一业务入口)
-- [迁移说明](#迁移说明)
+- [使用边界](#使用边界)
 
 ## 事务使用
 
@@ -82,7 +82,7 @@ SessionUtil.route().transaction(() -> {
 
 | 情况 | 行为 |
 | --- | --- |
-| 不传超时 | 与原来一致，不设置查询超时 |
+| 不传超时 | 不设置查询超时 |
 | 嵌套事务都设置了超时 | 取所有层中最早的截止时间；内层结束后恢复外层的截止时间 |
 | 回调里执行非 SQL 的耗时操作 | 不会被中断；超时只在执行下一条语句时生效。提交本身不受超时限制 |
 | 超时值为 0 或负数 | 抛出 `IllegalArgumentException`，不开启事务 |
@@ -101,6 +101,7 @@ public void createOrder() { ... }
 
 两种注解都写了超时时以 `@Transactional` 为准；超时为 0 或负数（-1 除外，表示不设置）在启动时报错。
 
+<a id="spring-transactional"></a>
 ### Spring 事务注解兼容
 
 可以保留 `org.springframework.transaction.annotation.Transactional`。统一的 `JoinTransactionAop` 同时识别它和 `@JoinTransaction`，调用 ORM transaction；没有自定义 Spring 事务管理器，也没有第二套连接上下文。
@@ -186,21 +187,16 @@ userRepository 和 security 是业务注入的仓库、权限服务。也可调�
 
 ### 路由是唯一业务入口
 
-Wrapper、Repository、注解和 callback 都通过 RouteSession。具体 Session 的 startTransaction/commitTransaction/rollbackTransaction、保存点方法是底层资源接口，不用于业务手动组合。RouteSession 保留手动生命周期方法以兼容已有调用，必须同线程、按栈配对；推荐统一迁移到 transaction。
+Wrapper、Repository、注解和 callback 都通过 RouteSession。具体 Session 的 startTransaction/commitTransaction/rollbackTransaction、保存点方法是底层资源接口，不用于业务手动组合。业务代码统一使用 transaction 回调。
 
 同一线程不得混用不同 RouteSession 的事务。一次事务可以跨多个数据源组（每组固定一个 master 节点），但不可跨线程；不提供分布式事务、XA 或自动重试，多数据源提交是逐个进行的，见「多数据源」。
 
-### 迁移说明
+### 使用边界
 
-本次属于事务语义变更，需要一起升级 core、jdbc 和数据库模块：
-
-1. 移除业务配置里的 yulinlinTransactionManager、RouteTransactionManager、TransactionListenerManager、EnableTransactionManagement 和额外事务拦截器。
-2. Transactional 中的 transactionManager、propagation、isolation 等选项不再生效（只打 WARN 日志），建议删除以免误导；timeout 生效。注解默认对受检异常也回滚，明确需要提交某类业务异常时写 noRollbackFor。
-3. 将捕获 Spring DuplicateKeyException/DataAccessException 的业务处理改成 ORM DuplicateDataException/OrmException。
-4. 原来依赖“内层失败使外层全部回滚”的业务，继续向外抛异常，或显式标记外层 rollback-only。现在捕获内层异常后可继续。
-5. 跨多个 JDBC 数据源的事务现在可以直接写在一个 transaction 里，但提交是逐个进行的，不是原子提交；对跨库原子性有要求时由业务重新设计（例如本地消息表）。
-6. 需要整批成功或全回滚时，把 batch 包进 transaction；仅把 parallel-connections 设为 1 不会使事务外 batch 变成原子事务。
-7. 自定义 Session 只有真正实现物理事务时才能声明 supportsTransactions；需要嵌套还必须实现保存点。ES 普通 CRUD 不受此限制。
+- 不要注册 Spring 事务管理器、`@EnableTransactionManagement` 或额外事务拦截器；`@Transactional` 由 ORM 处理。
+- 捕获内层事务的异常后，外层事务可以继续；需要整体回滚时继续向外抛异常，或显式标记外层 rollback-only。
+- 需要整批成功或全回滚时，把 batch 包进 transaction；仅把 parallel-connections 设为 1 不会使事务外 batch 变成原子事务。
+- 自定义 Session 只有真正实现物理事务时才能声明 supportsTransactions；需要嵌套还必须实现保存点。ES 普通 CRUD 不受此限制。
 
 ---
 

@@ -44,7 +44,7 @@ SessionUtil.route().transaction(() ->
         }));
 ```
 
-也可在 Spring Service public 方法上用 JoinTransaction，经代理调用。业务事务统一通过 RouteSession 开启，事务注解也接入同一入口。具体 JdbcSession 只处理自己的连接资源，不再反向调用管理器或独立创建业务上下文；关联查询与代理写回均通过 RouteSession 解析来源组和执行。
+也可在 Spring Service public 方法上用 JoinTransaction，经代理调用。业务事务统一通过 RouteSession 开启，事务注解也接入同一入口。具体 JdbcSession 只处理自己的连接资源，不反向调用管理器或独立创建业务上下文；关联查询与代理写回均通过 RouteSession 解析来源组和执行。
 
 - 没有框架业务事务时，JoinLazy 字段会被跳过，不自动改成立即查询。
 - getter 才触发加载，直接访问字段或原始对象不是等价调用。

@@ -42,7 +42,7 @@
 - 密码、密钥、自定义认证分别提供 `LoginAuthenticator<T>` Bean；`UserStore` 按用户 ID 加载用户。
 - 可信业务按 ID 登录使用 `UserIdLogin`，不能直接接受客户端任意用户 ID。
 - [登录防爆破](login-guard.md)默认开启，失败过多临时锁定并抛出 `LoginLockedException`；自定义登录参数重写 `principal()` 才能按账号计数。
-- 限流、黑名单和登录防爆破共用 `IpResolver`；部署在 Nginx 或网关之后必须配置 `yulinlin.security.limit.trusted-proxies`，见[自定义 IP 获取](rate-limit.md#自定义-ip-获取)。
+- 限流、黑名单和登录防爆破共用 `IpResolver`；部署在 Nginx 或网关之后必须配置 `yulinlin.security.limit.trusted-proxies`，见[自定义 IP 获取](rate-limit.md#client-ip)。
 - 自定义 `LoginInterceptor` Bean 会自动替换默认拦截器，不需要额外启用开关或重复注册。
 - 没有自定义 CryptoCodec 且不配置设备密钥时，不处理接口加解密；登录、权限和限流仍可单独使用。自定义实现不要求 AES 密钥，详见[加密扩展](crypto-codec.md)。
 - 存在 Codec 时无注解接口也参与全局加解密；ApiCrypto(false) 仅使该接口兼容请求、返回明文。要完全跳过，配置 exclude-paths，见[规则表](crypto.md#接口注解)。
@@ -61,7 +61,7 @@
 | 刷新资料 | `refresh()`，不重新签发 Token | `refresh()`，不等于重新登录 |
 | 多实例部署 | 各实例使用一致的签名配置和用户数据 | 各实例需要共享有效的登录状态 |
 
-只需要简单 Token 登录可选 JWT；需要注销、踢人、会话查询及数量限制可选有状态登录。Sa-Token 默认开启[统一会话管理](user.md#会话管理与数量限制)，数量默认不限，可通过 `session.enabled=false` 关闭；JWT 保持无状态，默认不参与，显式开启才报不支持。
+只需要简单 Token 登录可选 JWT；需要注销、踢人、会话查询及数量限制可选有状态登录。Sa-Token 默认开启[统一会话管理](user.md#session-management)，数量默认不限，可通过 `session.enabled=false` 关闭；JWT 保持无状态，默认不参与，显式开启才报不支持。
 
 JWT 用户重新启用后，其尚未过期的旧 Token 可能继续使用。删除用户后不要复用旧 userId。需要更严格的凭证撤销规则，使用有状态方案或[自定义管理器](extension.md#自定义有状态登录)。
 

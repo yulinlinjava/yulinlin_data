@@ -71,7 +71,7 @@ yulinlin:
 - 所有写请求必须带 `X-MCP-Action: mcp-management`，并通过 Origin 和 HTTPS 校验。这个请求头只是防跨站标识，不是登录凭证。
 - MCP 令牌**不能**用来访问管理接口。
 - 命令任务的管理接口（`/api/mcp/tasks`）由 `mcp-ops` 提供，见 [AI 运维](ops.md#管理接口)。
-- 管理接口的报错（`McpException`、`IllegalArgumentException`）交给业务的全局异常处理，映射方法见[令牌管理](tokens.md#响应与错误格式)。`/mcp` 协议入口不受影响，它在自己的 Controller 里处理异常，始终返回协议要求的状态码（如 401 + `WWW-Authenticate: Bearer`）。
+- 管理接口的报错（`McpException`、`IllegalArgumentException`）交给业务的全局异常处理，映射方法见[令牌管理](tokens.md#response-format)。`/mcp` 协议入口不受影响，它在自己的 Controller 里处理异常，始终返回协议要求的状态码（如 401 + `WWW-Authenticate: Bearer`）。
 - Origin 被拒绝时会记录一条 WARN 日志，包含 `Origin`、`serverName`、`serverPort`、`scheme`，用来排查代理配置。日志不会记录 Authorization。
 
 ### 服务说明（instructions）
@@ -79,7 +79,7 @@ yulinlin:
 客户端连接时会先调用 `initialize`，返回里的 `instructions` 会被客户端放进模型上下文，是 AI 最先看到的一段说明，不需要 AI 知道任何额外接口。
 
 - **不配置**：由三部分自动拼成：通用开头（应用名、可用工具数、参数以 `tools/list` 为准）、各工具模块按**当前令牌在 `tools/list` 里能看到的工具**补充的一段、通用结尾（写操作结果不确定时先查询确认）。核心模块不认识任何具体工具，只有引入了的模块、并且令牌能用它的工具时，才会出现对应段落。例如引入 `mcp-data` 且令牌能用 `data.*` 时，会说明先调 `data.sources` 再调 `data.schema`；能用 `data.execute` 时会说明先预演再执行；引入 `mcp-ops` 且令牌能用命令工具时，会说明用 `task_get` 跟进后台任务。业务的 `McpToolProvider` 也可以覆盖 `instructions(visibleTools)` 补充自己的段落，见[显式注册](tools.md#显式注册)。
-- **配置了**：原样返回配置的内容，不再自动生成。适合写业务背景，例如：
+- **配置了**：原样返回配置的内容，不自动生成。适合写业务背景，例如：
 
 ```yaml
 yulinlin:
@@ -147,11 +147,11 @@ Mcp-Method: server/discover
 
 `ttlMs: 0` 表示响应立即过期，客户端再次需要时可重新获取；`cacheScope: "private"` 表示只能在相同授权上下文内复用，不能跨令牌共享，因为工具列表和 instructions 都按当前权限生成。HTTP 响应仍保留 `Cache-Control: no-store`，但它不能替代这两个协议字段。旧协议响应不添加这些字段；工具执行结果、ping 和 JSON-RPC 错误也不添加。这里的缓存提示与服务端 `token.cache-seconds` 令牌认证缓存是两回事。
 
-如果新版 Python MCP SDK 自动模式在 `tools/list` 报缺少 `ttlMs` / `cacheScope`，说明服务端仍在运行修复前的模块；更新服务端依赖并重新构建、部署。临时使用客户端 `mode="legacy"` 可走旧协议。字段要求见[缓存规范](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching)。
+如果新版 Python MCP SDK 自动模式在 `tools/list` 报缺少 `ttlMs` / `cacheScope`，说明部署的服务端不是当前版本；更新服务端依赖并重新构建、部署。临时使用客户端 `mode="legacy"` 可走旧协议。字段要求见[缓存规范](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching)。
 
 旧版客户端继续使用 initialize；即使在旧式初始化中请求新版版本号，也会协商回已支持的旧版 `2025-11-25`，后续按协商版本请求。不会通过旧式初始化宣称新版协议。权限、令牌范围、审计和 HTTP 状态保护在两套协议中保持相同。
 
-本次支持范围为现有 JSON 工具调用；不新增 MRTR、订阅流、OAuth、resources/prompts 或协议级 tasks。内置工具没有声明 `x-mcp-header` 参数镜像，暂不提供该自定义 Schema 功能。规范依据：[版本协商](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)、[HTTP 传输](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)、[服务发现](https://modelcontextprotocol.io/specification/2026-07-28/server/discover)。
+支持范围是 JSON 工具调用；不支持 MRTR、订阅流、OAuth、resources/prompts 或协议级 tasks。内置工具没有声明 `x-mcp-header` 参数镜像，不提供该自定义 Schema 功能。规范依据：[版本协商](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)、[HTTP 传输](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)、[服务发现](https://modelcontextprotocol.io/specification/2026-07-28/server/discover)。
 
 ### HTTP 状态码
 
@@ -176,7 +176,7 @@ Mcp-Method: server/discover
 | --- | --- | --- | --- |
 | `mcp-ops` | `command_execute`、`task_*`、`process_*`、`server_info` | `command.enabled`、`process.enabled`、`monitor.enabled` | [AI 运维](ops.md) |
 | `mcp-data` | `data.sources`、`data.schema`、`data.query`、`data.execute` | `data.read` / `data.write` | [数据工具](data.md) |
-| `mcp-script` | `data.analyze` | 引入即启用（需要 `mcp-data` 已启用） | [数据工具](data.md#dataanalyzemcp-script) |
+| `mcp-script` | `data.analyze` | 引入即启用（需要 `mcp-data` 已启用） | [数据工具](data.md#data-analyze) |
 
 ## 保留与容量
 

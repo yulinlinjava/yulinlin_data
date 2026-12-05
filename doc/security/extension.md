@@ -19,7 +19,7 @@
 | 加载用户资料、角色与权限 | UserStore | 提供按 userId 加载安全用户的 Bean |
 | 替换 JWT 生成和解析 | JwtTokenCodec | 提供一个 Bean，生成和解析成对替换 |
 | 替换接口请求解密和响应加密 | CryptoCodec | 提供一个 Bean，无需框架 AES 密钥，见[接口加解密扩展](crypto-codec.md) |
-| 仅修改默认 Token 请求头或前缀 | `yulinlin.security.auth.token-header` / `token-prefix` | 配置即可，不需要提供拦截器 Bean；见[请求头配置](context.md#配置-token-请求头) |
+| 仅修改默认 Token 请求头或前缀 | `yulinlin.security.auth.token-header` / `token-prefix` | 配置即可，不需要提供拦截器 Bean；见[请求头配置](context.md#token-header) |
 | 自定义凭证读取与请求身份恢复 | LoginInterceptor | 提供一个 Bean，自动替换并注册 |
 | 完整自定义登录或接入已有认证体系 | ISecurityManager | 提供一个 Bean，按需要配套 LoginInterceptor |
 
@@ -41,11 +41,11 @@
 
 ## 自定义登录拦截器
 
-仅修改请求头名称或前缀时，先使用[Token 请求头配置](context.md#配置-token-请求头)。需要兼容多个旧请求头、Cookie、参数或完整替换身份恢复行为时，再提供下面的拦截器。
+仅修改请求头名称或前缀时，先使用[Token 请求头配置](context.md#token-header)。需要同时读取多个请求头、Cookie、参数或完整替换身份恢复行为时，再提供下面的拦截器。
 
 业务提供 LoginInterceptor Bean，框架就使用它；没有自定义 Bean 时使用默认实现。无需手动重复注册。Bean 返回类型应声明为 LoginInterceptor 或其具体实现；通常只提供一个，存在多个时用 @Primary 明确选择。
 
-自定义 Bean 需要复用请求头配置时，应注入容器中的 `SecurityAuthProperties`。不要自行 `new SecurityAuthProperties()`：普通对象不会自动绑定 YAML，只会使用默认值。继承默认 Token 拦截器时也必须传入配置对象，已移除内部新建默认配置的单参数构造。
+自定义 Bean 需要复用请求头配置时，应注入容器中的 `SecurityAuthProperties`。不要自行 `new SecurityAuthProperties()`：普通对象不会自动绑定 YAML，只会使用默认值。继承默认 Token 拦截器时也必须传入配置对象。
 
 下面示例用于 security-jwt，或完全使用 SecurityContext 管理请求身份的自定义安全实现：展示完整的凭证读取与验证流程，客户端通过 X-Token 发送原始凭证。该示例自行读取请求头，不使用 auth 配置；仅需 X-Token 时使用配置即可。
 
@@ -94,7 +94,7 @@ MVC 静态资源由框架统一放行，不调用自定义 LoginInterceptor 的 
 
 ## 接入外部安全框架
 
-已有 Sa-Token 的项目可直接用 [security-sa-token](sa-token.md)。其他认证体系（包括项目自己的 Spring Security、OAuth2 / SSO 等）只需引入公共 security，提供 ISecurityManager；如果已有请求身份恢复机制，再提供 LoginInterceptor 对接已验证身份。框架不再内置 Spring Security 适配模块。不要同时引入多个登录模块。
+已有 Sa-Token 的项目可直接用 [security-sa-token](sa-token.md)。其他认证体系（包括项目自己的 Spring Security、OAuth2 / SSO 等）只需引入公共 security，提供 ISecurityManager；如果已有请求身份恢复机制，再提供 LoginInterceptor 对接已验证身份。框架不内置 Spring Security 适配模块。不要同时引入多个登录模块。
 
 业务侧继续使用 SecurityUtil、ISecurityManager 和 ApiLogin/ApiRole/ApiPerm，不依赖具体登录实现。需要实现的公开行为如下：
 

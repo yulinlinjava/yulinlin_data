@@ -89,7 +89,7 @@ public void changeProfile(String id, String username) {
 ```
 
 - `@Transactional` 和 `@JoinTransaction` 由同一个 ORM Advisor 委托 RouteSession，嵌套使用 JDBC 保存点，不注册 Spring 事务管理器。`@JoinSync` 只决定查询是否返回自动更新代理。
-- 默认对所有逃出事务范围的异常回滚，包括受检异常；显式 noRollbackFor 可覆盖普通业务异常。非默认 Spring 传播、隔离、超时、只读或事务管理器配置会报错，详见[注解兼容](../relations/transactions.md#spring-事务注解兼容)。
+- 默认对所有逃出事务范围的异常回滚，包括受检异常；显式 noRollbackFor 可覆盖普通业务异常。非默认 Spring 传播、隔离、超时、只读或事务管理器配置会报错，详见[注解兼容](../relations/transactions.md#spring-transactional)。
 - 必须通过 Spring Bean 从外部调用 public 方法；`this.changeProfile(...)` 式自调用会绕过 Spring AOP。
 - 不要将代理 Entity 传给异步任务、虚拟线程或事务外的 Controller。它只能在创建它的原线程和原事务中 setter。
 - 业务失败让异常离开事务范围；可忽略的操作包进内层 transaction，并在外层捕获。内层回滚后外层可继续，致命资源错误除外。
@@ -208,7 +208,6 @@ public int importUsers(List<UserEntity> users) {
 | 将 `ITreeService.deleteById*` 当作普通单行删除 | 该默认实现会级联删除后代节点 | 事务内执行，接口命名和二次确认明确告知级联语义 |
 | 全局开启自动更新，却大量无事务查询 | 需要代理的查询会明确报“请开启事务” | 默认关闭，在写业务方法显式 `@JoinSync` |
 | 将 `@JoinCache` 加到写方法 | 缓存注解是查询策略，不是写入清理开关 | 保留全局 `clear-on-write`，或在写 Wrapper 上调用 `clearCache(boolean)` |
-| 在写 Wrapper 上调用旧 `cache/invalidate` API | 写入不缓存结果，旧命名容易混淆查询策略 | 统一使用 `clearCache(boolean)` |
 | 多 group 不配默认值，也不显式路由 | 框架无法判断业务数据库 | 配置 `default-group` 或使用 group/`@JoinSession` |
 | 在事务中启动 `CompletableFuture` 修改同一实体 | ThreadLocal、连接和代理不自动跨线程 | 同一事务同步完成；异步任务自建业务边界 |
 | 日志只写英文短语、拼接对象或只打印异常消息 | 难以直接阅读、无法稳定检索且丢失堆栈 | 中文描述 + 稳定字段键 + `{}`占位符，异常放最后一个参数 |

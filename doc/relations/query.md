@@ -21,7 +21,7 @@ JoinQuery 级联、动态值、固定值和复杂查询条件。
 | 方法/类 `@JoinSync` | 作用域内所有查询等同 `.autoUpdate()` | 必须同时存在框架业务事务 |
 | `yulinlin.data.auto-update=true` | 全局查询默认自动更新 | 可由单次 `.autoUpdate(false)` 覆盖 |
 
-ORM 查询得到的模型统一由 EntityProxyFactory 增强。一个实体最多只有一层代理；同一拦截器处理 JoinLazy getter 与持久化 setter，不再叠加 LazyProxy/SyncProxy。自己 new 出来的 DTO 仍需调用 RouteSession 的兼容代理入口。
+ORM 查询得到的模型统一由 EntityProxyFactory 增强。一个实体最多只有一层代理；同一拦截器处理 JoinLazy getter 与持久化 setter，不叠加多层代理。自己 new 出来的对象需要时调用 `RouteSession.getLazyProxy(...)` 或 `getSyncProxy(...)`。
 
 ## 用户角色菜单级联
 

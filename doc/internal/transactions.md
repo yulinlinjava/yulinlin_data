@@ -11,7 +11,7 @@
 
 ## 事务上下文与提交扩展点
 
-RouteSession 是唯一业务协调入口。TransactionContext 只存状态，由 RouteSession 创建、绑定和解绑；不再存在 TransactionListenerManager 或 Spring PlatformTransactionManager 实现。
+RouteSession 是唯一业务协调入口。TransactionContext 只存状态，由 RouteSession 创建、绑定和解绑；没有 TransactionListenerManager，也不实现 Spring PlatformTransactionManager。
 
 上下文保存已登记的 Session 列表（`sessions`，按首次访问顺序，每组一个 master 节点）、一个 Frame 栈、代理状态和诊断日志。每个 Frame 按 Session 保存 JDBC 保存点（`savepoints`）、代理快照、当前范围 rollbackOnly、缓存失效记录及 afterCommitTasks。外层帧对应物理事务。Session 在首次被请求访问时登记（`RouteSession.enlist`）；已有多个嵌套帧时，登记后给除外层外的每层补建保存点，再执行第一条 SQL。不支持事务的 Session（ES）不登记，请求直接执行。最外层按登记顺序逐个 commit，失败或回滚时按相反顺序回滚尚未结束的 Session；不是两阶段提交。
 
@@ -19,7 +19,7 @@ RouteSession 是唯一业务协调入口。TransactionContext 只存状态，由
 
 TransactionListener 仅接收最外层的 start/commit/rollback/afterCompletion/afterCommit，不接收保存点事件。业务回调用 TransactionUtil.afterCommit 或 route.afterCommit，随帧归属处理。最外层顺序：提交前监听 → 代理 flush → 资源 commit → 清理代理/解绑 → afterCompletion → 缓存失效 → 成功监听/业务回调。失败继续尝试后续清理，保留首个异常和 suppressed。
 
-JoinTransactionAop 是同时识别两种注解的单一 Advisor，复用 Spring 的注解元数据解析，不注册 TransactionInterceptor。两种注解叠加只创建一个范围；Spring 显式回滚规则优先，无匹配时所有异常回滚。超时取 `@Transactional(timeout/timeoutString)`，其次 `@JoinTransaction.timeout`；propagation、isolation、transactionManager、label、`@JoinTransaction.value` 只打一次 WARN 后忽略，readOnly 静默忽略。Boot 默认 DataSourceTransactionManagerAutoConfiguration 由 jdbc 的 AutoConfigurationImportFilter 排除；显式原生 Spring 事务拦截器冲突时启动报错。完整支持边界见[注解兼容](../relations/transactions.md#spring-事务注解兼容)。
+JoinTransactionAop 是同时识别两种注解的单一 Advisor，复用 Spring 的注解元数据解析，不注册 TransactionInterceptor。两种注解叠加只创建一个范围；Spring 显式回滚规则优先，无匹配时所有异常回滚。超时取 `@Transactional(timeout/timeoutString)`，其次 `@JoinTransaction.timeout`；propagation、isolation、transactionManager、label、`@JoinTransaction.value` 只打一次 WARN 后忽略，readOnly 静默忽略。Boot 默认 DataSourceTransactionManagerAutoConfiguration 由 jdbc 的 AutoConfigurationImportFilter 排除；显式原生 Spring 事务拦截器冲突时启动报错。完整支持边界见[注解兼容](../relations/transactions.md#spring-transactional)。
 
 ## JDBC 事务连接资源
 

@@ -69,7 +69,7 @@ ReflectionUtil.copyProperties(user, target);
 - 不可变值可以复用；包装集合可能变成普通可变集合，不保证保留不可修改/同步包装语义。
 - copyProperties 失败可能已部分修改目标，没有回滚；null 跳过不等于 SQL NULL 更新。
 - 私有成员访问仍受 Java 模块 opens 限制，不绕过任意访问控制。
-- 当前基于 MethodHandle，ReflectAsmUtil 是弃用兼容入口；Kryo 不是 lang 的克隆后端。
+- 基于 MethodHandle；Kryo 不是 lang 的克隆后端。
 - 性能实测必须看相同模型、粒度和环境；历史 JMH 数据在 [内部维护](../operations/clone-benchmark.md#历史克隆基准)，不作当前通用排名。
 
 ---

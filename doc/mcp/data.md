@@ -165,7 +165,7 @@ yulinlin:
           "rowCount": 1, "truncated": false, "elapsedMs": 23}}
 ```
 
-ES 命令的完整写法见 [Elasticsearch 原生查询命令](../datasources/elasticsearch.md#原生查询命令)。`command` 可以是 JSON 对象，也可以是 JSON 字符串。
+ES 命令的完整写法见 [Elasticsearch 原生查询命令](../datasources/elasticsearch.md#native-command)。`command` 可以是 JSON 对象，也可以是 JSON 字符串。
 
 ## 参数与值的类型
 
@@ -222,6 +222,7 @@ ES 命令的完整写法见 [Elasticsearch 原生查询命令](../datasources/el
 
 工具说明中已经要求 AI 按以下流程操作：先预演，把影响行数告诉用户并确认，再带上预期行数正式执行。
 
+<a id="data-analyze"></a>
 ## data.analyze（mcp-script）
 
 AI 写一段 JavaScript，在服务端沙箱中执行，只把 `return` 的结果返回。适合数据量大、需要跨表或跨数据源关联、分组排名、去重或精确计算，以及“查出来、算一下、再写回去”的场景。

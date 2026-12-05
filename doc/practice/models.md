@@ -23,11 +23,11 @@ PagePo、JoinWhere、R、IdEntity、SuperEntity 和 TreeEntity。
 | --- | --- | --- |
 | `PagePo` | `common` | 页面查询入参基类，统一分页、排序和运行时追加条件 |
 | `OrderItem` | `common` | 一个排序字段及升降序 |
-| `PageVo<E>` | `common` | 兼容已有业务的分页响应类型，继承 `Page<E>` |
+| `PageVo<E>` | `common` | Web 层分页响应类型，继承 `Page<E>` |
 | `Page<E>` | `lang` | ORM 和 Service 共用的分页结果，包含当前页列表、总数和扩展值 |
 | `IdPo` | `starter` | Web 接口的单个字符串 ID 入参 |
 | `ListPo<E>` | `starter` | Web 接口的通用列表入参 |
-| `R<E>` / `ResponseVo<E>` | `starter` | 标准 Web 响应体；新代码使用 `R`，`ResponseVo`仅保留废弃兼容写法 |
+| `R<E>` | `starter` | 标准 Web 响应体 |
 
 这些类型按使用的门面模块引入。只使用 ORM 的项目可直接使用 `PagePo`和 `Page`，不必为了 `IdPo`或 `R`引入 Web Controller。它们也不要求实现 Java `Serializable`，HTTP JSON 仍由 Spring/Jackson 处理。
 
@@ -65,7 +65,7 @@ Controller 只接收业务查询对象，Service 复用 `ISuperService.page(Page
 ```java
 @PostMapping("/page")
 public R<Page<PayChannelEntity>> page(@RequestBody PayChannelPo po) {
-    return R.newInstance(payChannelService.page(po));
+    return R.ok(payChannelService.page(po));
 }
 ```
 
@@ -139,7 +139,7 @@ public R<Void> delete(@RequestBody IdPo po) {
 | `R.fail(message)` | 默认 `500`失败响应 |
 | `R.fail(code, message)` | 指定错误码的失败响应 |
 
-成功响应默认 `code=200`、`ok=true`；失败工厂始终设置 `ok=false`。每个新响应都会写入当前 `timestamp`，`crypt`默认 false。旧的 `R.newInstance(...)`和 `ResponseVo<E>`暂时保留二进制/源码兼容，但均已废弃，新业务不要继续使用。
+成功响应默认 `code=200`、`ok=true`；失败工厂始终设置 `ok=false`。每个新响应都会写入当前 `timestamp`，`crypt`默认 false。
 
 `starter`默认注册最低优先级的异常处理器：参数绑定或 JSON 格式错误返回 `400`；`ApiException`携带 `400–599`标准 HTTP 错误码时使用该状态，其他数值按 `400`处理；`ResponseStatusException`保留 HTTP 状态；未识别异常记录完整服务端日志并返回 `500 + 系统繁忙，请稍后重试`。错误 HTTP 状态和 `R.code`保持一致；业务项目可以提供更高优先级的 `@RestControllerAdvice`覆盖细分规则。不要把 SQL、文件路径、密钥或异常堆栈写进客户端 `msg`。
 
@@ -176,7 +176,7 @@ public class UserEntity extends IdEntity<UserEntity> {
 
 `nextIncrId()` 会用表中当前最大 ID 初始化进程内计数器，之后在本进程递增。它不是数据库自增 ID，也不保证多实例唯一；分布式业务保持默认 Snowflake 策略或接入统一 ID 服务。
 
-`IncrementEntity` 的动态表名/列名方式仅为旧代码保留，已经废弃。已有视频记录使用 `EntityCounter.update(VideoEntity.class, videoId).inc(VideoEntity::getViewCount).submit()`；统计明细使用 `EntityCounter.insert(stat).submit()`，非数字字段作为维度、数字字段分别累加，默认一分钟批量插入。不要提前填充统计实体的 ID/时间，以免它们意外成为不同维度。立即写入、类型范围、聚合规则、配置和数据丢失边界见[实体计数器](../write-sync/counter.md#实体计数器)。
+计数类写入使用实体计数器：已有视频记录使用 `EntityCounter.update(VideoEntity.class, videoId).inc(VideoEntity::getViewCount).submit()`；统计明细使用 `EntityCounter.insert(stat).submit()`，非数字字段作为维度、数字字段分别累加，默认一分钟批量插入。不要提前填充统计实体的 ID/时间，以免它们意外成为不同维度。立即写入、类型范围、聚合规则、配置和数据丢失边界见[实体计数器](../write-sync/counter.md#实体计数器)。
 
 多字段增量也可以新建模型，仅设置主键和本次增量后调用 `EntityCounter.update("mysql", delta).submit()`，或 `EntityCounter.update(delta).execute()` 立即写入。数字正值增加、负值减少，非数字字段忽略，主键只作条件。不要传入查回的完整实体：它不是覆盖更新，已有的非零数字都会再次累加。模型更新不触发 `updateBefore`、自动更新时间或版本校验，完整用例见 [通过模型提交更新增量](../write-sync/counter.md#通过模型提交更新增量)。
 

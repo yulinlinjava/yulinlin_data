@@ -13,14 +13,12 @@
 
 ## 通用 Service 接口
 
-`common` 模块通过接口默认方法提供无状态 CRUD 和树服务能力。新项目直接 `implements ISuperService<E>` 或 `implements ITreeService<E>`，不再占用业务 Service 的类继承位。`impl.ServiceImpl/TreeImpl` 与 `impl2` 只作为已废弃兼容层。
+`common` 模块通过接口默认方法提供无状态 CRUD 和树服务能力。业务 Service 直接 `implements ISuperService<E>` 或 `implements ITreeService<E>`，不占用类继承位。
 
 | 接口/实现 | 用途 | 关键能力 |
 | --- | --- | --- |
 | `ISuperService<E>` | 通用 CRUD 契约和默认实现 | 按 ID 查询、新增、更新、删除、保存、分页 |
-| `ServiceImpl<E>` | 已废弃兼容类 | 保留旧 `extends ServiceImpl` 写法和 `dataGroup()` 扩展点 |
 | `ITreeService<E>` | 树业务契约和默认实现 | 维护父路径、移动子树、删除后代、内存组树 |
-| `TreeImpl<E>` | 已废弃兼容类 | 保留旧 `extends TreeImpl` 写法 |
 
 ### `ISuperService` 用法
 

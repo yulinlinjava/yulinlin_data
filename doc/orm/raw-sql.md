@@ -70,7 +70,7 @@ var command = new CommandNode<>("select id, amount from orders order by id", Map
 List<TypedRow> rows = QueryRequest.newInstance(TypedRow.class, command).cache(false).selectList();
 ```
 
-自定义 SQL 不触发建表，`setFromClass` 也不再承担 Schema 初始化。MySQL/PostgreSQL/SQLite/H2 的结构只由启动扫描处理；原始 SQL 涉及但没有扫描实体的表，应由迁移脚本创建。`entityClass` 仅决定查询结果如何解码。
+自定义 SQL 不触发建表，`setFromClass` 也不承担 Schema 初始化。MySQL/PostgreSQL/SQLite/H2 的结构只由启动扫描处理；原始 SQL 涉及但没有扫描实体的表，应由迁移脚本创建。`entityClass` 仅决定查询结果如何解码。
 
 原始 CommandNode 不自动补分页或计数 SQL。需要时在可信 SQL 中明确写 LIMIT/OFFSET 或 COUNT，并用 selectList/selectOne 读取；不要把包装器分页能力直接套到任意原始命令。
 
@@ -91,19 +91,19 @@ Integer affected = update.execute();
 
 Request 可以复用事务上下文，但可变请求对象不能跨线程共享。原始查询 SQL 可以参与缓存，Key 会包含 SQL 与带类型参数。引入缓存 Provider 后，自定义写 SQL 默认继承 `yulinlin.cache.clear-on-write`；开启时因为无法可靠推导目标表，会在提交成功后清理全部 ORM 查询缓存，也可调用 `update.clearCache(false)` 关闭本次清理。未引入 Provider 时没有查询缓存，因此也不执行这项全量失效判定。
 
+<a id="json-raw-sql"></a>
 ### JSON 字段与原生 SQL
 
-JDBC ORM 的职责是字段映射、参数编解码、SQL 执行和结果映射。Map、List、对象与 JSON 的整字段编解码保留；可以用 `.field("payloadData", value)` 替换整个 JSON 字段，再通过普通实体查询读取。已有列类型、JSON 格式和自动 Schema 策略不因本次调整而改变。
+JDBC ORM 的职责是字段映射、参数编解码、SQL 执行和结果映射。Map、List、对象与 JSON 的整字段编解码；可以用 `.field("payloadData", value)` 替换整个 JSON 字段，再通过普通实体查询读取。
 
-**自动 JSON 路径查询及局部更新已移除，不提供兼容开关。** 这是源码及二进制不兼容变更：
+框架不做 JSON 路径查询和 JSON 局部更新：
 
-- 删除 `SqlJsonUtil`、MySQL 的 `MysqlJsonUtil`、PG 的 `JsonPath` 和 JSON 更新解析器，以及各方言的 `jsonExtract` 入口。
-- 删除通用 `IConditionWrapper` / `ConditionManager` 的 `nested(...)`、core `Nested` 节点、`IConditionNestedWrapper` 和原路径前缀基类 `IChildrenWrapper`。相关 Wrapper 的带 `String name` 路径前缀构造器和 `getName()` 也删除；无参构造、普通字段、AND/OR/NOT 组合仍保留。
-- 原 `.eq("payload->name", value)`、`.field("payload->name", value)` 等字段名路径语法在 JDBC 解析时直接报错，包括投影、条件、排序、聚合及更新；不会忽略条件、自动降级成整字段操作或产生路径更新 SQL。值中包含 `->` 不受影响。
-- 自定义方言若覆盖过 `NameParse.resolve(name, params, comparisonValue)`，应改为 `resolve(name, params)`；字段解析不再根据比较值推断 JSON 类型。使用过已删除基类的扩展应改为普通 Wrapper / 节点。
-- 所有模块使用同一版本，调用方重新编译；升级时清理旧构建产物，避免已删除的类残留在 JAR。没有依赖旧 API 的普通 CRUD 调用方式不变。
+- `.eq("payload->name", value)`、`.field("payload->name", value)` 等字段名路径语法在 JDBC 解析时直接报错，包括投影、条件、排序、聚合及更新；不会忽略条件、降级成整字段操作或生成路径 SQL。值中包含 `->` 不受影响。
+- 字段解析只看字段名，不根据比较值推断 JSON 类型；自定义方言实现 `NameParse.resolve(name, params)`。
+- 条件 Wrapper 只提供普通字段与 AND/OR/NOT 分组，没有 `nested(...)` 入口。
+- JSON 路径读写用下面的参数化原生 SQL。
 
-JDBC 自动 JSON 翻译层与通用 nested 入口均已移除；ES 专属的 `NestedNode`、`NestedParse` 和解析器注册也已删除，不保留另一套框架 nested 入口。普通条件与 AND/OR/NOT 分组仍保留。确需 ES nested 查询时，可以使用 [ES 原生查询命令](../datasources/elasticsearch.md#原生查询命令)，或直接使用 Elasticsearch 原生客户端；框架不会把点路径条件自动改写成 nested 查询。详见 [ES 查询能力边界](../datasources/elasticsearch.md#查询能力边界)。PG 数字区间和时间精度修复保留。
+ES 同样不把点路径条件改写成 nested 查询。需要 ES nested 查询时，使用 [ES 原生查询命令](../datasources/elasticsearch.md#native-command)，或直接使用 Elasticsearch 原生客户端；详见 [ES 查询能力边界](../datasources/elasticsearch.md#查询能力边界)。
 
 数据库自身的 JSON 操作仍可通过 `QueryRequest` / `ExecuteRequest` 执行。以下是 **PG 专用**示例，表和实体沿用 [PG JSON 整字段存储](../datasources/postgresql.md#json-整字段存储)：
 
@@ -130,7 +130,7 @@ update.setSession("postgresql");
 int affected = update.execute();
 ```
 
-这里的路径和 SQL 由开发者明确编写，业务值用 `#{...}` 绑定；不要把前端输入拼接进 SQL，也不要用 `${...}` 传业务值。局部写入的新值显式 JSON 序列化：字符串、数字、对象的 JSON 类型由调用方决定，框架不再猜测。PG 的 `jsonb_set` 不自动补中间父路径，SQL NULL 文档也不自动变为对象；这些由业务和数据库原生规则决定。其他数据库需要自己的 SQL，不进行跨库翻译。
+这里的路径和 SQL 由开发者明确编写，业务值用 `#{...}` 绑定；不要把前端输入拼接进 SQL，也不要用 `${...}` 传业务值。局部写入的新值显式 JSON 序列化：字符串、数字、对象的 JSON 类型由调用方决定，框架不猜测。PG 的 `jsonb_set` 不自动补中间父路径，SQL NULL 文档也不自动变为对象；这些由业务和数据库原生规则决定。其他数据库需要自己的 SQL，不进行跨库翻译。
 
 已有可信 `expression(...)`、SQL 元数据表达式入口仍保留；原生表达式应走这些明确入口，不把带 `->` 的 SQL 塞回普通字段名参数。整字段替换不会合并未提供的键；读改写场景需考虑并发覆盖，必要时使用版本条件或原生原子更新。
 
@@ -158,7 +158,7 @@ SQL Node：where id=?，绑定列表：[7]
 | 数据源 | 表达式 | 说明 |
 | --- | --- | --- |
 | JDBC | SQL 字符串 | 见上文 |
-| Elasticsearch | JSON 字符串、`Map` 或 `JsonNode` | 只支持查询，见 [ES 原生查询命令](../datasources/elasticsearch.md#原生查询命令) |
+| Elasticsearch | JSON 字符串、`Map` 或 `JsonNode` | 只支持查询，见 [ES 原生查询命令](../datasources/elasticsearch.md#native-command) |
 
 ES 命令的参数：值恰好是 `"#{名称}"` 的字符串节点会被替换成参数值。替换发生在 JSON 节点上，不做文本拼接，参数里的引号不会改变命令结构。缺少参数，或传入了命令中没有用到的参数，都会报错。
 

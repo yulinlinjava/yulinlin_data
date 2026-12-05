@@ -9,7 +9,7 @@
 | 调用业务方法（查订单、改状态等） | `mcp` | [业务工具](tools.md) |
 | 运维这台服务器：执行命令和 sh 脚本、看进程、看服务器信息 | `mcp` + `mcp-ops` | [AI 运维](ops.md) |
 | 读取项目数据（JDBC / ES）、修改数据 | `mcp` + `mcp-data` | [数据工具](data.md) |
-| 在服务端做大数据量、跨表跨库的分析 | `mcp` + `mcp-data` + `mcp-script` | [数据工具](data.md#dataanalyzemcp-script) |
+| 在服务端做大数据量、跨表跨库的分析 | `mcp` + `mcp-data` + `mcp-script` | [数据工具](data.md#data-analyze) |
 
 三类能力可以同时引入。核心模块 `mcp` 本身不带任何工具，工具都来自你写的 `@McpTool` 或上面的可选模块。
 
@@ -187,7 +187,7 @@ Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 - [ ] 提供了 `McpAccessPolicy` Bean，三个判断各自独立
 - [ ] 用户 ID 不稳定时提供了 `McpIdentityProvider`
 - [ ] 只放行了 `/mcp`，`/api/mcp/**` 仍然需要登录和 CSRF
-- [ ] 业务全局异常处理里映射了 `McpException` 和 `IllegalArgumentException`（见[响应与错误格式](tokens.md#响应与错误格式)）
+- [ ] 业务全局异常处理里映射了 `McpException` 和 `IllegalArgumentException`（见[响应与错误格式](tokens.md#response-format)）
 - [ ] 每个工具内部都做了数据权限判断
 - [ ] 只引入需要的可选模块；引入 `mcp-ops` 时只在需要的机器上打开命令开关，并按[安全建议](ops.md#安全建议)使用专门的系统账号和运维令牌
 - [ ] 运行开关已打开，令牌已签发，客户端已配置

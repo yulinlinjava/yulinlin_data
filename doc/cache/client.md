@@ -49,7 +49,7 @@ Map<String, Cache> caches = cacheClient.caches(); // 只读视图
 
 `Cache.name()` / `available()` 描述当前缓存；`clear(namespace)` 仅清当前实现的对应业务命名空间，`clear()` 仅清当前实现的全部业务缓存。都不会广播到其他实现，不执行 Redis FLUSHDB，也不清 ORM 缓存。
 
-API 迁移：旧 `cacheClient.get/set/...` 改成 `cacheClient.getCache().get/set/...`；旧 `named(name)` 改成 `getCache(name)`；旧命名空间 `invalidate(namespace)` 改成缓存对象上的 `clear(namespace)`。不再保留管理对象上的数据操作方法，避免职责混淆。
+`CacheClient` 本身只负责选择缓存：数据读写都通过 `getCache()` 或 `getCache(name)` 返回的缓存对象完成。
 
 集合等泛型数据使用 Jackson `TypeReference`：
 

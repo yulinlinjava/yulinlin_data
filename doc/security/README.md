@@ -16,7 +16,7 @@
 | [行为风控](risk.md) | 重要接口的持续访问识别、内存判断、异步持久化和管理扩展。 |
 | [用户模型与安全管理器](user.md) | 统一 LoginAuthenticator，密码、密钥、可信 ID 与自定义登录；name 记录 authType。 |
 | [登录防爆破](login-guard.md) | 失败次数统计与临时锁定：账号 + IP、单 IP，默认开启，可替换为分布式实现。 |
-| [会话管理与数量限制](user.md#会话管理与数量限制) | 会话分页、计数、踢人、自定义管理器与分布式使用边界。 |
+| [会话管理与数量限制](user.md#session-management) | 会话分页、计数、踢人、自定义管理器与分布式使用边界。 |
 | [无状态 JWT 登录](jwt.md) | 最小接入和请求身份恢复；注销不会撤销已发出的 JWT。 |
 | [自定义 Token 生成与解析](token-codec.md) | 替换 JwtTokenCodec，统一生成与解析协议。 |
 | [自定义安全实现与拦截器](extension.md) | 有 LoginInterceptor Bean 就使用用户实现，否则自动提供默认实现。 |

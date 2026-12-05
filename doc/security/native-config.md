@@ -16,12 +16,13 @@
 | 内容 | 配置或扩展入口 |
 | --- | --- |
 | 是否提供统一会话管理、登录会话数量上限、查询分页 | `yulinlin.security.session.*` |
-| 默认 Token 请求头与前缀 | `yulinlin.security.auth.token-header` / `token-prefix`；详见[适用范围](context.md#配置-token-请求头) |
+| 默认 Token 请求头与前缀 | `yulinlin.security.auth.token-header` / `token-prefix`；详见[适用范围](context.md#token-header) |
 | Sa-Token 有效期、活跃超时、Token 头、Cookie、超限注销方式 | `sa-token.*`、原生 `SaTokenConfig` / `StpLogic` / `SaTokenDao` |
 | 当前 JWT 的密钥、签发者、固定有效期 | `yulinlin.security.jwt.*`；完整替换协议使用 `JwtTokenCodec` |
 
 不增加 `yulinlin.security.sa-token.*` 或通用 `csrf-enabled` 去代理原生框架。原生配置保留各自语义，不保证不同框架的超时、会话排序或分布式能力相同。
 
+<a id="sa-token-header-login"></a>
 ## Sa-Token 请求头登录案例
 
 引入 `com.yulinlin:security-sa-token:3.0`，先提供 [UserStore 和所需 LoginAuthenticator](user.md)。示例让同一账号最多保留 3 个登录会话：
@@ -50,7 +51,7 @@ sa-token:
   overflow-logout-mode: KICKOUT # 原生选项：超限移除最早会话时标记为踢下线
 ```
 
-数量只维护 `max-sessions`，不再设置 `sa-token.max-login-count`。第四个会话登录时按原生策略处理最早会话；不承诺跨节点并发登录的严格原子上限。
+数量只维护 `max-sessions`，不要设置 `sa-token.max-login-count`。第四个会话登录时按原生策略处理最早会话；不承诺跨节点并发登录的严格原子上限。
 
 登录仍使用 `SecurityUtil.login(new PasswordLogin(username, password, "web"))`，前端读取业务登录接口返回的 Token，后续只发送一份凭证：
 
@@ -115,4 +116,4 @@ JWT 继续使用 [JWT 配置](jwt.md) 和 [JwtTokenCodec](token-codec.md)。自�
 
 ---
 
-下一步：[统一会话管理](user.md#会话管理与数量限制)、[自定义安全实现](extension.md)。
+下一步：[统一会话管理](user.md#session-management)、[自定义安全实现](extension.md)。

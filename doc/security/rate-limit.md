@@ -145,10 +145,11 @@ public class IpBlacklistService {
 
 没有业务 Bean 时，框架注册默认空实现并放行所有 IP。命中黑名单时拦截器抛出 `com.yulinlin.security.limit.IpBlockedException`，不写响应体、不设置状态码、不提交响应，也不进入 Controller 或消耗限流额度。异常继承 `ResponseStatusException`，默认 HTTP `403`，通过 `getIp()` 提供本次被拒绝的地址。黑名单检查对所有 Controller 生效，不要求存在 `@ApiLimit`，并且先于 `OPTIONS` 放行判断。
 
-业务方使用上面的 `@ExceptionHandler(IpBlockedException.class)` 自定义状态码、返回结构及提示文案；是否明文响应也由业务处理器及加密配置决定。未自定义时由已有的 starter 异常处理器或 Spring MVC 默认异常处理机制处理 `403`，拦截器不再强制返回固定 JSON。原来依赖固定错误结构的业务应补充异常处理器。
+业务方使用上面的 `@ExceptionHandler(IpBlockedException.class)` 自定义状态码、返回结构及提示文案；是否明文响应也由业务处理器及加密配置决定。未自定义时由已有的 starter 异常处理器或 Spring MVC 默认异常处理机制处理 `403`，拦截器不返回固定 JSON；需要固定错误结构时由业务异常处理器提供。
 
 `isBlocked` 会在每次业务请求进入 Controller 前执行，应使用快速查询，避免同步慢 SQL。可使用业务缓存，或将数据库黑名单定时加载到本地。拉黑、解除、过期时间、CIDR 规则和管理接口都属于业务实现；框架传入 `IpResolver` 解析的地址。实现抛出的异常不会被静默当作放行，避免安全检查在故障时无声失效。
 
+<a id="client-ip"></a>
 ### 自定义 IP 获取
 
 `com.yulinlin.security.limit.IpResolver` 是可替换的函数接口，方法为 `String resolve(HttpServletRequest request)`。安全模块默认注册 `TrustedProxyIpResolver`；业务方声明同类型 Bean 后默认实现自动退让。`@ApiLimit` 和 `IpBlacklist` 共用该接口，同一请求内复用解析结果；设备标识缺失或无效时也使用此结果。
@@ -160,13 +161,13 @@ public class IpBlacklistService {
 3. 每一跳可以带端口（`203.0.113.1:51234`、`[2001:db8::1]:443`），会去掉端口并规范化。同名头出现多行时按顺序拼接，只检查最右侧 32 跳。
 4. `ip-header` 设为 `Forwarded` 时按 RFC 7239 解析每段的 `for=` 参数（支持引号和方括号 IPv6），`for=unknown`、`for=_hidden` 视为非法跳。
 5. 设为其他名称（例如 `X-Real-IP`、`CF-Connecting-IP`）时按单值头处理：只有恰好一个合法 IP 才采用，缺失、多值或非法时回退连接地址。
-6. 不再读取 `Proxy-Client-IP`、`WL-Proxy-Client-IP`、`HTTP_*` 等历史请求头。
+6. 不读取 `Proxy-Client-IP`、`WL-Proxy-Client-IP`、`HTTP_*` 等客户端可随意伪造的请求头。
 
 收到带转发头的请求、但连接地址是本机或内网地址且不在 `trusted-proxies` 中时，每分钟最多输出一次 WARN，提示把代理地址加入配置。
 
 限流计数时 IPv6 地址按 `ipv6-prefix-length`（默认 64）聚合，例如 `2001:db8:1:2::1` 和 `2001:db8:1:2:ffff::9` 共用 `2001:db8:1:2:0:0:0:0/64` 的额度，因为一个宽带或手机用户通常拥有整个 /64，可以随意更换地址。IPv4 不受影响；`IpBlacklist` 和业务代码拿到的仍是完整地址。设为 `128` 可关闭聚合。
 
-> **升级提示**：旧版本默认使用 `HeaderIpResolver`（信任 `X-Forwarded-For` 第一项及一组历史请求头），任何客户端都能伪造 IP 绕过限流和黑名单。新版本默认只信任连接地址。部署在 Nginx 或网关之后的项目必须把代理的地址或网段加入 `trusted-proxies`，否则所有请求都会按代理 IP 计数。此前依赖 `X-Real-IP` 的项目，请设置 `ip-header: X-Real-IP`，或改用下文的 `X-Forwarded-For` 配置。
+> **部署在 Nginx 或网关之后必须配置 `trusted-proxies`**，否则所有请求都按代理 IP 计数。代理只传 `X-Real-IP` 时设置 `ip-header: X-Real-IP`。
 
 例如直接按连接地址限流：
 
@@ -185,15 +186,6 @@ public class ClientIpConfiguration {
 ```
 
 业务代码也可注入该 Bean 调用 `resolve(request)`。实现需要线程安全，避免每次调用执行慢 SQL。无请求时默认实现返回 `null`；限流中自定义实现返回空值会回退连接地址，抛出的异常直接向上传递。关闭 `limit.enabled` 只关闭限流及黑名单接入，仍可注入 IP 解析器。`starter` 中静态的 `RequestUtil.getIp()` 不会自动调用此 Bean；需要真实 IP 的代码应注入 `IpResolver`。
-
-旧的 `HeaderIpResolver` 仍然保留，但只在显式声明为 Bean 时使用。只有当所有请求都经过会**覆盖**（而不是追加）上述全部请求头的网关、且应用端口无法被直接访问时才适合使用：
-
-```java
-@Bean
-public IpResolver ipResolver() {
-    return new com.yulinlin.security.limit.HeaderIpResolver();
-}
-```
 
 ### Nginx 真实 IP
 

@@ -12,7 +12,7 @@
 - [查询拦截与对象增强](#查询拦截与对象增强)
 - [写入拦截](#写入拦截)
 - [流式查询与过滤器](#流式查询与过滤器)
-- [迁移与自定义管理器](#迁移与自定义管理器)
+- [按实体匹配与自定义管理器](#按实体匹配与自定义管理器)
 
 ## 请求与结果增强（过滤器）
 
@@ -126,9 +126,9 @@ afterRow 不提供丢弃行、整列表排序或汇总语义；权限和租户�
 
 afterRow、init() 同消费者一样不能重入当前 RouteSession/底层 JDBC Session 的查询、写入或事务操作。如果 init 原本会查询数据库或依赖关联增强，请继续用 selectList。流式仍不提供缓存、关联查询、懒加载、自动更新；详见[大结果集逐条消费](query.md#大结果集逐条消费)。
 
-## 迁移与自定义管理器
+## 按实体匹配与自定义管理器
 
-`IRequestFilter`、`IEntityFilter` 已移除。查询使用 `IQueryFilter.beforeQuery/afterRow`，写入使用 `IWriteFilter.beforeWrite/afterWrite`；原来的 selectAfter 整列表处理应迁移为逐行 afterRow，不再提供额外的混合请求接口。需要按实体匹配时，直接在查询或写入过滤器中实现 test：
+查询使用 `IQueryFilter.beforeQuery/afterRow`，写入使用 `IWriteFilter.beforeWrite/afterWrite`；整列表处理（排序、汇总等）在业务拿到查询结果后进行。需要按实体匹配时，直接在查询或写入过滤器中实现 test：
 
 ```java
 @Override
@@ -140,9 +140,7 @@ public boolean test(String group, com.yulinlin.data.core.request.BaseRequest req
 
 此例匹配 DemoUser 及其子类；只匹配某个具体类型可使用 `type == DemoUser.class`。这里的 entityClass 是返回/操作对象类型；要按底层映射实体筛选，则使用 request.getFromClass()。
 
-`IFilter` 和 `IFilterManager` 的旧 before/after 已删除，没有兼容分发。旧 before 根据请求类别迁移到 beforeQuery 或 beforeWrite；旧 after 的对象处理迁移到 afterRow，写入通知迁移到 afterWrite。afterRow、afterWrite 都返回 void，不再提供替换整个 List/Page 或改写 count/影响行数的钩子。需要排序、汇总等整列表操作时，在业务拿到查询结果后处理。
-
-之前试用版的 afterEach 已统一为 `IQueryFilter.afterRow`，列表和流式共享同一实现。RouteSession 对 List/Page 中的非 null 对象逐条调用管理器 afterRow，保留原容器、total 和 extra；count 和执行计划不经过对象增强。管理器不再提供 afterQuery 整结果入口。
+afterRow、afterWrite 都返回 void，不能替换整个 List/Page 或改写 count/影响行数。列表和流式共享同一个 `IQueryFilter.afterRow`：RouteSession 对 List/Page 中的非 null 对象逐条调用管理器 afterRow，保留原容器、total 和 extra；count 和执行计划不经过对象增强。
 
 直接自定义 IFilterManager 时分别实现 beforeQuery、beforeWrite、afterRow、afterWrite：前置方法默认返回原请求，两个后置方法默认无操作。`checkSelectEach(String group, QueryRequest<?> request)` 默认允许，自定义管理器若依赖关联加载或额外 SQL，可覆盖该方法并抛出异常。替换管理器后，过滤器和 InitFilter 的执行由自定义实现负责；一般直接注册过滤器 Bean，无需替换管理器。
 

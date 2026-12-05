@@ -15,11 +15,11 @@ MySQL、PostgreSQL、SQLite 和 H2 都继承同一组日志配置，前缀替换
 
 - `log` 默认 `false`，只控制真正访问数据库后的成功日志；缓存命中没有执行 SQL，因此不会伪造 SQL 日志。
 - `log-params` 默认 `false`。开启后打印绑定参数，但长值最多保留 `max-param-length` 个字符；字节数组和输入流只记录类型、长度等摘要。
-- `log-sql-pretty` 默认 `true`，对打印出来的 SQL 做人类可读美化：不添加外层引号和额外转义，省略简单标识符的引用符，整理字符串外的多余空格及逗号、括号间距。设为 `false` 恢复原来的带引号、转义展示。普通、批量、慢查询、失败日志均生效；只处理日志副本，不修改执行 SQL、参数或编解码。只保留此开关，旧的 `log-sql-escape` 配置应移除。
+- `log-sql-pretty` 默认 `true`，对打印出来的 SQL 做人类可读美化：不添加外层引号和额外转义，省略简单标识符的引用符，整理字符串外的多余空格及逗号、括号间距。设为 `false` 时按带引号、转义的原样展示。普通、批量、慢查询、失败日志均生效；只处理日志副本，不修改执行 SQL、参数或编解码。
 - `max-param-length` 默认 `256`，必须为正整数。
 - 日期时间参数（`LocalDateTime`、框架 `DateTime`、`Date`/`Timestamp`）在日志中统一显示为 `yyyy-MM-dd HH:mm:ss`，不显示 `T` 或小数秒；只格式化日志，不改变实际绑定对象、数据库精度或时区规则。`Date` 按 JVM 本地时区展示，纯日期/时间类型和普通字符串保持原有格式。
 - `slow-sql-threshold` 默认 `0`（关闭）。配置为 `1s` 后，框架侧耗时达到 1 秒的执行以 `WARN` 输出，即使 `log=false` 也会记录。
-- SQL 异常始终以单条 `ERROR` 输出，包含实际耗时并携带原始堆栈。批量写入按执行组打印一条摘要；摘要列出最多 5 种 SQL 模板及模板总数，不再为每一行打印 INFO。
+- SQL 异常始终以单条 `ERROR` 输出，包含实际耗时并携带原始堆栈。批量写入按执行组打印一条摘要；摘要列出最多 5 种 SQL 模板及模板总数，不为每一行打印 INFO。
 
 SQL 日志指标使用中文：`事务ID`、`数据源`、`节点`、`操作`、`总耗时`、`操作数量`、`影响行数`、`SQL模板数`、`SQL`、`参数`。成功批次（含慢批次）额外展示 `平均每条耗时`，按原始纳秒耗时 ÷ 操作数量换算为毫秒，保留三位小数，是每条操作的分摊值而非逐条实测。失败批次不展示平均耗时和影响行数。驱动不提供精确影响行数时，框架可能按成功命令计数，不能把该值一律视为精确修改行数。
 
@@ -40,7 +40,7 @@ SQL=["insert into ..."]
 yulinlin:
   h2: # 按实际模块替换为 mysql / postgresql / sqlite
     log: true
-    log-sql-pretty: true # 默认 true；false 恢复原来的转义展示
+    log-sql-pretty: true # 默认 true；false 按带引号、转义的原样展示
 ```
 
 ```text
@@ -99,7 +99,7 @@ JDBC连接提交成功 txId=1 elapsedMs=31 group=mysql cluster=master owner=orm 
 
 关闭开关时不读取事务诊断时钟、不输出生命周期日志，但活动事务仍有轻量 ID 供 SQL 日志关联。手动构造 RouteSession 时可调用 setTransactionLog(true)，默认自动配置读取上述 YAML。
 
-连接由 ORM 直接向 DataSource 取得和管理；不复用 Spring 绑定连接。Transactional 是注解兼容入口，不再注册原生事务管理器；JdbcTemplate/MyBatis/JPA 不参与此事务。详见[Spring 事务注解兼容](../relations/transactions.md#spring-事务注解兼容)。
+连接由 ORM 直接向 DataSource 取得和管理；不复用 Spring 绑定连接。Spring `@Transactional` 注解由 ORM 事务处理，不注册 Spring 事务管理器；JdbcTemplate/MyBatis/JPA 不参与此事务。详见[Spring 事务注解兼容](../relations/transactions.md#spring-transactional)。
 
 ---
 

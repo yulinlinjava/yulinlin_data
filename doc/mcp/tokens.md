@@ -14,7 +14,7 @@ ylmcp_{keyId}_{secret}
 
 认证时先按 `keyId` 查找，再对 `secret` 计算 SHA-256，用常量时间比较。`keyId` 也用于界面展示，列表中显示为 `ylmcp_{keyId}_****`，令牌泄露时可以据此定位。明文只在签发和轮换的响应里出现一次。
 
-默认表为 `yulinlin_mcp_token`，启动时由 ORM 自动建表，数据按 `application-id` 隔离。旧版保存在 `yulinlin_mcp_record` 中的凭证（`kind=credential`）不再读取，升级后需要重新签发。旧记录可以手动删除。
+默认表为 `yulinlin_mcp_token`，启动时由 ORM 自动建表，数据按 `application-id` 隔离。
 
 ## 状态
 
@@ -141,6 +141,7 @@ PATCH /api/mcp/credentials/{id}
 
 `expiresAt: 0` 改为永久，`allowedIps: []` 取消 IP 限制，`remark: ""` 清空备注。至少要提供一个字段。内容没有变化的修改不会产生事件和审计。
 
+<a id="response-format"></a>
 ### 响应与错误格式
 
 所有管理接口都返回框架的 `R` 包装，业务数据在 `data` 里：

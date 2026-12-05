@@ -35,28 +35,34 @@ const included = new Set(exported);
 const prefix = file => 'ai-' + file.replace(/^doc\//,'').replace(/\.md$/,'').replace(/\//g,'-');
 const contents = new Map(listed.map(f=>[f,read(f)]));
 const parsed = new Map([...contents].map(([f,t])=>[f,parse(t)]));
-const parts = [
-  '# yulinlin-data AI 使用指南',
-  '> 自动生成；正文来源为 topics.json 中 ai=true 的小专题。不要手工编辑本文件。',
-  '适用 JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上，暂不支持 Boot 4）、制品 3.0。用于无法读取仓库时的单附件接入；有仓库访问能力时先读 llms.txt，按任务读取小专题即可。内部架构、监控与完整性能报告按需另提供。',
+const outDir = 'doc/ai';
+const aiTopics = topics.filter(t=>t.ai);
+const corePages = aiTopics.flatMap(t=>t.pages.filter(p=>p.core).map(p=>'doc/'+p.file));
+const coreSet = new Set(corePages);
+const packOf = new Map();
+for (const t of aiTopics) for (const p of t.pages) if (!p.core) packOf.set('doc/'+p.file, t.id);
+const preamble = [
+  '适用 JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上，暂不支持 Boot 4）、制品 3.0。用于无法读取仓库、只能上传附件的场景；能读取仓库时先读 llms.txt，按任务读取小专题即可。',
   '代码片段不等于已完成编译或全部数据库集成验证。历史测试结果只代表原日期和环境，本次文档导出不编译、不运行测试。业务必须替换示例表、账号、地址和密钥。'
 ];
-parts.push('## 主题导航\n\n'+topics.filter(t=>t.ai).map(t=>
-  `- **${t.title}**：`+t.pages.map(p=>`[${p.title}](#${prefix('doc/'+p.file)})`).join(' · ')).join('\n'));
-for (const file of exported) {
+// 把一篇小专题转成 AI 合集中的正文；同一文件内的页面用锚点，其他合集用文件名加锚点。
+function render(file, inPack) {
   const metadata = parsed.get(file);
   const byLine = new Map(metadata.headings.map(h=>[h.line,h]));
   let fence = false;
   const body = contents.get(file).split('\n').map((value,line)=>{
     if (/^\s*```/.test(value)) { fence = !fence; return value; }
     if (fence) return value;
-    let transformed = value.replace(/\[([^\]]*)\]\(([^)]+)\)/g,(whole,label,raw)=>{
+    let transformed = value.replace(/<a\s+id="([^"]+)"><\/a>/g,(whole,id)=>`<a id="${prefix(file)}-${id}"></a>`);
+    transformed = transformed.replace(/\[([^\]]*)\]\(([^)]+)\)/g,(whole,label,raw)=>{
       const link = raw.replace(/^<|>$/g,'');
       if (/^[a-z][\w+.-]*:/i.test(link)) return whole;
       const [pathname,anchor] = link.split('#');
       const target = pathname ? path.posix.normalize(path.posix.join(path.posix.dirname(file),decodeURI(pathname))) : file;
-      if (included.has(target)) return `[${label}](#${prefix(target)}${anchor?'-'+decodeURI(anchor):''})`;
-      return `[${label}](${path.posix.relative('doc',target)}${anchor?'#'+anchor:''})`;
+      const fragment = `${prefix(target)}${anchor?'-'+decodeURI(anchor):''}`;
+      if (inPack(target)) return `[${label}](#${fragment})`;
+      if (packOf.has(target)) return `[${label}](${packOf.get(target)}.md#${fragment})`;
+      return `[${label}](${path.posix.relative(outDir,target)}${anchor?'#'+anchor:''})`;
     });
     const h = byLine.get(line);
     if (h) {
@@ -65,14 +71,54 @@ for (const file of exported) {
     }
     return transformed;
   }).join('\n');
-  parts.push(`<a id="${prefix(file)}"></a>\n<!-- source: ${file} -->\n${body.trim()}`);
+  return `<a id="${prefix(file)}"></a>\n<!-- source: ${file} -->\n${body.trim()}`;
 }
-const expected = parts.join('\n\n---\n\n')+'\n';
+function pack(title, intro, files) {
+  const inPack = target => coreSet.has(target) || files.includes(target);
+  const all = [...corePages, ...files.filter(f=>!coreSet.has(f))];
+  const header = [`# ${title}`, '> 自动生成，不要手工编辑；正文来源为 doc/ 下的小专题，修改后运行 ./doc/build-ai-docs.ps1。', intro, ...preamble,
+    '## 本文件目录\n\n' + all.map(f=>`- [${titleOf.get(f)}](#${prefix(f)})`).join('\n'),
+    '其他主题在同一目录：' + aiTopics.filter(t=>t.pages.some(p=>!p.core)).map(t=>`[${t.title}](${t.id}.md)`).join('、') + '。'];
+  const parts = [header.join('\n\n')];
+  for (const file of all) parts.push(render(file, inPack));
+  return parts.join('\n\n---\n\n') + '\n';
+}
+const titleOf = new Map(topics.flatMap(t=>t.pages.map(p=>['doc/'+p.file, p.title])));
+const outputs = new Map();
+outputs.set(`${outDir}/core.md`, pack('yulinlin-data AI 指南：核心规则',
+  '所有主题合集都已包含本文件的内容；只需要核心规则和模块选择时单独使用本文件。', []));
+for (const t of aiTopics) {
+  const files = t.pages.filter(p=>!p.core).map(p=>'doc/'+p.file);
+  if (!files.length) continue;
+  outputs.set(`${outDir}/${t.id}.md`, pack(`yulinlin-data AI 指南：${t.title}`,
+    `本文件包含核心规则和「${t.title}」主题。任务涉及多个主题时，同时上传对应的几个文件。`, files));
+}
+const size = text => `约 ${Math.max(1, Math.round(text.length / 1000))} 千字符`;
+outputs.set(output, [
+  '# yulinlin-data AI 接入指南',
+  '> 自动生成，不要手工编辑。',
+  '给无法读取仓库的 AI 使用：按任务从 `doc/ai/` 目录选择主题文件上传。每个主题文件都自带核心规则（AI 使用规则、模块选择），不需要额外上传；任务跨多个主题时同时上传几个文件。能读取仓库的 AI 直接读 [llms.txt](../llms.txt)。',
+  '没有包含全部主题的单个文件：合在一起会超过多数模型能有效使用的上下文长度。',
+  '| 文件 | 内容 | 大小 |\n| --- | --- | --- |\n' + [...outputs].filter(([f])=>f!==output).map(([f,text])=>{
+    const id = path.posix.basename(f,'.md');
+    const topic = aiTopics.find(t=>t.id===id);
+    const pages = topic ? topic.pages.filter(p=>!p.core).map(p=>p.title).join('、') : 'AI 使用规则、模块选择';
+    return `| [${path.posix.basename(f)}](${path.posix.relative('doc',f)}) | ${topic?topic.title+'：':''}${pages} | ${size(text)} |`;
+  }).join('\n')
+].join('\n\n') + '\n');
 if (process.argv.includes('--check')) {
-  if (!fs.existsSync(path.join(root,output)) || read(output)!==expected)
-    throw new Error('AI 指南已过期，请运行 ./doc/build-ai-docs.ps1');
+  for (const [file, expected] of outputs) {
+    if (!fs.existsSync(path.join(root,file)) || read(file)!==expected)
+      throw new Error(`${file} 已过期，请运行 ./doc/build-ai-docs.ps1`);
+  }
+  const extra = fs.existsSync(path.join(root,outDir)) ? fs.readdirSync(path.join(root,outDir)).filter(n=>!outputs.has(`${outDir}/${n}`)) : [];
+  if (extra.length) throw new Error(`${outDir} 中有过期文件：${extra.join('、')}，请运行 ./doc/build-ai-docs.ps1`);
 } else {
-  fs.writeFileSync(path.join(root,output),expected);
+  fs.mkdirSync(path.join(root,outDir),{recursive:true});
+  for (const name of fs.readdirSync(path.join(root,outDir))) {
+    if (name.endsWith('.md') && !outputs.has(`${outDir}/${name}`)) fs.rmSync(path.join(root,outDir,name));
+  }
+  for (const [file, text] of outputs) fs.writeFileSync(path.join(root,file),text);
 }
 function walk(dir) {
   return fs.readdirSync(path.join(root,dir),{withFileTypes:true}).flatMap(e=>{
@@ -82,10 +128,10 @@ function walk(dir) {
   });
 }
 const docs = walk('doc');
-for (const file of docs.filter(f=>/^doc\/[^/]+\/[^/]+\.md$/.test(f) && !f.endsWith('/README.md'))) {
+for (const file of docs.filter(f=>/^doc\/[^/]+\/[^/]+\.md$/.test(f) && !f.endsWith('/README.md') && !f.startsWith(outDir+'/'))) {
   if (!listed.includes(file)) throw new Error(`小专题未登记：${file}`);
 }
-const files = ['README.md','llms.txt',...docs,...walk('admin')];
+const files = ['README.md','llms.txt',...docs.filter(f=>!f.startsWith(outDir+'/') && f!==output),...walk('admin'),...outputs.keys()];
 const errors = [];
 for (const file of files) {
   const info = parse(read(file));
@@ -104,4 +150,4 @@ for (const file of files) {
   }
 }
 if (errors.length) throw new Error(errors.join('\n'));
-console.log(`文档完成：${topics.length} 个主题，${listed.length} 篇小专题，${exported.length} 篇导出至 AI 指南；相对路径、章节锚点与代码围栏检查通过。未编译、未运行测试。`);
+console.log(`文档完成：${topics.length} 个主题，${listed.length} 篇小专题，${exported.length} 篇导出为 ${outputs.size - 1} 个 AI 主题文件；相对路径、章节锚点与代码围栏检查通过。未编译、未运行测试。`);

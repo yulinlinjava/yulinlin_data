@@ -57,7 +57,7 @@ Content-Type: application/json
 
 已有项目使用其他凭证头或 Cookie 时应统一客户端约定，不要同时携带多份身份凭证。普通接入保留模块默认处理即可；需要完全自定义请求认证时，按[公开扩展协议](extension.md#接入外部安全框架)完整接入，不能直接套用仅设置框架上下文的 JWT 拦截器示例。
 
-原生凭证读取规则优先；未携带原生凭证时，兼容 `yulinlin.security.auth` 指定的备用请求头，默认 `Authorization: Bearer <token>`。原生凭证存在但无效时不尝试备用身份，公开接口按匿名处理、受保护接口拒绝访问。修改原生头名称仍使用 `sa-token.token-name`，见[配置案例](native-config.md#sa-token-请求头登录案例)。
+原生凭证读取规则优先；未携带原生凭证时，兼容 `yulinlin.security.auth` 指定的备用请求头，默认 `Authorization: Bearer <token>`。原生凭证存在但无效时不尝试备用身份，公开接口按匿名处理、受保护接口拒绝访问。修改原生头名称仍使用 `sa-token.token-name`，见[配置案例](native-config.md#sa-token-header-login)。
 
 每次统一登录返回独立 Token，authType 取成功认证器的 name。旧凭证缺少必要认证信息时需要重新登录；不要假设绕过统一入口产生的凭证可以直接接入。
 
@@ -80,13 +80,13 @@ SecurityUtil.logout();  // 注销当前 Token
 
 ## 会话管理和分布式
 
-默认提供 `SaTokenLoginSessionManager`，无需配置 `yulinlin.security.session.enabled=true`；数量上限默认 `-1`，不限登录会话数。业务使用[统一查询、计数和踢人接口](user.md#会话管理与数量限制)，支持全局分页及按 deviceType 过滤、踢人。设置 `yulinlin.security.session.enabled=false` 可关闭统一管理与上限适配，保留原生登录。
+默认提供 `SaTokenLoginSessionManager`，无需配置 `yulinlin.security.session.enabled=true`；数量上限默认 `-1`，不限登录会话数。业务使用[统一查询、计数和踢人接口](user.md#session-management)，支持全局分页及按 deviceType 过滤、踢人。设置 `yulinlin.security.session.enabled=false` 可关闭统一管理与上限适配，保留原生登录。
 
 管理操作直接读取原生 Account-Session 和 Terminal，过滤失效 Token，不创建第二套登录记录，也不会因为管理查询而续期。默认用户名不可得时返回 null。
 
 统一 `max-sessions` 下发到原生 `max-login-count`，统一入口和正常原生登录共用限制；显式配置冲突的 `sa-token.max-login-count` 或关闭 `is-concurrent` 会报错。不要在单次原生登录参数或运行时重新覆盖统一策略。
 
-原生 YAML 和 Java 扩展点继续保留，完整例子见[原生配置与统一策略](native-config.md#sa-token-请求头登录案例)。启动时还会检查最终 `SaTokenConfig` / `StpLogic`：自定义配置必须显式设置与统一上限相同的 `maxLoginCount`，不会把业务配置当作默认值覆盖。统一登录始终要求 `is-share=false`，显式共享配置会报错，不再静默覆盖；关闭会话管理不改变独立 Token 的登录契约。
+原生 YAML 和 Java 扩展点继续保留，完整例子见[原生配置与统一策略](native-config.md#sa-token-header-login)。启动时还会检查最终 `SaTokenConfig` / `StpLogic`：自定义配置必须显式设置与统一上限相同的 `maxLoginCount`，不会把业务配置当作默认值覆盖。统一登录始终要求 `is-share=false`，显式共享配置会报错，不会静默覆盖；关闭会话管理不改变独立 Token 的登录契约。
 
 分布式使用 Sa-Token 官方 `sa-token-redis-template` 等插件，版本与项目 Sa-Token 保持一致。配置原生 Redis 连接与命名空间即可，上层统一接口不变，不需要自定义管理器，也不需要本框架的新 Redis 模块。Boot 3 使用 `spring.data.redis.*`；当前 Sa-Token 1.46 的相关 Redis 插件要求 Redis 6.0+，具体以[官方插件说明](https://sa-token.com/up/integ-redis.html)为准。
 

@@ -27,14 +27,14 @@
 | 外部 AI 调用业务工具（`@McpTool`）、令牌管理 | mcp；复用 security 和 starter，默认关闭，本身不带工具，见 [MCP 接入](../mcp/integration.md) |
 | 外部 AI 运维服务器（命令、sh 脚本、进程、服务器信息） | mcp + mcp-ops；引入后仍需打开 `yulinlin.mcp.command.enabled` 等开关，见 [AI 运维](../mcp/ops.md) |
 | 外部 AI 读取项目数据（JDBC / ES）、修改数据 | mcp + mcp-data；配置 `yulinlin.mcp.data.read`，见 [数据工具](../mcp/data.md) |
-| 外部 AI 在服务端做 JavaScript 数据分析 | 再加 mcp-script（依赖 mcp-data，带 GraalJS），见 [数据工具](../mcp/data.md#dataanalyzemcp-script) |
+| 外部 AI 在服务端做 JavaScript 数据分析 | 再加 mcp-script（依赖 mcp-data，带 GraalJS），见 [数据工具](../mcp/data.md#data-analyze) |
 | 增量同步 / MySQL、PostgreSQL 全量续传 | data-sync + 源/目标数据库模块；默认关闭，依赖公共 jdbc，不自带数据库驱动和 Web 页面 |
 | 缓存公共协议与 `CacheClient` | cache-core；由 core 和具体缓存 Provider 传递引入，业务通常不需要单独声明 |
 | 可选查询缓存 | cache-caffeine、cache-ehcache、cache-redis 可共存；单实现自动选择，多个实现用 yulinlin.cache.default 指定 ORM 默认缓存，客户端可指定名称 |
 | 实体基类、Model Wrapper、树和 ID | common |
 | 示例或基准 | admin，不作为业务依赖 |
 
-框架不提供 MongoDB 模块（已移除）；文档型数据建议使用 PostgreSQL 的 jsonb 整字段存储，见 [PostgreSQL JSON 整字段存储](../datasources/postgresql.md#json-整字段存储)。
+框架不提供 MongoDB 模块；文档型数据建议使用 PostgreSQL 的 jsonb 整字段存储，见 [PostgreSQL JSON 整字段存储](../datasources/postgresql.md#json-整字段存储)。
 
 依赖应来自团队制品仓库或同一份源码的发布产物，不假设已发布 Maven Central。同组模块保持相同版本和构建来源。Lombok 示例需要业务项目提供 Lombok 与注解处理；不使用它时手写 getter/setter。
 

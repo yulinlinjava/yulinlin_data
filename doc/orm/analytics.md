@@ -21,7 +21,7 @@
 
 ## 统计分析
 
-指标接口只保留 `count`、`distinctCount`、`sum`、`avg`、`min`、`max` 及对应 `field(MetricsEnum, ...)` 入口。原 `IMetricsWrapper.object(...)` 两个重载只是返回 `null` 的占位实现，现已删除；没有实现或接入解析链的 `IConditionObjectWrapper` 同时移除。需要嵌套文档统计时使用目标后端原生能力，不将普通字段聚合当成嵌套聚合。使用过这些占位 API 的调用方需要修改代码并重新编译。
+指标接口提供 `count`、`distinctCount`、`sum`、`avg`、`min`、`max` 及对应 `field(MetricsEnum, ...)` 入口。需要嵌套文档统计时使用目标后端原生能力，不将普通字段聚合当成嵌套聚合。
 
 ### 注解模型
 
@@ -298,7 +298,7 @@ var ranges = ModelGroupWrapper.newInstance("h2", AggregationRow.class)
 
 这里 HAVING 的 `bucketEnd` 是区间上界，`metrics` 是 `SUM(metrics)`；不是直接比较原始行的两个字段。原始 `metrics` 为 `10`、`12`、`19` 时，结果为 `bucketEnd = 20`、`metrics = 41`。
 
-H2 2.3.232 对计算型分组键直接用于 HAVING 的处理存在兼容问题，简单地把别名展开成原表达式也可能报“列必须出现在 GROUP BY 中”。H2 解析器现在按以下规则生成 SQL：
+H2 2.3.232 对计算型分组键直接用于 HAVING 的处理存在兼容问题，简单地把别名展开成原表达式也可能报“列必须出现在 GROUP BY 中”。H2 解析器按以下规则生成 SQL：
 
 - `GROUP BY` 使用完整分组表达式，避免结果别名与原列同名时误按原列分组。
 - HAVING 中的分组键别名转换为 `MIN(分组表达式)`。分组表达式在同组内取值相同，因此值和 `NULL` 语义保持不变；不会把条件提前到 WHERE。
@@ -329,8 +329,6 @@ CONCAT(YEAR(crt_time), '-Q', QUARTER(crt_time))
 
 同年 10 月、11 月、12 月合并为 `2026-Q4`；`2026-12-31 23:59:59.999999` 与 `2027-01-01 00:00:00` 分别进入 `2026-Q4`、`2027-Q1`，不同年份不会合并。MySQL 的 `QUARTER` 返回自然季度编号，日期为 `NULL` 时返回 `NULL`，此表达式的整体结果也为 `NULL`。函数语义见 [MySQL 日期函数文档](https://dev.mysql.com/doc/refman/8.4/en/date-and-time-functions.html#function_quarter)。
 
-兼容性注意：旧版 MySQL 季度表达式保留了原月份，未正确合并自然季度。本次修复后的键为 `yyyy-Qn`，依赖旧错误分组键的报表、缓存或持久化统计结果应重新计算；框架不会自动重写已有统计数据。
-
 H2 先将源值和步长都转换为 `DECFLOAT`，再按下式计算。这里的 `r` 是带源值符号的余数，不是数学上的非负模：
 
 ```text
@@ -341,15 +339,15 @@ upper = v - r + CASE WHEN r < 0 THEN 0 ELSE step END
 
 负数且不在整边界时，去掉负余数已经得到上界；余数为 0 时（包括负整边界、零、正整边界）必须再加一步长。两侧均转为 `DECFLOAT` 是必要的，因为 H2 的 `MOD` 结果类型取决于除数类型，只转换源值仍可能丢失小数余数。这里不使用二进制 `DOUBLE` 或固定小数位截断；类型与函数说明见 [H2 数值类型](https://www.h2database.com/html/datatypes.html#decfloat_type)、[H2 MOD](https://www.h2database.com/html/functions.html#mod)。
 
-旧版 H2 区间表达式的裸 `NUMERIC` 转换和除法会丢失精度。修复后，步长 `10` 时 `-1 → 0`、`9 → 10`、`19 → 20`、`9.99 → 10`、`-10.01 → -10`，并保留 `NULL`。若业务保存了旧计算结果，应重新统计。
+例如步长 `10` 时 `-1 → 0`、`9 → 10`、`19 → 20`、`9.99 → 10`、`-10.01 → -10`，`NULL` 保持 `NULL`。
 
-PostgreSQL 采用同一余数公式，但 `v = CAST(column AS numeric)`、`r = MOD(v, step)`。旧表达式即使使用 `numeric`，除法也可能先把边界附近的商舍入：步长 `3` 时，`2.99999999999999999999` 曾错误返回 `6`，修复后返回 `3`；恰好 `3` 仍返回 `6`。高精度负数、极大整数和 NULL 同样保留原有数学规则。已有错误统计结果需要重新计算；不会自动修改持久化报表或缓存。
+PostgreSQL 采用同一余数公式，但 `v = CAST(column AS numeric)`、`r = MOD(v, step)`，不用除法，避免边界附近的商被舍入：步长 `3` 时，`2.99999999999999999999` 返回 `3`，恰好 `3` 返回 `6`。高精度负数、极大整数和 NULL 遵循同样的数学规则。
 
 [PostgreSQL 集成测试](../../postgresql/src/test/java/com/yulinlin/jdbc/postgresql/PostgresqlAggregationIntegrationTest.java)在真实 PostgreSQL 18 上覆盖正负边界、高精度小数、极大整数、600 组固定种子随机数值/步长、六种日期分组、HAVING 别名与源列同名、分页排序及分组计数。运行方式见 [PostgreSQL 回归测试](../datasources/postgresql.md#运行-postgresql-回归测试)；未提供测试库 URL 时会跳过集成用例。
 
 回归覆盖：[MySQL 季度测试](../../mysql/src/test/java/com/yulinlin/jdbc/mysql/parse/group/MysqlQuarterAggregationTest.java)覆盖全部月份、季度切换、跨年和闰日，并比较注解与链式查询；日期边界 SQL 在 H2 MySQL 兼容模式运行，不等同于真实 MySQL 服务集成验证。[H2 区间测试](../../h2/src/test/java/com/yulinlin/jdbc/h2/parse/group/H2IntervalAggregationTest.java)在 H2 内存库执行实际生成 SQL，覆盖正负整边界、小数、高精度数值、大整数、不同步长、无效步长、`NULL`、组合查询、分组键排序与指标 HAVING。
 
-H2 的分组键 HAVING 别名兼容问题已修复，使用方式、生成规则与专门的回归测试见上面的 [H2 的 HAVING 别名处理](#h2-的-having-别名处理)。
+H2 分组键在 HAVING 中的写法、生成规则与回归测试见上面的 [H2 的 HAVING 别名处理](#h2-的-having-别名处理)。
 
 以上示例假定日期值已经处于期望的统计时区。日期分组 API 没有统一的时区参数，不负责替所有数据库统一时区；带时区类型、数据库会话时区与存储方式需按具体模块验证。TEXT 日期须统一格式与时区，H2 / PostgreSQL 的当前解析器会转为 `TIMESTAMP`；TEXT 数字的比较、排序和聚合不能直接当作原生数值列。自定义函数和表达式始终按目标库语法编写。
 

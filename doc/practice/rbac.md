@@ -67,7 +67,7 @@ RBAC 不使用 `@Profile` 条件，登录接口、Service、Repository 和公共
 
 Admin 默认不提供 CryptoCodec，也不配置设备密钥，框架不接管报文加解密；案例 Controller 的 `@ApiCrypto(false)` 此时不会触发正文处理，可以直接发送普通 JSON。要接入框架加密，按[接口加密](../security/crypto.md)配置设备密钥（含 `unknown`）和 CBC IV，或提供[自定义 CryptoCodec](../security/crypto-codec.md)，保持 `crypto.advice-enabled=true`（默认）并启用 `crypto.enabled`，再移除对应 Controller 的 `@ApiCrypto(false)`（或改为 true），即可跟随全局严格加密。无注解接口也参与；保留 false 的接口兼容请求并返回明文。全局 `enabled=false` 仍兼容解密，不是完全关闭；`advice-enabled=false` 才会停用两个 MVC Advice，同时保留 Codec 供手动调用。文件、监控等接口配置排除路径；报文加密不替代 HTTPS。
 
-登录接口每 IP 每分钟最多 10 次，使用现有 `@ApiLimit`。默认通过 `IpResolver` 读取 `X-Forwarded-For` 第一项，Nginx 应覆盖该头且限制后端直连；业务方可以替换解析 Bean，也可以显式选择原来的可信代理策略，见[自定义 IP 获取](../security/rate-limit.md#自定义-ip-获取)。
+登录接口每 IP 每分钟最多 10 次，使用现有 `@ApiLimit`。默认按连接地址计数；部署在 Nginx 或网关之后时，把代理地址加入 `yulinlin.security.limit.trusted-proxies`，才会从右往左解析 `X-Forwarded-For` 取得真实客户端 IP，见[自定义 IP 获取](../security/rate-limit.md#自定义-ip-获取)。框架的[登录防爆破](../security/login-guard.md)默认开启：同一账号在同一 IP 失败 5 次、或同一 IP 失败 20 次后锁定 15 分钟，`RbacExceptionHandler` 返回 429 和 `Retry-After`。
 
 ### 两表模型与状态枚举
 
@@ -86,7 +86,7 @@ Admin 默认不提供 CryptoCodec，也不配置设备密钥，框架不接管�
 | `DISABLED` | `disabled` | 停用 | 否 |
 | `LOCKED` | `locked` | 锁定 | 否 |
 
-新建用户显式赋值 `ENABLED`。`@JsonValue`/`@JsonCreator` 与 ORM `IEnum` 编码器分别保证 HTTP 和数据库都使用稳定编码；`locked` 是管理员控制的状态，不代表已经实现自动失败锁定。用户响应同时给出 `status` 和 `statusLabel`，`/rbac/users/statuses` 可用于前端下拉选项。
+新建用户显式赋值 `ENABLED`。`@JsonValue`/`@JsonCreator` 与 ORM `IEnum` 编码器分别保证 HTTP 和数据库都使用稳定编码；`locked` 是管理员控制的长期状态；连续登录失败触发的是框架[登录防爆破](../security/login-guard.md)的临时锁定，不会修改这个字段。用户响应同时给出 `status` 和 `statusLabel`，`/rbac/users/statuses` 可用于前端下拉选项。
 
 用户实体直接表达集合到角色编码的关联：
 

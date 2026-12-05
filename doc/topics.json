@@ -223,6 +223,10 @@
         "title": "用户模型与安全管理器"
       },
       {
+        "file": "security/login-guard.md",
+        "title": "登录防爆破"
+      },
+      {
         "file": "security/jwt.md",
         "title": "无状态 JWT 登录"
       },

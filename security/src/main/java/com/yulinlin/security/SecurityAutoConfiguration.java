@@ -8,12 +8,14 @@ import com.yulinlin.security.limit.ApiLimitInterceptor;
 import com.yulinlin.security.limit.ApiLimitWebMvcConfigurer;
 import com.yulinlin.security.limit.IpBlacklist;
 import com.yulinlin.security.limit.IpResolver;
-import com.yulinlin.security.limit.HeaderIpResolver;
+import com.yulinlin.security.limit.TrustedProxyIpResolver;
 import com.yulinlin.security.web.CryptoRequestBodyAdvice;
 import com.yulinlin.security.web.CryptoResponseBodyAdvice;
 import com.yulinlin.security.web.CryptoPathExclusions;
 import com.yulinlin.security.web.DeviceTypeResolver;
 import com.yulinlin.security.web.HeaderDeviceTypeResolver;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -25,6 +27,7 @@ import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguratio
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.core.env.Environment;
 import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdvice;
 
 @AutoConfiguration(after = {JacksonAutoConfiguration.class, WebMvcAutoConfiguration.class})
@@ -32,11 +35,24 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdvice;
 @ConditionalOnClass(RequestBodyAdvice.class)
 @EnableConfigurationProperties({SecurityCryptoProperties.class, SecurityLimitProperties.class})
 public class SecurityAutoConfiguration {
+    private static final Logger log = LoggerFactory.getLogger(SecurityAutoConfiguration.class);
 
+    /**
+     * Default client IP resolution: the TCP peer address, and forwarding headers only when that peer
+     * is listed in {@code yulinlin.security.limit.trusted-proxies}.
+     */
     @Bean
     @ConditionalOnMissingBean(IpResolver.class)
-    public IpResolver ipResolver() {
-        return new HeaderIpResolver();
+    public IpResolver ipResolver(SecurityLimitProperties properties, Environment environment) {
+        TrustedProxyIpResolver resolver = new TrustedProxyIpResolver(properties);
+        String strategy = environment.getProperty("server.forward-headers-strategy", "").trim();
+        if (resolver.hasTrustedProxies()
+                && ("native".equalsIgnoreCase(strategy) || "framework".equalsIgnoreCase(strategy))) {
+            log.warn("server.forward-headers-strategy={} 已经把 request.getRemoteAddr() 改写成客户端 IP，"
+                    + "yulinlin.security.limit.trusted-proxies 将不再匹配到代理；请二选一："
+                    + "保留容器的转发头处理并清空 trusted-proxies，或者设为 none 由本模块解析", strategy);
+        }
+        return resolver;
     }
 
     @Bean

@@ -36,7 +36,7 @@ public final class ApiLimitInterceptor implements HandlerInterceptor {
     }
 
     public ApiLimitInterceptor(SecurityLimitProperties properties, IpBlacklist ipBlacklist) {
-        this(properties, ipBlacklist, new HeaderIpResolver());
+        this(properties, ipBlacklist, new TrustedProxyIpResolver(properties));
     }
 
     public ApiLimitInterceptor(SecurityLimitProperties properties, IpBlacklist ipBlacklist, IpResolver ipResolver) {

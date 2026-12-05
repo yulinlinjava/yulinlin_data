@@ -10,5 +10,7 @@ public record PasswordLogin(String username, String password, String deviceType)
         if (deviceType == null) deviceType = "default";
     }
 
+    @Override public String principal() { return username; }
+
     @Override public String toString() { return "PasswordLogin[凭证已隐藏]"; }
 }

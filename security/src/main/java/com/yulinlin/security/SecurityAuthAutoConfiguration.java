@@ -6,6 +6,9 @@ import com.yulinlin.security.auth.ISecurityManager;
 import com.yulinlin.security.auth.SecurityUtil;
 import com.yulinlin.security.auth.LoginAuthenticator;
 import com.yulinlin.security.auth.LoginAuthenticatorRegistry;
+import com.yulinlin.security.auth.LocalLoginAttemptGuard;
+import com.yulinlin.security.auth.LoginAttemptGuard;
+import com.yulinlin.security.limit.IpResolver;
 import com.yulinlin.security.auth.UserStore;
 import com.yulinlin.security.session.LoginSessionManager;
 import com.yulinlin.security.session.SessionManagementProperties;
@@ -18,10 +21,15 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Role;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+import java.util.function.Supplier;
 
 /** 鉴权独立于 MVC 报文加密和限流，非 Web 项目也可保护 Service Bean。 */
 @AutoConfiguration(after = AopAutoConfiguration.class)
-@EnableConfigurationProperties(SessionManagementProperties.class)
+@EnableConfigurationProperties({SessionManagementProperties.class, LoginGuardProperties.class})
 public class SecurityAuthAutoConfiguration {
 
     @Bean
@@ -36,11 +44,33 @@ public class SecurityAuthAutoConfiguration {
         };
     }
 
+    /** 默认单机内存的登录防爆破；yulinlin.security.login-guard.enabled=false 时不限制。 */
+    @Bean
+    @ConditionalOnMissingBean(LoginAttemptGuard.class)
+    public LoginAttemptGuard loginAttemptGuard(LoginGuardProperties properties) {
+        return properties.isEnabled() ? new LocalLoginAttemptGuard(properties) : LoginAttemptGuard.NONE;
+    }
+
     @Bean
     @ConditionalOnMissingBean(LoginAuthenticatorRegistry.class)
     public LoginAuthenticatorRegistry loginAuthenticatorRegistry(ObjectProvider<LoginAuthenticator<?>> authenticators,
-                                                                  ObjectProvider<UserStore> users) {
-        return new LoginAuthenticatorRegistry(authenticators.orderedStream().toList(), users.getIfAvailable());
+                                                                  ObjectProvider<UserStore> users,
+                                                                  ObjectProvider<LoginAttemptGuard> guards,
+                                                                  ObjectProvider<IpResolver> ipResolvers) {
+        return new LoginAuthenticatorRegistry(authenticators.orderedStream().toList(), users.getIfAvailable(),
+                guards.getIfAvailable(() -> LoginAttemptGuard.NONE), currentClientIp(ipResolvers));
+    }
+
+    /** 与限流、黑名单使用同一个 IpResolver；不在 Web 请求线程内登录时返回 null。 */
+    static Supplier<String> currentClientIp(ObjectProvider<IpResolver> ipResolvers) {
+        return () -> {
+            RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+            if (!(attributes instanceof ServletRequestAttributes servlet)) return null;
+            var request = servlet.getRequest();
+            IpResolver resolver = ipResolvers.getIfAvailable();
+            String ip = resolver == null ? null : resolver.resolve(request);
+            return ip == null || ip.isBlank() ? request.getRemoteAddr() : ip;
+        };
     }
 
     @Bean

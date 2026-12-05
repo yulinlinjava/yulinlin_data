@@ -22,7 +22,7 @@
 - **关联与事务**：[事务与提交后回调](#ai-relations-transactions) · [关联查询](#ai-relations-query) · [懒加载与批量预加载](#ai-relations-lazy) · [代理自动更新](#ai-relations-auto-update)
 - **批量与同步**：[增量同步](#ai-write-sync-incremental) · [人工全量同步与续传](#ai-write-sync-full) · [批量与多连接写入](#ai-write-sync-batch) · [EntityCounter 聚合插入与更新](#ai-write-sync-counter) · [延迟写队列](#ai-write-sync-queue)
 - **缓存**：[缓存选择与公共配置](#ai-cache-config) · [Caffeine 内存缓存](#ai-cache-caffeine) · [Ehcache 持久化缓存](#ai-cache-ehcache) · [Redis 与可选本地缓存](#ai-cache-redis) · [缓存序列化](#ai-cache-serialization) · [ORM 查询缓存](#ai-cache-query) · [CacheClient 业务缓存](#ai-cache-client) · [缓存 Key、失效与一致性](#ai-cache-invalidation)
-- **接口安全**：[安全模块选型](#ai-security-modules) · [原生配置与统一策略](#ai-security-native-config) · [接口加密与前端对接](#ai-security-crypto) · [自定义接口加解密](#ai-security-crypto-codec) · [限流与 IP 黑名单](#ai-security-rate-limit) · [行为风控与异步存储](#ai-security-risk) · [用户模型与安全管理器](#ai-security-user) · [无状态 JWT 登录](#ai-security-jwt) · [自定义 Token 生成与解析](#ai-security-token-codec) · [自定义安全实现与拦截器](#ai-security-extension) · [有状态 Sa-Token 登录](#ai-security-sa-token) · [登录上下文生命周期](#ai-security-context) · [登录、角色与权限注解](#ai-security-authorization)
+- **接口安全**：[安全模块选型](#ai-security-modules) · [原生配置与统一策略](#ai-security-native-config) · [接口加密与前端对接](#ai-security-crypto) · [自定义接口加解密](#ai-security-crypto-codec) · [限流与 IP 黑名单](#ai-security-rate-limit) · [行为风控与异步存储](#ai-security-risk) · [用户模型与安全管理器](#ai-security-user) · [登录防爆破](#ai-security-login-guard) · [无状态 JWT 登录](#ai-security-jwt) · [自定义 Token 生成与解析](#ai-security-token-codec) · [自定义安全实现与拦截器](#ai-security-extension) · [有状态 Sa-Token 登录](#ai-security-sa-token) · [登录上下文生命周期](#ai-security-context) · [登录、角色与权限注解](#ai-security-authorization)
 - **MCP 接入**：[MCP 快速接入](#ai-mcp-integration) · [MCP 业务工具](#ai-mcp-tools) · [MCP 令牌管理](#ai-mcp-tokens) · [MCP AI 运维](#ai-mcp-ops) · [MCP 数据工具](#ai-mcp-data) · [MCP 配置与系统工具](#ai-mcp-configuration) · [MCP 扩展点](#ai-mcp-extension)
 - **常用工具**：[lang 定位与类型目录](#ai-tools-catalog) · [HTTP 请求、上传与下载](#ai-tools-http) · [HTTP 执行器规范与替换](#ai-tools-http-executor) · [反射复制与深克隆](#ai-tools-reflection) · [JSON 转换](#ai-tools-json) · [日期、数字与字符串工具](#ai-tools-value) · [轻量缓存与资源池](#ai-tools-local-cache) · [线程、调度与事件](#ai-tools-concurrency) · [Lambda、泛型与包扫描](#ai-tools-types) · [序列化、元组与扩展 SPI](#ai-tools-serialization)
 - **项目实践**：[项目开发规范](#ai-practice-conventions) · [公共实体与页面参数](#ai-practice-models) · [通用 Service 与树服务](#ai-practice-service) · [完整 CRUD 分层案例](#ai-practice-crud-example) · [Admin RBAC 与 JWT 登录案例](#ai-practice-rbac)
@@ -5018,6 +5018,8 @@ Ehcache 默认使用 JSON 字节保存结果，Redis 默认使用 Smile 字节�
 - 登录统一调用 `SecurityUtil.login(LoginRequest)`，也可注入 `ISecurityManager`。
 - 密码、密钥、自定义认证分别提供 `LoginAuthenticator<T>` Bean；`UserStore` 按用户 ID 加载用户。
 - 可信业务按 ID 登录使用 `UserIdLogin`，不能直接接受客户端任意用户 ID。
+- [登录防爆破](#ai-security-login-guard)默认开启，失败过多临时锁定并抛出 `LoginLockedException`；自定义登录参数重写 `principal()` 才能按账号计数。
+- 限流、黑名单和登录防爆破共用 `IpResolver`；部署在 Nginx 或网关之后必须配置 `yulinlin.security.limit.trusted-proxies`，见[自定义 IP 获取](#ai-security-rate-limit-自定义-ip-获取)。
 - 自定义 `LoginInterceptor` Bean 会自动替换默认拦截器，不需要额外启用开关或重复注册。
 - 没有自定义 CryptoCodec 且不配置设备密钥时，不处理接口加解密；登录、权限和限流仍可单独使用。自定义实现不要求 AES 密钥，详见[加密扩展](#ai-security-crypto-codec)。
 - 存在 Codec 时无注解接口也参与全局加解密；ApiCrypto(false) 仅使该接口兼容请求、返回明文。要完全跳过，配置 exclude-paths，见[规则表](#ai-security-crypto-接口注解)。
@@ -5868,7 +5870,7 @@ public class BusinessExceptionHandler {
 <a id="ai-security-rate-limit-ip-黑名单"></a>
 #### IP 黑名单
 
-IP 黑名单由业务实现 `IpBlacklist` 接口，自行选择数据存储。接口接收 `IpResolver` 解析的客户端地址，是否验证可信代理由选用的解析器决定：
+IP 黑名单由业务实现 `IpBlacklist` 接口，自行选择数据存储。接口接收 `IpResolver` 解析的完整客户端地址（默认只在连接来自可信代理时才采用转发头，见下文）：
 
 ```java
 import com.yulinlin.security.limit.IpBlacklist;
@@ -5920,17 +5922,22 @@ public class IpBlacklistService {
 <a id="ai-security-rate-limit-自定义-ip-获取"></a>
 #### 自定义 IP 获取
 
-`com.yulinlin.security.limit.IpResolver` 是可替换的函数接口，方法为 `String resolve(HttpServletRequest request)`。安全模块默认注册 `HeaderIpResolver`；业务方声明同类型 Bean 后默认实现自动退让。`@ApiLimit` 和 `IpBlacklist` 共用该接口，同一请求内复用解析结果；设备标识缺失或无效时也使用此结果。
+`com.yulinlin.security.limit.IpResolver` 是可替换的函数接口，方法为 `String resolve(HttpServletRequest request)`。安全模块默认注册 `TrustedProxyIpResolver`；业务方声明同类型 Bean 后默认实现自动退让。`@ApiLimit` 和 `IpBlacklist` 共用该接口，同一请求内复用解析结果；设备标识缺失或无效时也使用此结果。
 
-默认按以下顺序读取，跳过空白及不区分大小写的 `unknown`，结果去掉首尾空白：
+默认实现的规则：
 
-1. `X-Forwarded-For` 的第一项；第一项无效则继续下一个请求头，不搜索后续项。
-2. `Proxy-Client-IP`、`WL-Proxy-Client-IP`。
-3. `HTTP_X_FORWARDED_FOR`、`HTTP_X_FORWARDED`、`HTTP_X_CLUSTER_CLIENT_IP`、`HTTP_CLIENT_IP`。
-4. `HTTP_FORWARDED_FOR`、`HTTP_FORWARDED`、`HTTP_VIA`、`REMOTE_ADDR`。
-5. `request.getRemoteAddr()`。
+1. 先取 TCP 连接地址 `request.getRemoteAddr()`。连接地址不在 `trusted-proxies` 中时直接使用它，**不读取任何转发头**。`trusted-proxies` 默认为空，所以不配置时客户端无法通过请求头伪造 IP。
+2. 连接地址是可信代理时读取 `ip-header`（默认 `X-Forwarded-For`），**从右往左**逐跳检查：跳过可信代理，第一个不可信的地址就是客户端；全部可信时取最左侧一项。遇到 `unknown`、主机名等非法值立即停止，使用它右侧最近确认的一跳，因此客户端自己写在最左侧的伪造值不会被采用。
+3. 每一跳可以带端口（`203.0.113.1:51234`、`[2001:db8::1]:443`），会去掉端口并规范化。同名头出现多行时按顺序拼接，只检查最右侧 32 跳。
+4. `ip-header` 设为 `Forwarded` 时按 RFC 7239 解析每段的 `for=` 参数（支持引号和方括号 IPv6），`for=unknown`、`for=_hidden` 视为非法跳。
+5. 设为其他名称（例如 `X-Real-IP`、`CF-Connecting-IP`）时按单值头处理：只有恰好一个合法 IP 才采用，缺失、多值或非法时回退连接地址。
+6. 不再读取 `Proxy-Client-IP`、`WL-Proxy-Client-IP`、`HTTP_*` 等历史请求头。
 
-该顺序与 `RequestUtil.getIp()` 的旧逻辑一致，不额外读取 `X-Real-IP`；除第一项外不拆分列表，也不验证字符串是否为 IP。默认实现不判断可信代理，网关必须清理或覆盖客户端提供的这些头，并限制后端直连访问。`HTTP_VIA` 等头不保证是 IP，业务方可通过自定义实现收紧规则。无请求时默认实现返回 `null`；限流中自定义实现返回空值会回退连接地址，抛出的异常直接向上传递。
+收到带转发头的请求、但连接地址是本机或内网地址且不在 `trusted-proxies` 中时，每分钟最多输出一次 WARN，提示把代理地址加入配置。
+
+限流计数时 IPv6 地址按 `ipv6-prefix-length`（默认 64）聚合，例如 `2001:db8:1:2::1` 和 `2001:db8:1:2:ffff::9` 共用 `2001:db8:1:2:0:0:0:0/64` 的额度，因为一个宽带或手机用户通常拥有整个 /64，可以随意更换地址。IPv4 不受影响；`IpBlacklist` 和业务代码拿到的仍是完整地址。设为 `128` 可关闭聚合。
+
+> **升级提示**：旧版本默认使用 `HeaderIpResolver`（信任 `X-Forwarded-For` 第一项及一组历史请求头），任何客户端都能伪造 IP 绕过限流和黑名单。新版本默认只信任连接地址。部署在 Nginx 或网关之后的项目必须把代理的地址或网段加入 `trusted-proxies`，否则所有请求都会按代理 IP 计数。此前依赖 `X-Real-IP` 的项目，请设置 `ip-header: X-Real-IP`，或改用下文的 `X-Forwarded-For` 配置。
 
 例如直接按连接地址限流：
 
@@ -5948,23 +5955,21 @@ public class ClientIpConfiguration {
 }
 ```
 
-业务代码也可注入该 Bean 调用 `resolve(request)`。实现需要线程安全，避免每次调用执行慢 SQL。关闭 `limit.enabled` 只关闭限流及黑名单接入，仍可注入 IP 解析器。`starter` 中静态的 `RequestUtil.getIp()` 不会自动调用此 Bean；需要自定义策略的代码应注入 `IpResolver`。
+业务代码也可注入该 Bean 调用 `resolve(request)`。实现需要线程安全，避免每次调用执行慢 SQL。无请求时默认实现返回 `null`；限流中自定义实现返回空值会回退连接地址，抛出的异常直接向上传递。关闭 `limit.enabled` 只关闭限流及黑名单接入，仍可注入 IP 解析器。`starter` 中静态的 `RequestUtil.getIp()` 不会自动调用此 Bean；需要真实 IP 的代码应注入 `IpResolver`。
 
-需要保留此前的可信代理策略时，可将上例 Bean 方法改为：
+旧的 `HeaderIpResolver` 仍然保留，但只在显式声明为 Bean 时使用。只有当所有请求都经过会**覆盖**（而不是追加）上述全部请求头的网关、且应用端口无法被直接访问时才适合使用：
 
 ```java
 @Bean
-public IpResolver ipResolver(com.yulinlin.security.SecurityLimitProperties properties) {
-    return new com.yulinlin.security.limit.TrustedProxyIpResolver(properties);
+public IpResolver ipResolver() {
+    return new com.yulinlin.security.limit.HeaderIpResolver();
 }
 ```
-
-只有显式使用 `TrustedProxyIpResolver` 时，`limit.ip-header` 和 `limit.trusted-proxies` 才生效；默认 `HeaderIpResolver` 不读取这两项。这是默认行为的变更，已有部署如需保持原策略应注册上述 Bean。
 
 <a id="ai-security-rate-limit-nginx-真实-ip"></a>
 #### Nginx 真实 IP
 
-后端由本机 Nginx 代理时推荐：
+后端由 Nginx 代理时推荐：
 
 ```nginx
 location /api/ {
@@ -5977,14 +5982,24 @@ location /api/ {
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $scheme;
 }
 ```
 
-默认实现读取 `X-Forwarded-For` 第一项，因此这里使用 `$remote_addr` 覆盖该头，不使用追加客户端原始头的 `$proxy_add_x_forwarded_for`。Java 服务端口应只允许可信 Nginx 访问。
+```yaml
+yulinlin:
+  security:
+    limit:
+      # Nginx 与 Java 在同一台机器；不同机器时填写 Nginx 的内网地址或网段，例如 10.0.0.0/8
+      trusted-proxies: 127.0.0.1, ::1
+```
 
-如果 Nginx 前面还有 CDN 或负载均衡，必须先正确配置 Nginx `real_ip` 模块的可信来源，使 `$remote_addr` 恢复为真实客户端 IP，再转发给 Java。选择 `TrustedProxyIpResolver` 时，只有连接来源匹配 `trusted-proxies` 才读取配置的单值头（默认 `X-Real-IP`）；缺失、非法或包含多个值时回退连接地址。可信来源支持单个 IPv4、IPv6 和 CIDR。
+默认实现从右往左解析，所以 `$proxy_add_x_forwarded_for`（在客户端原有值后追加真实连接地址）和 `$remote_addr`（直接覆盖）都可以使用；推荐前者，链路更完整。Java 服务端口仍应只允许 Nginx 访问。
+
+多层代理时，把每一层的地址都加入 `trusted-proxies`。例如 `客户端 → CDN → SLB → Nginx → Java`：Nginx 的地址必须可信，CDN 和 SLB 的回源网段也要加入，否则解析结果会停在 CDN 节点的 IP。也可以在 Nginx 用 `real_ip` 模块先恢复真实客户端 IP，再用 `$remote_addr` 覆盖转发头。CDN 只提供单值头时，可设置 `ip-header: CF-Connecting-IP` 之类的名称，同时只信任 CDN 回源网段。
+
+Spring Cloud Gateway 等 Java 网关转发时同理：网关默认在 `X-Forwarded-For` 末尾追加连接地址，把网关所在的地址或网段加入 `trusted-proxies` 即可。不要同时开启 `server.forward-headers-strategy: native` 或 `framework`：容器会先改写 `getRemoteAddr()`，与本模块重复解析。两者同时配置时启动日志会输出 WARN；二选一即可，使用本模块时设为 `none`。
 
 `LimitBy.DEVICE` 读取 `Device-Id`，接受最长 128 个字符的字母、数字、点、下划线、冒号和短横线。设备 ID 由客户端提供，能够被修改或轮换，因此视频列表、详情和防采集接口应优先按 IP；设备维度适合点赞、收藏等正常设备行为的额度隔离，不能替代登录鉴权。
 
@@ -5994,9 +6009,10 @@ location /api/ {
 | --- | --- | --- |
 | `enabled` | `true` | 是否处理 `@ApiLimit` |
 | `maximum-size` | `50000` | 本机同时保留的计数器上限，不是单接口请求次数 |
-| `ip-header` | `X-Real-IP` | 仅显式使用 `TrustedProxyIpResolver` 时生效 |
+| `ip-header` | `X-Forwarded-For` | 可信代理传递客户端 IP 的请求头；`X-Forwarded-For`、`Forwarded` 按链解析，其他名称按单值解析 |
 | `device-id-header` | `Device-Id` | `LimitBy.DEVICE` 使用的请求头 |
-| `trusted-proxies` | `127.0.0.1`、`::1` | 仅 `TrustedProxyIpResolver` 使用的代理地址或 CIDR |
+| `trusted-proxies` | 空 | 可信代理的 IPv4、IPv6 地址或 CIDR；为空时不读取任何转发头 |
+| `ipv6-prefix-length` | `64` | 限流时 IPv6 按此前缀聚合，取值 32～128，`128` 表示不聚合 |
 
 ---
 
@@ -6610,6 +6626,8 @@ LoginResult result = SecurityUtil.login(new UserIdLogin(verifiedUserId, "web"));
 ```java
 public record SmsLogin(String phone, String code, String deviceType) implements LoginRequest {
     public SmsLogin { if (deviceType == null) deviceType = "default"; }
+    // 登录防爆破按手机号统计失败次数
+    @Override public String principal() { return phone; }
     @Override public String toString() { return "SmsLogin[凭证已隐藏]"; }
 }
 
@@ -6630,7 +6648,7 @@ SecurityUtil.login(new SmsLogin(phone, code, "web"));
 String type = SecurityContext.getAuthType(); // sms
 ```
 
-不新增枚举值、不修改管理器分支。不同密码认证体系可定义不同参数类和 name；同一 ApiKeyLogin 类型不能通过注册多个 Bean 随机选择。需要区分认证器内部的多个密钥账户，用用户 ID/业务元数据表达，name 表示认证方式，不是每把密钥的 ID。
+所有登录方式（服务端可信的 UserIdLogin 除外）都会经过[登录防爆破](#ai-security-login-guard)，失败过多会临时锁定。不新增枚举值、不修改管理器分支。不同密码认证体系可定义不同参数类和 name；同一 ApiKeyLogin 类型不能通过注册多个 Bean 随机选择。需要区分认证器内部的多个密钥账户，用用户 ID/业务元数据表达，name 表示认证方式，不是每把密钥的 ID。
 
 内置参数类 toString 隐藏凭证，但显式 JSON 序列化仍包含请求字段；自定义参数也应隐藏敏感信息，不记录完整登录请求/响应，不把 LoginRequest 放入会话或用户 DTO。
 
@@ -6736,6 +6754,125 @@ sessions.kickoutByDeviceType(userId, "web", "退出网页端");
 分布式节点应共享权威会话存储，并使用一致的用户映射、命名空间、序列化及策略。A 登录后 B 可查，B 撤销后 A/C 的后续校验应失败；存储故障不能降级到本机或放行。第一版复用原生并发控制，不承诺跨节点同时登录时绝不瞬间超限，需要严格上限的业务由自定义实现处理原子性。
 
 不新增统一 Redis 配置或存储/锁 SPI。Sa-Token 使用官方存储插件；自定义实现自行选择存储，详见各模块接入文档。
+
+---
+
+下一步：返回[接口安全主题目录](security/README.md)按需选择相关专题。
+
+---
+
+<a id="ai-security-login-guard"></a>
+<!-- source: doc/security/login-guard.md -->
+<a id="ai-security-login-guard-登录防爆破"></a>
+## 登录防爆破
+
+[文档首页](README.md) / [接口安全](security/README.md)
+
+统一登录入口自动统计失败次数，达到上限后暂时锁定，挡住猜密码、撞库和验证码爆破。默认开启，无需改动业务认证器。
+
+<a id="ai-security-login-guard-本页导航"></a>
+### 本页导航
+
+- [默认规则](#ai-security-login-guard-默认规则)
+- [配置](#ai-security-login-guard-配置)
+- [锁定后的响应](#ai-security-login-guard-锁定后的响应)
+- [自定义登录方式](#ai-security-login-guard-自定义登录方式)
+- [多实例与自定义存储](#ai-security-login-guard-多实例与自定义存储)
+
+<a id="ai-security-login-guard-默认规则"></a>
+### 默认规则
+
+所有通过 `SecurityUtil.login(...)` 或 `ISecurityManager.login(...)` 的登录都会经过检查，包括 `PasswordLogin`、`ApiKeyLogin` 和自定义 `LoginRequest`。服务端可信的 `UserIdLogin` 不受限制。
+
+在时间窗（默认 15 分钟）内分三个维度统计失败次数，任一维度达到上限就锁定该维度 15 分钟：
+
+| 维度 | 默认上限 | 挡住什么 |
+| --- | --- | --- |
+| 账号 + IP | 5 次 | 针对单个账号猜密码 |
+| IP | 20 次 | 一个 IP 轮换账号撞库、枚举用户名；IPv6 按 /64 合并 |
+| 账号（不区分 IP） | 0，不启用 | 多个 IP 分布式猜同一个账号 |
+
+- **什么算失败**：认证器抛出 `LoginException` 或返回 `null`。数据库、网络等其他异常不计入，避免故障时误锁用户。用户名不存在和密码错误一样计数，不会泄露账号是否存在。
+- **锁定期间**：直接拒绝，不调用认证器，正确的密码也无法登录。
+- **登录成功**：清除该账号的失败次数；IP 维度不清除，攻击者不能用自己的账号重置计数。
+- **账号名**：去掉首尾空白并忽略大小写，换个大小写不能绕过。
+- **并发请求**：正在进行的尝试也占用额度，同时发出大量请求不能突破上限，超出部分提示“登录尝试过于频繁，请稍后再试”。
+- **客户端 IP**：与限流、黑名单使用同一个 `IpResolver`，部署在 Nginx 或网关之后时需要先配置 `trusted-proxies`，见[自定义 IP 获取](#ai-security-rate-limit-自定义-ip-获取)；否则所有请求都来自代理 IP，IP 维度会很快把所有人锁住。不在 Web 请求线程内的登录没有 IP，只按账号计数。
+
+“账号”维度默认关闭，因为任何人只要知道用户名，就能故意输错把对方锁住。确实需要时建议同时在业务里加验证码，例如失败几次后要求图形验证码。
+
+锁定发生时输出一条 WARN 日志，包含账号和 IP，方便排查和接入告警。
+
+<a id="ai-security-login-guard-配置"></a>
+### 配置
+
+```yaml
+yulinlin:
+  security:
+    login-guard:
+      enabled: true                    # false 关闭
+      window: 15m                      # 统计时间窗，从该维度第一次失败开始计算
+      lock-duration: 15m               # 锁定时长
+      max-failures-per-account-ip: 5   # 0 表示不启用该维度
+      max-failures-per-ip: 20
+      max-failures-per-account: 0
+      maximum-size: 100000             # 本机最多保留的计数器数量
+```
+
+公司出口、学校等大量用户共用一个 IP 时，可以适当调大 `max-failures-per-ip`。
+
+<a id="ai-security-login-guard-锁定后的响应"></a>
+### 锁定后的响应
+
+锁定时抛出 `LoginLockedException`，它继承 `LoginException`，原有的登录异常处理仍然有效。建议单独处理，返回 429 和 `Retry-After`：
+
+```java
+@ExceptionHandler(LoginLockedException.class)
+public ResponseEntity<R<Void>> loginLocked(LoginLockedException error) {
+    return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+            .header(HttpHeaders.RETRY_AFTER, Long.toString(error.getRetryAfterSeconds()))
+            .body(R.fail(429, error.getMessage()));
+}
+```
+
+`getMessage()` 形如“登录失败次数过多，请 15 分钟后再试”，`getRetryAfter()` 返回剩余时间。Admin 案例的 `RbacExceptionHandler` 已按此处理。
+
+<a id="ai-security-login-guard-自定义登录方式"></a>
+### 自定义登录方式
+
+框架通过 `LoginRequest.principal()` 知道被尝试的账号。`PasswordLogin` 返回用户名；自定义参数默认返回 `null`，只按 IP 计数。短信、邮箱验证码登录应返回手机号或邮箱，验证码只有 4～6 位，最需要按账号限制：
+
+```java
+public record SmsLogin(String phone, String code, String deviceType) implements LoginRequest {
+    public SmsLogin { if (deviceType == null) deviceType = "default"; }
+    @Override public String principal() { return phone; }
+    @Override public String toString() { return "SmsLogin[凭证已隐藏]"; }
+}
+```
+
+不同认证方式的账号分开计数，密码登录失败不会锁住同一用户的短信登录。`principal()` 只用于计数，不能返回密码、验证码等凭证。
+
+<a id="ai-security-login-guard-多实例与自定义存储"></a>
+### 多实例与自定义存储
+
+默认实现 `LocalLoginAttemptGuard` 只在当前实例内存中计数，多实例部署时实际额度是实例数倍，重启后清零。需要严格共享计数时，提供一个 `LoginAttemptGuard` Bean 替换默认实现，例如基于 Redis：
+
+```java
+@Component
+public class RedisLoginAttemptGuard implements LoginAttemptGuard {
+    @Override
+    public void beforeAttempt(LoginAttempt attempt) {
+        // attempt.authType()、principal()、clientIp()；已锁定时抛 new LoginLockedException(剩余时间)
+    }
+
+    @Override
+    public void afterAttempt(LoginAttempt attempt, Outcome outcome) {
+        // SUCCEEDED 清除账号计数；REJECTED 累加失败次数；ERROR 不计数
+    }
+}
+```
+
+`beforeAttempt` 正常返回后，框架保证对同一次尝试恰好调用一次 `afterAttempt`；抛出异常时不会调用认证器，也不会再回调。`LoginAttempt` 不包含密码等凭证，`clientIp()` 是完整 IP。
 
 ---
 
@@ -11021,7 +11158,7 @@ RBAC 不使用 `@Profile` 条件，登录接口、Service、Repository 和公共
 
 Admin 默认不提供 CryptoCodec，也不配置设备密钥，框架不接管报文加解密；案例 Controller 的 `@ApiCrypto(false)` 此时不会触发正文处理，可以直接发送普通 JSON。要接入框架加密，按[接口加密](#ai-security-crypto)配置设备密钥（含 `unknown`）和 CBC IV，或提供[自定义 CryptoCodec](#ai-security-crypto-codec)，保持 `crypto.advice-enabled=true`（默认）并启用 `crypto.enabled`，再移除对应 Controller 的 `@ApiCrypto(false)`（或改为 true），即可跟随全局严格加密。无注解接口也参与；保留 false 的接口兼容请求并返回明文。全局 `enabled=false` 仍兼容解密，不是完全关闭；`advice-enabled=false` 才会停用两个 MVC Advice，同时保留 Codec 供手动调用。文件、监控等接口配置排除路径；报文加密不替代 HTTPS。
 
-登录接口每 IP 每分钟最多 10 次，使用现有 `@ApiLimit`。默认通过 `IpResolver` 读取 `X-Forwarded-For` 第一项，Nginx 应覆盖该头且限制后端直连；业务方可以替换解析 Bean，也可以显式选择原来的可信代理策略，见[自定义 IP 获取](#ai-security-rate-limit-自定义-ip-获取)。
+登录接口每 IP 每分钟最多 10 次，使用现有 `@ApiLimit`。默认按连接地址计数；部署在 Nginx 或网关之后时，把代理地址加入 `yulinlin.security.limit.trusted-proxies`，才会从右往左解析 `X-Forwarded-For` 取得真实客户端 IP，见[自定义 IP 获取](#ai-security-rate-limit-自定义-ip-获取)。框架的[登录防爆破](#ai-security-login-guard)默认开启：同一账号在同一 IP 失败 5 次、或同一 IP 失败 20 次后锁定 15 分钟，`RbacExceptionHandler` 返回 429 和 `Retry-After`。
 
 <a id="ai-practice-rbac-两表模型与状态枚举"></a>
 #### 两表模型与状态枚举
@@ -11041,7 +11178,7 @@ Admin 默认不提供 CryptoCodec，也不配置设备密钥，框架不接管�
 | `DISABLED` | `disabled` | 停用 | 否 |
 | `LOCKED` | `locked` | 锁定 | 否 |
 
-新建用户显式赋值 `ENABLED`。`@JsonValue`/`@JsonCreator` 与 ORM `IEnum` 编码器分别保证 HTTP 和数据库都使用稳定编码；`locked` 是管理员控制的状态，不代表已经实现自动失败锁定。用户响应同时给出 `status` 和 `statusLabel`，`/rbac/users/statuses` 可用于前端下拉选项。
+新建用户显式赋值 `ENABLED`。`@JsonValue`/`@JsonCreator` 与 ORM `IEnum` 编码器分别保证 HTTP 和数据库都使用稳定编码；`locked` 是管理员控制的长期状态；连续登录失败触发的是框架[登录防爆破](#ai-security-login-guard)的临时锁定，不会修改这个字段。用户响应同时给出 `status` 和 `statusLabel`，`/rbac/users/statuses` 可用于前端下拉选项。
 
 用户实体直接表达集合到角色编码的关联：
 

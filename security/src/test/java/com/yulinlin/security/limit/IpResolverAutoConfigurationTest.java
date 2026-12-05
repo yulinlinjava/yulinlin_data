@@ -23,17 +23,32 @@ class IpResolverAutoConfigurationTest {
         @ApiLimit(count = 1) public void limited() { }
     }
 
-    @Test void registersDefaultAndUsesForwardedIpForLimit() {
+    @Test void defaultResolverIgnoresForwardingHeadersWithoutTrustedProxies() {
         runner.run(context -> {
             assertThat(context).hasSingleBean(IpResolver.class);
-            assertInstanceOf(HeaderIpResolver.class, context.getBean(IpResolver.class));
+            assertInstanceOf(TrustedProxyIpResolver.class, context.getBean(IpResolver.class));
             var interceptor = context.getBean(ApiLimitInterceptor.class);
             var handler = new HandlerMethod(new Controller(), Controller.class.getMethod("limited"));
             var first = new MockHttpServletRequest();
-            first.addHeader("X-Forwarded-For", "192.0.2.1, 192.0.2.2");
+            first.addHeader("X-Forwarded-For", "192.0.2.1");
+            assertTrue(interceptor.preHandle(first, new MockHttpServletResponse(), handler));
+            var forged = new MockHttpServletRequest();
+            forged.addHeader("X-Forwarded-For", "192.0.2.4");
+            assertThrows(ApiLimitException.class,
+                    () -> interceptor.preHandle(forged, new MockHttpServletResponse(), handler),
+                    "换一个伪造的 X-Forwarded-For 不能绕过限流");
+        });
+    }
+
+    @Test void trustedProxyEnablesForwardedIpForLimit() {
+        runner.withPropertyValues("yulinlin.security.limit.trusted-proxies=127.0.0.1").run(context -> {
+            var interceptor = context.getBean(ApiLimitInterceptor.class);
+            var handler = new HandlerMethod(new Controller(), Controller.class.getMethod("limited"));
+            var first = new MockHttpServletRequest();
+            first.addHeader("X-Forwarded-For", "198.51.100.7, 192.0.2.1");
             assertTrue(interceptor.preHandle(first, new MockHttpServletResponse(), handler));
             var sameIp = new MockHttpServletRequest();
-            sameIp.addHeader("X-Forwarded-For", "192.0.2.1, 192.0.2.3");
+            sameIp.addHeader("X-Forwarded-For", "203.0.113.9, 192.0.2.1");
             assertThrows(ApiLimitException.class,
                     () -> interceptor.preHandle(sameIp, new MockHttpServletResponse(), handler));
             var differentIp = new MockHttpServletRequest();

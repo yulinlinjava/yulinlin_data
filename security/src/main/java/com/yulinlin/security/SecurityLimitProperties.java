@@ -15,14 +15,19 @@ public class SecurityLimitProperties {
     /** Maximum number of active endpoint and client counters retained locally. */
     private long maximumSize = 50_000;
 
-    /** Header used by an explicitly registered TrustedProxyIpResolver; ignored by the default HeaderIpResolver. */
-    private String ipHeader = "X-Real-IP";
+    /**
+     * 可信代理传递客户端地址的请求头，只在连接方属于 trusted-proxies 时读取。
+     * X-Forwarded-For、Forwarded 按多跳从右往左解析；其他名称（如 X-Real-IP）只接受单个 IP。
+     */
+    private String ipHeader = "X-Forwarded-For";
 
     /** Client-generated device identifier header. */
     private String deviceIdHeader = "Device-Id";
 
-    /** TrustedProxyIpResolver only: exact IP addresses or CIDR blocks allowed to supply ip-header. */
-    private List<String> trustedProxies = new ArrayList<>(List.of("127.0.0.1", "::1"));
+    /** 自己的 Nginx、网关、负载均衡的地址或 CIDR；为空（默认）时不读取任何转发头，直接使用连接地址。 */
+    private List<String> trustedProxies = new ArrayList<>();
+    /** IPv6 客户端按这个前缀长度合并限流计数（一个用户通常拥有整个 /64）；128 表示按单个地址计数。 */
+    private int ipv6PrefixLength = 64;
 
     public boolean isEnabled() {
         return enabled;
@@ -65,6 +70,17 @@ public class SecurityLimitProperties {
         this.trustedProxies = trustedProxies == null
                 ? new ArrayList<>()
                 : new ArrayList<>(trustedProxies);
+    }
+
+    public int getIpv6PrefixLength() {
+        return ipv6PrefixLength;
+    }
+
+    public void setIpv6PrefixLength(int ipv6PrefixLength) {
+        if (ipv6PrefixLength < 32 || ipv6PrefixLength > 128) {
+            throw new IllegalArgumentException("ipv6-prefix-length must be between 32 and 128");
+        }
+        this.ipv6PrefixLength = ipv6PrefixLength;
     }
 
     private static String requireHeader(String value, String property) {

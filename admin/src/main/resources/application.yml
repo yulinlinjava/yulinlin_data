@@ -92,6 +92,8 @@ yulinlin:
     # 全局开启后无注解接口也加解密；ApiCrypto(false) 是例外，文件等路径使用 exclude-paths。
     limit:
       enabled: true
+      # 部署在 Nginx 或网关之后时填写代理的地址或网段，否则按连接地址（也就是代理的 IP）限流和检查黑名单。
+      # trusted-proxies: 127.0.0.1, ::1
 
 
 

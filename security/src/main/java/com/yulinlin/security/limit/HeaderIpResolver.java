@@ -3,8 +3,10 @@ package com.yulinlin.security.limit;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * Resolves forwarding headers in the legacy RequestUtil order.
- * The gateway must overwrite untrusted forwarding headers before forwarding requests.
+ * Legacy resolver: trusts the first X-Forwarded-For entry and a list of vendor headers from any caller.
+ * It is no longer the default ({@link TrustedProxyIpResolver} is). Declare it as an {@link IpResolver}
+ * bean only when every request passes a gateway that overwrites (not appends) all of these headers
+ * and the application port cannot be reached directly; otherwise clients can forge their IP.
  */
 public final class HeaderIpResolver implements IpResolver {
     private static final String[] FALLBACK_HEADERS = {

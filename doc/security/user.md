@@ -176,6 +176,8 @@ LoginResult result = SecurityUtil.login(new UserIdLogin(verifiedUserId, "web"));
 ```java
 public record SmsLogin(String phone, String code, String deviceType) implements LoginRequest {
     public SmsLogin { if (deviceType == null) deviceType = "default"; }
+    // 登录防爆破按手机号统计失败次数
+    @Override public String principal() { return phone; }
     @Override public String toString() { return "SmsLogin[凭证已隐藏]"; }
 }
 
@@ -196,7 +198,7 @@ SecurityUtil.login(new SmsLogin(phone, code, "web"));
 String type = SecurityContext.getAuthType(); // sms
 ```
 
-不新增枚举值、不修改管理器分支。不同密码认证体系可定义不同参数类和 name；同一 ApiKeyLogin 类型不能通过注册多个 Bean 随机选择。需要区分认证器内部的多个密钥账户，用用户 ID/业务元数据表达，name 表示认证方式，不是每把密钥的 ID。
+所有登录方式（服务端可信的 UserIdLogin 除外）都会经过[登录防爆破](login-guard.md)，失败过多会临时锁定。不新增枚举值、不修改管理器分支。不同密码认证体系可定义不同参数类和 name；同一 ApiKeyLogin 类型不能通过注册多个 Bean 随机选择。需要区分认证器内部的多个密钥账户，用用户 ID/业务元数据表达，name 表示认证方式，不是每把密钥的 ID。
 
 内置参数类 toString 隐藏凭证，但显式 JSON 序列化仍包含请求字段；自定义参数也应隐藏敏感信息，不记录完整登录请求/响应，不把 LoginRequest 放入会话或用户 DTO。
 

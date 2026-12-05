@@ -5,6 +5,9 @@ import com.yulinlin.data.core.cache.CacheKey;
 import com.yulinlin.data.core.cache.CacheLookup;
 import com.yulinlin.data.core.cache.CacheNamespace;
 import com.yulinlin.data.core.cache.CachePartition;
+import com.yulinlin.data.core.cache.CacheRowChange;
+import com.yulinlin.data.core.cache.PartitionIndex;
+import com.yulinlin.data.core.cache.RowScope;
 import com.yulinlin.data.core.cache.CacheValueType;
 import com.yulinlin.data.core.cache.QueryCache;
 import com.yulinlin.data.core.cache.QueryCacheProperties;
@@ -43,7 +46,7 @@ public final class EhcacheQueryCache implements QueryCache {
     private static final String APPLICATION_GLOBAL_VERSION = "@application:global";
     private static final String APPLICATION_NAMESPACE_PREFIX = "@application:namespace:";
     private static final String DISK_POOL_ALIAS = "yulinlin-cache-disk";
-    private static final int MAX_PARTITION_VALUES_PER_TABLE = 4096;
+    private static final int MAX_PARTITION_VALUES_PER_TABLE = 8192;
 
     private final EhcacheValueCodec codec;
     private final QueryCacheProperties common;
@@ -51,8 +54,8 @@ public final class EhcacheQueryCache implements QueryCache {
     private final Cache<String, byte[]> cache;
     private final Cache<String, Long> versions;
     private final Object versionLock = new Object();
-    private final Map<CacheNamespace, PartitionState> partitionStates = new HashMap<>();
-    private long partitionRuntimeToken = newRuntimeToken();
+    private final PartitionIndex partitions = new PartitionIndex(MAX_PARTITION_VALUES_PER_TABLE);
+    private volatile long partitionRuntimeToken = newRuntimeToken();
     private final long maximumEntryBytes;
     private final boolean recordStatistics;
     private final LongAdder hits = new LongAdder();
@@ -118,23 +121,21 @@ public final class EhcacheQueryCache implements QueryCache {
         }
     }
 
+    /** 旧的按条件值作用域：没有登记行，无法按行失效，只能跟随整表版本。 */
     @Override
     public CacheKey scopePartition(CacheKey key, CachePartition partition, Duration ttl) {
-        synchronized (versionLock) {
-            PartitionState state = partitionStates.computeIfAbsent(
-                    partition.namespace(), ignored -> new PartitionState());
-            if (state.table) {
-                return scopeLocked(key, Set.of(partition.namespace()), ttl);
-            }
-            if (state.field == null) {
-                state.field = partition.field();
-            } else if (!state.field.equals(partition.field())) {
-                state.upgradeToTable();
-                return scopeLocked(key, Set.of(partition.namespace()), ttl);
-            }
-            return key.scopedPartition(partitionRuntimeToken, state.tableVersion,
-                    state.partitionVersion(partition.valueKey()), common.resolveKeyTtl(ttl));
-        }
+        return scope(key, Set.of(partition.namespace()), ttl);
+    }
+
+    @Override
+    public RowScope scopeRows(CacheKey key, CachePartition partition, String primaryKeyField, Duration ttl) {
+        // 分区版本只在内存里：Key 带上本进程的随机令牌，重启后磁盘上的旧分区条目不可达
+        return partitions.scope(key, partition, primaryKeyField, partitionRuntimeToken, common.resolveKeyTtl(ttl));
+    }
+
+    @Override
+    public boolean registerRows(RowScope scope, Set<String> rows) {
+        return partitions.register(scope, rows);
     }
 
     @Override
@@ -171,29 +172,17 @@ public final class EhcacheQueryCache implements QueryCache {
 
     @Override
     public void invalidatePartitions(Set<CachePartition> partitions) {
-        synchronized (versionLock) {
-            for (CachePartition partition : partitions) {
-                PartitionState state = partitionStates.get(partition.namespace());
-                // A write must not choose the table's cache field before the first cached query does.
-                if (state == null || state.table) continue;
-                if (!state.field.equals(partition.field())) {
-                    state.upgradeToTable();
-                    continue;
-                }
-                state.invalidate(partition.valueKey());
-            }
-        }
+        for (CachePartition partition : partitions) this.partitions.apply(CacheRowChange.bucketOnly(partition));
+    }
+
+    @Override
+    public void invalidateRows(Set<CacheRowChange> changes) {
+        for (CacheRowChange change : changes) partitions.apply(change);
     }
 
     @Override
     public void invalidatePartitionTables(Set<CacheNamespace> namespaces) {
-        synchronized (versionLock) {
-            for (CacheNamespace namespace : namespaces) {
-                PartitionState state = partitionStates.get(namespace);
-                // With no partition reads yet there is nothing to invalidate or disable.
-                if (state != null && !state.table) state.rotateTable();
-            }
-        }
+        for (CacheNamespace namespace : namespaces) partitions.invalidateTable(namespace);
     }
 
     @Override
@@ -201,7 +190,7 @@ public final class EhcacheQueryCache implements QueryCache {
         synchronized (versionLock) {
             increment(GLOBAL_VERSION);
             partitionRuntimeToken = newRuntimeToken();
-            partitionStates.clear();
+            partitions.clear();
         }
     }
 
@@ -337,46 +326,6 @@ public final class EhcacheQueryCache implements QueryCache {
 
     public record Stats(long hits, long misses, long puts,
                         long oversizedEntries, long serializationFailures) {
-    }
-
-    /**
-     * 条件值的版本取自本表单调递增的序号：被淘汰或失效的值再次出现时一定拿到新版本，
-     * 旧条目不可达。版本表按 LRU 淘汰冷门值，值多时不再清空整表。
-     */
-    private static final class PartitionState {
-        private final Map<String, Long> versions = new LinkedHashMap<>(16, 0.75f, true) {
-            @Override protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
-                return size() > MAX_PARTITION_VALUES_PER_TABLE;
-            }
-        };
-        private String field;
-        private boolean table;
-        private long tableVersion;
-        private long sequence;
-
-        private long partitionVersion(String valueKey) {
-            Long version = versions.get(valueKey);
-            if (version != null) return version;
-            long created = ++sequence;
-            versions.put(valueKey, created);
-            return created;
-        }
-
-        /** 下次读取该值时分配新版本。 */
-        private void invalidate(String valueKey) {
-            versions.remove(valueKey);
-        }
-
-        private void upgradeToTable() {
-            table = true;
-            field = null;
-            rotateTable();
-        }
-
-        private void rotateTable() {
-            tableVersion++;
-            versions.clear();
-        }
     }
 
     private static final class EntryExpiry implements ExpiryPolicy<String, byte[]>, Serializable {

@@ -62,8 +62,8 @@ class RedisMultiNodeCacheIntegrationTest {
     }
 
     static String partitionKey(RedisQueryCache cache, Object value) {
-        return cache.scopePartition(CacheKey.fromMaterials("select", value),
-                CachePartition.of(USERS, "user_id", value).orElseThrow(), null).value();
+        return cache.scopeRows(CacheKey.fromMaterials("select", value),
+                CachePartition.of(USERS, "user_id", value).orElseThrow(), "user_id", null).key().value();
     }
 
     static void awaitChange(String before, Supplier<String> current, Duration limit) throws InterruptedException {
@@ -120,17 +120,17 @@ class RedisMultiNodeCacheIntegrationTest {
         assertTrue(seen.add(partitionKey(a, 1)));
     }
 
-    @Test void secondFieldDowngradesToTableOnBothNodes() throws Exception {
+    @Test void secondFieldNoLongerDowngradesTheTable() throws Exception {
         var a = node(true, Duration.ofMinutes(10), true);
         var b = node(true, Duration.ofMinutes(10), true);
         Thread.sleep(300);
-        partitionKey(a, 1);
-        b.scopePartition(CacheKey.fromMaterials("by name"),
-                CachePartition.of(USERS, "username", "alice").orElseThrow(), null);
-        a.invalidatePartitions(Set.of(CachePartition.of(USERS, "user_id", 1).orElseThrow()));
-        // 降级后按表版本失效
-        String before = partitionKey(a, 1);
-        b.invalidate(Set.of(USERS));
-        awaitChange(before, () -> partitionKey(a, 1), Duration.ofSeconds(2));
+        String one = partitionKey(a, 1);
+        String two = partitionKey(a, 2);
+        b.scopeRows(CacheKey.fromMaterials("by name"),
+                CachePartition.of(USERS, "username", "alice").orElseThrow(), "user_id", null);
+        assertEquals(one, partitionKey(b, 1), "第二个字段出现后，第一个字段的条件值照常使用");
+        b.invalidatePartitions(Set.of(CachePartition.of(USERS, "user_id", 1).orElseThrow()));
+        awaitChange(one, () -> partitionKey(a, 1), Duration.ofSeconds(2));
+        assertEquals(two, partitionKey(a, 2), "按主键写入只影响这个主键");
     }
 }

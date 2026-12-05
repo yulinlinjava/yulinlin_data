@@ -2,6 +2,7 @@ package com.yulinlin.data.core.transaction;
 
 import com.yulinlin.data.core.cache.CacheNamespace;
 import com.yulinlin.data.core.cache.CachePartition;
+import com.yulinlin.data.core.cache.CacheRowChange;
 import com.yulinlin.data.core.cache.QueryCache;
 import com.yulinlin.data.core.proxy.EntityProxyFactory.ProxyChanges;
 import com.yulinlin.data.core.session.EntitySession;
@@ -118,14 +119,20 @@ public final class TransactionContext {
         public final Set<CacheNamespace> namespaces = new LinkedHashSet<>();
         public final Set<CachePartition> partitions = new LinkedHashSet<>();
         public final Set<CacheNamespace> partitionTables = new LinkedHashSet<>();
+        public final Set<CacheRowChange> rowChanges = new LinkedHashSet<>();
 
         public void addPartition(CachePartition partition) {
             if (!partitionTables.contains(partition.namespace())) partitions.add(partition);
         }
 
+        public void addRowChange(CacheRowChange change) {
+            if (!partitionTables.contains(change.namespace())) rowChanges.add(change);
+        }
+
         public void addPartitionTable(CacheNamespace namespace) {
             partitionTables.add(namespace);
             partitions.removeIf(partition -> partition.namespace().equals(namespace));
+            rowChanges.removeIf(change -> change.namespace().equals(namespace));
         }
 
         public void merge(CacheInvalidation other) {
@@ -134,10 +141,12 @@ public final class TransactionContext {
                 namespaces.clear();
                 partitions.clear();
                 partitionTables.clear();
+                rowChanges.clear();
             } else {
                 namespaces.addAll(other.namespaces);
                 other.partitionTables.forEach(this::addPartitionTable);
                 other.partitions.forEach(this::addPartition);
+                other.rowChanges.forEach(this::addRowChange);
             }
         }
 
@@ -149,6 +158,7 @@ public final class TransactionContext {
                 cache.invalidate(Set.copyOf(namespaces));
                 cache.invalidatePartitionTables(Set.copyOf(partitionTables));
                 cache.invalidatePartitions(Set.copyOf(partitions));
+                if (!rowChanges.isEmpty()) cache.invalidateRows(new LinkedHashSet<>(rowChanges));
             }
         }
     }

@@ -226,11 +226,14 @@ yulinlin:
     parallel-connections: 4
     execute-batch-size: 256
     schema-mode: CREATE
+    schema-lock-wait-timeout: 10 # 秒，启动 DDL 等待表元数据锁的上限，默认 10
     schema-packages:
       - demo.domain
 ```
 
 正常 Boot 自动配置链下无需框架启用注解。mysql 模块创建 `mysqlSessionFactory` 和 `mysqlSession`，默认 group 为 `mysql`。为兼容已有生产项目，`schema-mode` 默认 `NONE`；不需要框架管理结构时删除整个 `yulinlin.mysql` 段并由迁移脚本准备表。设为 `CREATE` 后，启动时递归扫描 `schema-packages`，创建缺失的表、普通列和声明索引，并校验已有结构；`VALIDATE` 只校验，缺失直接阻止启动。完整实体与 CRUD 见 [ORM 开发](orm/README.md)。
+
+同一张表缺失的多列合并为一条 `ALTER TABLE ... ADD COLUMN a, ADD COLUMN b`，不能 INSTANT 加列时也只重建一次表。DDL 需要该表的独占元数据锁；其他会话有未结束事务、长查询或旧实例仍在使用该表时，启动最多等待 `schema-lock-wait-timeout` 秒（默认 10），超时则以“等待表元数据锁超时”中止启动，不再按 MySQL 默认值长时间挂起并阻塞后续访问该表的查询。用 `SHOW PROCESSLIST` 找到持有该表的会话并结束后重启。该设置只作用于结构初始化连接，结束后恢复原值。
 
 <a id="ai-datasources-mysql-日期时间编码"></a>
 ### 日期时间编码
@@ -393,6 +396,8 @@ public class DemoUserSummary { /* 查询投影 */ }
 ```
 
 扫描结果若发现两个 `autoSchema=true` 的类映射同一表，应用启动失败并列出冲突类，避免“小实体先创建残缺表”。建表沿用字段别名、下划线映射、继承字段、单主键和 `JoinIndex` 元信息；static、transient、非持久化和关联查询字段不生成列。
+
+启动初始化结束时，MySQL、PostgreSQL、SQLite、H2 各打印一行 INFO 汇总，例如 `[mysql][表结构] 初始化完成：扫描实体 120 个，管理表 118 张，执行 DDL 2 条，元数据预读 85 ms，总耗时 412 ms；最慢：sys_user=230ms, ...`，用于判断启动慢是否来自表结构检查；失败时打印 WARN 和已耗时间。MySQL 先用 3 条 `information_schema` 查询预读整个库的表、列和索引，再逐个实体在内存中比对，只有执行过 DDL 的表才单独重读，往返次数与表数量无关；其他数据库仍逐表读取元数据。
 
 <a id="ai-datasources-schema-文本列长度与说明"></a>
 ### 文本列、长度与说明
@@ -894,6 +899,8 @@ yulinlin:
 模块创建 `postgresqlSessionFactory` 和 `postgresqlSession`，默认 group 为 `postgresql`，实际会话类型为 PostgresqlSession。`schema-mode` 默认 `NONE`；设为 `CREATE` 后会扫描实体并自动创建缺失表、普通列和声明索引，`VALIDATE` 只校验。`@JoinTable` 可使用普通表名，也可使用 `schema.table`，两段都会独立引用。
 
 现有编码器可能把枚举、BigDecimal 或对象编码为字符串；已支持的日期时间类型由 JDBC 编码器以对应类型绑定，`DateTime` / `LocalDateTime` 不依赖 `stringtype=unspecified`。该参数让驱动按目标列或 SQL 上下文推断字符串类型；它不是框架自动添加的参数，也不解决所有类型问题。无明确类型上下文时可在可信 SQL 中显式 CAST，例如 `CAST(#{payload} AS jsonb)`。不要推定原生 enum、UUID、数组、空间类型已有完整专用编解码支持。
+
+漏配该参数时，Map/对象字段写入 json、jsonb 列会报 `column ... is of type jsonb but expression is of type character varying`（SQLState 42804）。框架不会改连接参数，但会在两处提示：`schema-mode` 不为 `NONE` 时，启动建表会检查连接并打印 WARN；执行时遇到这类 42804 错误，ORM 异常信息末尾会附上加 `stringtype=unspecified` 的说明。
 
 标识符采用双引号，schema 限定名按段引用；实际列名应与模型映射一致。普通 CRUD 和实体可复用，原始 MySQL SQL、反引号、函数与 DDL 不会被自动翻译。自动 Schema 不负责序列、自增键、外键、分区表或数据迁移。
 
@@ -4540,12 +4547,23 @@ yulinlin:
 | `record-statistics` | `false` | 是否记录 L1/Redis 命中、未命中、写入失败和异步丢弃统计；默认关闭热点计数 |
 | `caffeine.enabled` | `true` | 是否启用进程内 L1；关闭后每次缓存读取和版本判断都访问 Redis |
 | `caffeine.maximum-size` | `10000` | L1 最大条目数，ORM 查询与 `CacheClient` 共用 |
+| `caffeine.broadcast` | `true` | 失效时通过 Redis Pub/Sub 通知其他实例，使其 L1 立即改用新版本 |
+| `caffeine.version-refresh` | `1s` | 本地版本号的租约；到期后重新读取 Redis 共享版本，是广播丢失时多实例之间的最长陈旧时间。设为 `0` 表示每次都读 Redis 版本 |
 
-`async`只用于写入普通缓存值。删除、namespace 失效、单条件分区失效和清空操作始终同步写 Redis，避免旧缓存继续可达。后台线程取到第一条任务后立即 `drainTo` 当时已经存在的任务，并使用 Pipeline 批量发送；`batch-size`是单批上限，不是等待阈值。异步队列满时仅跳过该条 Redis L2 写入，查询仍可回源，不做重试。
+`async`只用于写入普通缓存值。删除、namespace 失效、按主键行失效和清空操作始终同步写 Redis，避免旧缓存继续可达。后台线程取到第一条任务后立即 `drainTo` 当时已经存在的任务，并使用 Pipeline 批量发送；`batch-size`是单批上限，不是等待阈值。异步队列满时仅跳过该条 Redis L2 写入，查询仍可回源，不做重试。
 
-`caffeine.enabled=true` 适合单实例或允许一个 L1 TTL 内短暂不一致的业务。每个节点的 L1 和本地版本快照互不广播，其他节点更新数据后，本节点可能继续命中旧 L1，直到条目过期。需要多个实例都立即依据 Redis 版本读取时设置为 `false`；本模块不引入 Pub/Sub、分布式锁或强一致协议。
+多实例部署时，L1 通过两种方式跟上其他实例的写入：
 
-L1 与 Redis 使用同一个解析后的 TTL，但 Redis 命中后重新放入 L1 会从当前时间重新计算该 TTL，因此 L1 最晚可能比 Redis 条目多存活一个 TTL。单机加速场景可以接受；需要严格以 Redis 过期时间为准时关闭 L1。
+- 广播：某个实例提交后递增 Redis 中的版本，并通过 `<key-prefix>:meta:events` 频道通知其他实例；收到消息的实例立即推进本地版本，旧 L1 条目随即不可达，通常在毫秒级生效。
+- 版本租约：本地版本号最多使用 `version-refresh`（默认 1 秒）就重新读取 Redis。订阅断线、重连期间漏掉的消息由租约兜底，因此多实例之间的陈旧时间不超过一个租约。
+
+这不是强一致协议：广播与租约之间仍可能有短暂窗口，事务外要求绝对实时的查询使用 `CacheMode.NONE`，或关闭 L1（`caffeine.enabled=false`）让每次读取都按 Redis 版本判断。
+
+版本读取会合并：普通查询用一次 `HMGET` 取全局版本和所有相关表版本；单条件查询用一个 Lua 脚本取得条件值版本和回源前的写入水位，未命中回源后再用一个脚本登记结果行；每次写入用一个脚本完成条件值失效、行释放和字段失效。L1 租约内复用条件值作用域，不访问 Redis。同一张表的元数据、条件值版本、行绑定和行修改记录的 Key 共用 `{...}` hash tag，Redis Cluster 下脚本涉及的 Key 位于同一槽位。
+
+按主键行失效在 Redis 中的数据结构（`<key-prefix>:meta:partition:{表}` 开头）：`:rs` 元数据 hash，`:rv:...` 条件值版本，`:b:<行>` 行绑定集合，`:m:<行>` 行修改序号。升级到这一版本时，同一个 `key-prefix` 下的所有实例需要一起升级；滚动升级期间新旧实例混跑时，旧实例的写入不会让新实例的行级条目失效。不能一起升级时，为新版本换一个 `key-prefix`。
+
+L1 与 Redis 使用同一个解析后的 TTL，但 Redis 命中后重新放入 L1 会从当前时间重新计算该 TTL，因此 L1 最晚可能比 Redis 条目多存活一个 TTL。这只影响按 TTL 自然过期的数据（例如绕过 ORM 直接改库的数据）；经 ORM 写入触发的失效会通过版本号立即生效。需要严格以 Redis 过期时间为准时关闭 L1。
 
 Redis 中保存的是 Smile/JSON/Kryo 原始字节，不做 Base64。缓存值带有版本、序列化格式和 TTL 信封，因此修改 `serializer` 后仍能读取未过期的旧格式条目。使用 `smile` 或 `json` 时，实体和业务缓存对象必须符合 Jackson 反序列化要求。
 
@@ -4804,14 +4822,14 @@ cache.removeAll("user", List.of("10001", "10002"));
 
 [文档首页](README.md) / [缓存](cache/README.md)
 
-条件分区失效、表命名空间、多数据源隔离及并发边界。
+按主键行失效、表命名空间、多数据源隔离及并发边界。
 
 <a id="ai-cache-invalidation-本页导航"></a>
 ### 本页导航
 
 - [Key 规则](#ai-cache-invalidation-key-规则)
 - [失效和一致性](#ai-cache-invalidation-失效和一致性)
-- [单条件自动分区](#ai-cache-invalidation-单条件自动分区)
+- [单条件按主键行失效](#ai-cache-invalidation-单条件按主键行失效)
 - [并发与对象边界](#ai-cache-invalidation-并发与对象边界)
 
 <a id="ai-cache-invalidation-key-规则"></a>
@@ -4867,12 +4885,12 @@ int deleted = ModelDeleteWrapper
 | `clearCache(true)` | 本次写入提交成功后清理相关查询缓存，覆盖全局 `false` |
 | `clearCache(false)` | 本次写入不清理查询缓存，覆盖全局 `true` |
 
-<a id="ai-cache-invalidation-单条件自动分区"></a>
-#### 单条件自动分区
+<a id="ai-cache-invalidation-单条件按主键行失效"></a>
+#### 单条件按主键行失效
 
-分区失效是缓存 Provider 的内置能力，始终自动开启，不需要配置，也没有额外 API。只有已经调用 `cache(...)` 或使用 `@JoinCache` 的查询才会进入缓存；它不会让普通查询自动启用缓存。
+这是缓存 Provider 的内置能力，始终自动开启，不需要配置，也没有额外 API。只有已经调用 `cache(...)` 或使用 `@JoinCache` 的查询才会进入缓存；它不会让普通查询自动启用缓存。
 
-当同一数据源、同一物理表的缓存查询始终使用同一个单字段等值条件时，框架会按条件值划分缓存：
+单表、单个等值条件的缓存查询会记住结果里包含哪些主键行。之后的写入只让“结果可能变化”的缓存失效，其他缓存继续命中：
 
 ```java
 List<SysUser> alice = ModelSelectWrapper.newInstance("mysql", SysUser.class)
@@ -4881,19 +4899,34 @@ List<SysUser> alice = ModelSelectWrapper.newInstance("mysql", SysUser.class)
         .selectList();
 ```
 
-例如当前结构是 `username = ?`，更新或删除条件同样为 `username = 'Alice'` 时，提交后只让 `Alice` 分区失效，`Bob` 分区仍可命中。普通列表、分页、Count、聚合等缓存仍按表失效，不会因为分区优化而保留旧结果。
+以 `id` 为主键、已缓存 `id = 1`、`id = 2`、`username = '123456'`（结果是 id=1）、`username = 'other'`（结果是 id=2）为例：
 
-最小识别规则如下：
+| 写入 | 失效的缓存 | 保留的缓存 |
+| --- | --- | --- |
+| `update ... set status = ? where id = 1` | 结果包含 id=1 的：`id = 1`、`username = '123456'`；以及所有 `status = ?` 条件 | `id = 2`、`username = 'other'` |
+| `update ... set username = ? where id = 2` | 结果包含 id=2 的；以及所有 `username = ?` 条件（改名可能让任何用户名查询的结果变化） | `id = 1` |
+| `insert (id=5, username='abc', status=1)` | `id = 5`、`username = 'abc'`、`status = 1` 这三个条件值；自增主键（插入时没给 id）时再加上所有空结果的缓存；插入时没给值的字段（由数据库默认值决定）整体失效 | 其他条件值 |
+| `delete ... where id = 1` | 结果包含 id=1 的 | 其他 |
+| `update/delete ... where status = 2`（非主键条件） | `status = 2` 本身；不知道改了哪些行，其他字段的条件全部失效 | `status` 的其他值 |
+| 多条件、`in`、范围、自定义 SQL、无法解析的写入 | 这张表的全部条件缓存 | 无 |
 
-- 查询必须是单表、非行锁，并且有效条件只有一个 `Eq`；框架工厂产生的空 `And/Or` 包装会被忽略。
+没有写入时这些缓存一直有效，直到 TTL 到期或被淘汰。用实体对象整体更新（`ModelUpdateWrapper.newInstance(user)`）时，SET 包含所有非空字段，即使值没变也按“修改了这些字段”处理；只想精确失效时，只设置真正修改的字段，例如 `ModelUpdateWrapper.newInstance(SysUser.class).field("status", 1).eq("id", 1)`。
+
+识别规则：
+
+- 查询必须是单表、非行锁，并且有效条件只有一个 `Eq`；框架工厂产生的空 `And/Or` 包装会被忽略。同一张表可以同时有多个字段的条件缓存，不再因为出现第二个字段而整表降级。
 - 条件字段只识别普通列名或当前表已验证的别名前缀；JSON 路径、函数、引号字段和未知前缀直接按整表处理。
 - 字段名先走实体的 `JoinField`/驼峰映射，条件值先走当前 Session 的 Coder；映射或编码结果无法安全识别时同样按整表处理。
-- 更新、删除使用相同字段的单个 `Eq` 时精准失效对应值。
-- 更新同时修改该条件字段、插入、自定义 SQL、多条件或无法解析的写入，会让该表当前全部分区失效。
-- 如果缓存查询又使用第二个等值字段，例如先有 `username = ?`、后来又有 `id = ?`，该物理表自动升级为普通整表失效模式。
-- 状态按 `Session 类型 + group + 物理表` 隔离；同表对应多个实体类时共享同一判断。
+- 结果实体必须恰好有一个 `@JoinMeta(primaryKey = true)` 字段才能登记具体行。没有主键、联合主键，或结果超过 64 行时，这条缓存登记为“依赖整张表”，这张表的任何写入都会让它失效。空结果登记为“空”，插入未知主键的行时失效。
+- 更新、删除只有一个 `Eq` 时按上表处理；条件字段是主键时只影响这些行。
+- 列表、分页、Count、聚合等缓存仍按表失效，不受本功能影响。
+- 状态按 `Session 类型 + group + 物理表` 隔离；同表对应多个实体类时共享同一判断。主键字段以第一次登记为准，主键不一致的实体查询按“依赖整张表”处理。
 
-分区 Key 仍保留完整查询信息，因此不同分页、排序、投影和 TTL 不会错误命中；分区版本只负责让同一个条件值下的这些条目一起失效。没有引入缓存模块，或第三方 Provider 未实现分区能力时，会安全回退为现有整表失效。
+回源期间的并发写入：查询在访问数据库前记下这张表的写入水位，回源后登记结果行时检查这些行有没有在水位之后被修改过、条件值版本有没有变化；任一不满足就不写缓存，这次查询的结果照常返回给调用方。依赖整张表或空结果的条目则要求回源期间这张表没有任何写入。
+
+内存占用有上限：Caffeine、Ehcache 每张表最多保留 8192 个条件值版本、8192 个行绑定和 8192 个行修改记录，淘汰时一律按保守方向处理（淘汰行绑定前先让它关联的条件失效，忘记行修改记录时提高最低水位）。Redis 中条件值版本、行绑定都随查询 TTL 过期，行修改记录保留 10 分钟，回源超过 5 分钟的结果不写缓存。
+
+分区 Key 仍保留完整查询信息，因此不同分页、排序、投影和 TTL 不会错误命中；条件值版本只负责让同一个条件值下的这些条目一起失效。没有引入缓存模块，或第三方 Provider 未实现 `scopeRows/registerRows/invalidateRows` 时，会安全回退为整表失效。
 
 实体查询和写入优先从过滤器增强后的 `INode`、From/Join/Store 提取实际表名，节点无法识别表时才回退到 `@JoinTable`、`@JoinTableList`。动态分表不会同时混入注解中的原始逻辑表，Key、表级 TTL 和失效范围使用最终物理表；显式 `cacheNamespaces(...)` 始终追加。原始 SQL 不做表名猜测，有动态表或隐藏依赖时须显式声明实际命名空间。自定义 SQL 没有实体或节点表信息时，启用清理会退化为清理全部 ORM 查询缓存并输出警告：
 
@@ -4910,7 +4943,7 @@ int affected = write.clearCache(true).execute();
 
 延迟写队列在真正写入成功后才清理，不在入队时清理。相同 `Session + 操作类型 + fromClass` 的请求合并时使用三态规则：任一请求显式 `true`，合并组就是 `true`；全部显式 `false`，合并组才是 `false`；包含未指定且没有 `true` 时保持未指定，执行时继承全局配置。
 
-失效采用“命名空间版本号”，不会遍历百万级 Key：普通查询 Key 携带 `Session 类型 + group + 表名` 的版本快照；单条件分区查询携带表策略版本和对应条件值版本。写入成功后只递增相关版本，旧 Key 立即不可达，随后按自身 TTL 自然回收。Ehcache 的普通 namespace 版本会持久化；分区条目在进程重启后使用新的运行期版本，不会重新命中重启前的旧分区结果。Redis 会把普通版本和分区版本都保存在共享 Redis 元数据中；关闭 L1 时，各节点每次都读取共享版本。
+失效采用“命名空间版本号”，不会遍历百万级 Key：普通查询 Key 携带 `Session 类型 + group + 表名` 的版本快照；单条件查询携带表版本和对应条件值版本。写入成功后只递增相关版本，旧 Key 立即不可达，随后按自身 TTL 自然回收。Ehcache 的普通 namespace 版本会持久化；分区条目在进程重启后使用新的运行期版本，不会重新命中重启前的旧分区结果。Redis 会把普通版本和分区版本都保存在共享 Redis 元数据中；关闭 L1 时，各节点每次都读取共享版本。
 
 事务规则：
 
@@ -4920,7 +4953,7 @@ int affected = write.clearCache(true).execute();
 - Spring 事务在 `afterCommit` 阶段清理；回滚或提交失败不清理。
 - 活动事务内的查询直接访问数据源，不读取也不写入全局查询缓存，防止未提交结果在回滚后残留；事务内使用 `CACHE_ONLY` 会直接报告缓存不可用。
 - `lock()` 行锁查询始终访问数据库，不会因为 `cache()` 命中而跳过加锁。
-- 查询回源期间若并发发生更新，旧查询只能写入旧版本 Key，不能重新污染新版本缓存。
+- 查询回源期间若并发发生更新，旧查询只能写入旧版本 Key，不能重新污染新版本缓存；单条件查询回源后还要登记结果行，结果行在回源期间被修改时直接放弃写缓存。
 
 即使有主动失效，也应把 TTL 设置为业务可接受的最大兜底陈旧时间。事务外要求绝对强一致的查询使用 `CacheMode.NONE`。
 

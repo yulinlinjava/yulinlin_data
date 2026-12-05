@@ -11,11 +11,14 @@ import com.yulinlin.data.core.node.predicate.Or;
 import com.yulinlin.data.core.node.predicate.Predicates;
 import com.yulinlin.data.core.wrapper.impl.AbstractDeleteWrapper;
 import com.yulinlin.data.core.wrapper.impl.AbstractFieldsWrapper;
+import com.yulinlin.data.core.wrapper.impl.AbstractInsertWrapper;
 import com.yulinlin.data.core.wrapper.impl.AbstractSelectWrapper;
 import com.yulinlin.data.core.wrapper.impl.AbstractUpdateWrapper;
 
+import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -79,6 +82,59 @@ public final class CachePartitionResolver {
                 }
             }
             return partition(namespace, conditionField, condition.getValue(), valueEncoder);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * 描述一次写入对分区缓存的影响，用于按主键行失效：
+     * <ul>
+     *     <li>delete/update：where 只有一个等值条件；update 的 SET 字段记入 fields。</li>
+     *     <li>insert：提供了值的字段及其值；值无法编码的字段按未提供处理。</li>
+     * </ul>
+     * 其他写入返回空，调用方退化为整表分区失效。
+     */
+    public static Optional<CacheRowChange> change(CacheNamespace namespace, INode node,
+                                                  Function<String, String> columnMapper,
+                                                  Function<Object, Object> valueEncoder) {
+        if (node instanceof AbstractDeleteWrapper<?> wrapper) {
+            if (!sameTable(namespace, wrapper.getFrom())) return Optional.empty();
+            return partition(namespace, (Store) wrapper.getFrom(), singleEq(wrapper.where().getCondition()),
+                    columnMapper, valueEncoder).map(condition -> CacheRowChange.write(condition, Set.of()));
+        }
+        if (node instanceof AbstractUpdateWrapper<?> wrapper) {
+            if (!sameTable(namespace, wrapper.getFrom())
+                    || !(wrapper.fields() instanceof AbstractFieldsWrapper<?> fields)) {
+                return Optional.empty();
+            }
+            Store store = (Store) wrapper.getFrom();
+            Set<String> setFields = new LinkedHashSet<>();
+            for (AtomicValue field : fields.getList()) {
+                String name = canonicalField(store, field.getKey(), columnMapper);
+                if (name == null) return Optional.empty();
+                setFields.add(name);
+            }
+            return partition(namespace, store, singleEq(wrapper.where().getCondition()), columnMapper, valueEncoder)
+                    .map(condition -> CacheRowChange.write(condition, setFields));
+        }
+        if (node instanceof AbstractInsertWrapper<?> wrapper) {
+            if (!sameTable(namespace, wrapper.getFrom())
+                    || !(wrapper.fields() instanceof AbstractFieldsWrapper<?> fields)) {
+                return Optional.empty();
+            }
+            Store store = wrapper.getFrom();
+            Set<CachePartition> buckets = new LinkedHashSet<>();
+            Set<String> inserted = new LinkedHashSet<>();
+            for (AtomicValue field : fields.getList()) {
+                String name = canonicalField(store, field.getKey(), columnMapper);
+                if (name == null) return Optional.empty();
+                Optional<CachePartition> bucket = partition(namespace, name, field.getValue(), valueEncoder);
+                // 值无法编码时不能精确失效，按未提供处理，由缓存实现整体失效这个字段
+                if (bucket.isEmpty()) continue;
+                buckets.add(bucket.get());
+                inserted.add(name);
+            }
+            return Optional.of(CacheRowChange.insert(namespace, buckets, inserted));
         }
         return Optional.empty();
     }

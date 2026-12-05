@@ -2,8 +2,8 @@ package com.yulinlin.data.core.session;
 
 import com.yulinlin.data.core.cache.CacheNamespace;
 import com.yulinlin.data.core.cache.CacheNamespaceResolver;
-import com.yulinlin.data.core.cache.CachePartition;
 import com.yulinlin.data.core.cache.CachePartitionResolver;
+import com.yulinlin.data.core.cache.CacheRowChange;
 import com.yulinlin.data.core.cache.QueryCache;
 import com.yulinlin.data.core.request.ExecuteRequest;
 import com.yulinlin.data.core.transaction.TransactionContext;
@@ -20,6 +20,9 @@ import java.util.Set;
 @Slf4j
 final class WriteCacheInvalidator {
 
+    /** 批量写入超过这个数量时不再逐条描述，直接整表分区失效。 */
+    static final int MAX_ROW_CHANGES = 1000;
+
     private WriteCacheInvalidator() {
     }
 
@@ -33,21 +36,23 @@ final class WriteCacheInvalidator {
         if (pending.namespaces.isEmpty()) {
             pending.all = true;
             log.warn("无法识别写操作的缓存命名空间，提交成功后将清理全部查询缓存");
-        } else if (pending.namespaces.size() != 1 || request.getWrappers().isEmpty()) {
+        } else if (pending.namespaces.size() != 1 || request.getWrappers().isEmpty()
+                || request.getWrappers().size() > MAX_ROW_CHANGES) {
             pending.namespaces.forEach(pending::addPartitionTable);
         } else {
             CacheNamespace namespace = pending.namespaces.iterator().next();
             for (com.yulinlin.data.core.node.INode wrapper : request.getWrappers()) {
-                CachePartition partition = session instanceof AbstractSession abstractSession
-                        ? CachePartitionResolver.write(namespace, wrapper,
+                CacheRowChange change = session instanceof AbstractSession abstractSession
+                        ? CachePartitionResolver.change(namespace, wrapper,
                                 field -> abstractSession.cacheColumn(request.getFromClass(), field),
                                 abstractSession::cachePartitionValue).orElse(null)
-                        : CachePartitionResolver.write(namespace, wrapper).orElse(null);
-                if (partition == null) {
+                        : CachePartitionResolver.change(namespace, wrapper,
+                                java.util.function.Function.identity(), java.util.function.Function.identity()).orElse(null);
+                if (change == null) {
                     pending.addPartitionTable(namespace);
                     break;
                 }
-                pending.addPartition(partition);
+                pending.addRowChange(change);
             }
         }
         return pending;

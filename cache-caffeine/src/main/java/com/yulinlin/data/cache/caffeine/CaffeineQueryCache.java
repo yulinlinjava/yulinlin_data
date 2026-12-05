@@ -8,6 +8,9 @@ import com.yulinlin.data.core.cache.CacheKey;
 import com.yulinlin.data.core.cache.CacheLookup;
 import com.yulinlin.data.core.cache.CacheNamespace;
 import com.yulinlin.data.core.cache.CachePartition;
+import com.yulinlin.data.core.cache.CacheRowChange;
+import com.yulinlin.data.core.cache.PartitionIndex;
+import com.yulinlin.data.core.cache.RowScope;
 import com.yulinlin.data.core.cache.CacheValueType;
 import com.yulinlin.data.core.cache.QueryCache;
 import com.yulinlin.data.core.cache.QueryCacheProperties;
@@ -25,14 +28,14 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class CaffeineQueryCache implements QueryCache {
     @Override public String providerName() { return "caffeine"; }
 
-    /** 每张表在内存里保留版本号的条件值个数；超出后淘汰最久未用的值，不再清空整表。 */
-    private static final int MAX_PARTITION_VALUES = 4096;
+    /** 每张表在内存里保留的条件值、行绑定和行修改记录个数；超出后按保守方向淘汰最久未用的。 */
+    private static final int MAX_PARTITION_VALUES = 8192;
 
     private final Cache<CacheKey, Entry> cache;
     private final QueryCacheProperties common;
     private final AtomicLong globalVersion = new AtomicLong();
     private final ConcurrentMap<CacheNamespace, AtomicLong> namespaceVersions = new ConcurrentHashMap<>();
-    private final ConcurrentMap<CacheNamespace, PartitionState> partitionStates = new ConcurrentHashMap<>();
+    private final PartitionIndex partitions = new PartitionIndex(MAX_PARTITION_VALUES);
     private final AtomicLong applicationGlobalVersion = new AtomicLong();
     private final ConcurrentMap<String, AtomicLong> applicationNamespaceVersions = new ConcurrentHashMap<>();
 
@@ -88,24 +91,20 @@ public final class CaffeineQueryCache implements QueryCache {
         return key.scoped(globalVersion.get(), versions, common.resolveKeyTtl(ttl));
     }
 
+    /** 旧的按条件值作用域：没有登记行，无法按行失效，只能跟随整表版本。 */
     @Override
     public CacheKey scopePartition(CacheKey key, CachePartition partition, Duration ttl) {
-        PartitionState state = partitionStates.computeIfAbsent(partition.namespace(), ignored -> new PartitionState());
-        synchronized (state) {
-            if (state.mode == PartitionMode.TABLE) {
-                return scope(key, Set.of(partition.namespace()), ttl);
-            }
-            if (state.mode == PartitionMode.UNSEEN) {
-                state.mode = PartitionMode.SINGLE;
-                state.field = partition.field();
-            } else if (!state.field.equals(partition.field())) {
-                state.upgradeToTable();
-                return scope(key, Set.of(partition.namespace()), ttl);
-            }
-            long partitionVersion = state.version(partition.valueKey());
-            return key.scopedPartition(globalVersion.get(), state.tableVersion,
-                    partitionVersion, common.resolveKeyTtl(ttl));
-        }
+        return scope(key, Set.of(partition.namespace()), ttl);
+    }
+
+    @Override
+    public RowScope scopeRows(CacheKey key, CachePartition partition, String primaryKeyField, Duration ttl) {
+        return partitions.scope(key, partition, primaryKeyField, globalVersion.get(), common.resolveKeyTtl(ttl));
+    }
+
+    @Override
+    public boolean registerRows(RowScope scope, Set<String> rows) {
+        return partitions.register(scope, rows);
     }
 
     @Override
@@ -128,35 +127,23 @@ public final class CaffeineQueryCache implements QueryCache {
 
     @Override
     public void invalidatePartitions(Set<CachePartition> partitions) {
-        for (CachePartition partition : partitions) {
-            PartitionState state = partitionStates.get(partition.namespace());
-            if (state == null) continue;
-            synchronized (state) {
-                if (state.mode == PartitionMode.UNSEEN || state.mode == PartitionMode.TABLE) continue;
-                if (state.field.equals(partition.field())) {
-                    state.invalidate(partition.valueKey());
-                } else {
-                    state.upgradeToTable();
-                }
-            }
-        }
+        for (CachePartition partition : partitions) this.partitions.apply(CacheRowChange.bucketOnly(partition));
+    }
+
+    @Override
+    public void invalidateRows(Set<CacheRowChange> changes) {
+        for (CacheRowChange change : changes) partitions.apply(change);
     }
 
     @Override
     public void invalidatePartitionTables(Set<CacheNamespace> namespaces) {
-        for (CacheNamespace namespace : namespaces) {
-            PartitionState state = partitionStates.get(namespace);
-            if (state == null) continue;
-            synchronized (state) {
-                if (state.mode == PartitionMode.SINGLE) state.invalidateTable();
-            }
-        }
+        for (CacheNamespace namespace : namespaces) partitions.invalidateTable(namespace);
     }
 
     @Override
     public void invalidateAll() {
         globalVersion.incrementAndGet();
-        partitionStates.clear();
+        partitions.clear();
     }
 
     @Override
@@ -218,55 +205,5 @@ public final class CaffeineQueryCache implements QueryCache {
     }
 
     private record Entry(Object value, long ttlNanos) {
-    }
-
-    private enum PartitionMode {
-        UNSEEN,
-        SINGLE,
-        TABLE
-    }
-
-    /**
-     * Mutable state is deliberately guarded by the state instance; transitions and versions stay atomic.
-     * <p>
-     * 条件值的版本取自本表单调递增的序号，而不是从 0 开始：某个值被淘汰或失效后再次出现时，
-     * 一定拿到从未用过的新版本，旧条目自然不可达。因此版本表可以按 LRU 淘汰冷门值，
-     * 不需要在值多时清空整表。
-     */
-    private static final class PartitionState {
-        private PartitionMode mode = PartitionMode.UNSEEN;
-        private String field;
-        private long tableVersion;
-        private long sequence;
-        private final Map<String, Long> valueVersions = new LinkedHashMap<>(16, 0.75f, true) {
-            @Override protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
-                return size() > MAX_PARTITION_VALUES;
-            }
-        };
-
-        private long version(String valueKey) {
-            Long version = valueVersions.get(valueKey);
-            if (version != null) return version;
-            long created = ++sequence;
-            valueVersions.put(valueKey, created);
-            return created;
-        }
-
-        /** 下次读取该值时分配新版本。 */
-        private void invalidate(String valueKey) {
-            valueVersions.remove(valueKey);
-        }
-
-        private void upgradeToTable() {
-            mode = PartitionMode.TABLE;
-            field = null;
-            tableVersion++;
-            valueVersions.clear();
-        }
-
-        private void invalidateTable() {
-            tableVersion++;
-            valueVersions.clear();
-        }
     }
 }

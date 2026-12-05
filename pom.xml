@@ -146,6 +146,16 @@
 
     </dependencyManagement>
 
+    <profiles>
+        <!-- 缓存基准测试，不参与日常构建：mvn -P benchmark -pl cache-benchmark -am package -DskipTests -->
+        <profile>
+            <id>benchmark</id>
+            <modules>
+                <module>cache-benchmark</module>
+            </modules>
+        </profile>
+    </profiles>
+
     <build>
         <plugins>
             <plugin>

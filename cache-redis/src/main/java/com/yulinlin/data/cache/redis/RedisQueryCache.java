@@ -7,6 +7,8 @@ import com.yulinlin.data.core.cache.CacheKey;
 import com.yulinlin.data.core.cache.CacheLookup;
 import com.yulinlin.data.core.cache.CacheNamespace;
 import com.yulinlin.data.core.cache.CachePartition;
+import com.yulinlin.data.core.cache.CacheRowChange;
+import com.yulinlin.data.core.cache.RowScope;
 import com.yulinlin.data.core.cache.CacheValueType;
 import com.yulinlin.data.core.cache.QueryCache;
 import com.yulinlin.data.core.cache.QueryCacheProperties;
@@ -51,58 +53,152 @@ public final class RedisQueryCache implements QueryCache {
     private static final String GLOBAL_VERSION = "@global";
     private static final String APPLICATION_GLOBAL_VERSION = "@application:global";
     private static final String APPLICATION_NAMESPACE_PREFIX = "@application:namespace:";
-    /** 本地 L1 为每张表保留的条件值版本个数；淘汰后只是重新向 Redis 读取。 */
+    /** 本地 L1 为每张表缓存的条件值作用域个数；淘汰后只是重新向 Redis 读取。 */
     private static final int MAX_LOCAL_PARTITION_VALUES = 4096;
+    /** 每个主键行最多绑定的条件值个数；超出时先让已绑定的全部失效再重新开始。 */
+    private static final int MAX_ROW_BINDINGS = 4096;
+    /** 行最后修改序号的保留时间；回源超过它的一半时放弃写缓存。 */
+    private static final long LAST_MODIFIED_TTL_MILLIS = Duration.ofMinutes(10).toMillis();
+    private static final long MAX_LOAD_NANOS = Duration.ofMillis(LAST_MODIFIED_TTL_MILLIS / 2).toNanos();
     private static final String EVENT_VERSION = "v";
     private static final String EVENT_PARTITION = "p";
 
-    /**
-     * 读取分区版本，一次往返完成。条件值版本取自本表单调递增的序号（首次用 Redis TIME 播种），
-     * 版本键带 TTL 自然回收；过期或失效后再次读取一定拿到新版本，因此不需要上限，也不会清空整表。
+    /*
+     * 按主键行失效的 Redis 数据结构，同一张表的 Key 共用一个 hash tag，Cluster 下落在同一槽位：
+     *   base:rs                          元数据 hash：seq（单调序号，首次用 Redis TIME 播种）、epoch（播种值）、
+     *                                    writes（写入次数）、table（整表版本）、pk（主键字段）、f:<字段>（字段代数）
+     *   base:rv:<epoch>:<table>:<字段>:<代数>:<值>   条件值版本，进入缓存 Key；删除或代数变化后旧条目不可达
+     *   base:b:<行>                       行绑定：包含这一行的条件值版本键，行被修改时全部删除
+     *   base:m:<行>                       行最后修改序号，回源后登记时与水位线比较
+     * 元数据丢失时 epoch 改变，所有旧版本键自然不可达。
      */
-    private static final RedisScript<List> SCOPE_PARTITION = new DefaultRedisScript<>("""
-            local mode = redis.call('HGET', KEYS[1], 'mode')
-            if not mode then
-              redis.call('HSETNX', KEYS[1], 'mode', ARGV[1])
-              mode = redis.call('HGET', KEYS[1], 'mode')
-            end
-            local tv = tonumber(redis.call('HGET', KEYS[1], 'table') or '0')
-            if mode == '@table' then return {1, tv, 0} end
-            if mode ~= ARGV[1] then
-              redis.call('HSET', KEYS[1], 'mode', '@table')
-              return {1, redis.call('HINCRBY', KEYS[1], 'table', 1), 0}
-            end
-            local v = redis.call('GET', KEYS[2])
-            if v then
-              if ARGV[2] ~= '0' then redis.call('PEXPIRE', KEYS[2], ARGV[2]) end
-              return {0, tv, tonumber(v)}
-            end
-            if redis.call('HEXISTS', KEYS[1], 'seq') == 0 then
+
+    /** 取得条件值版本和回源前的水位线，一次往返完成。 */
+    private static final RedisScript<List> SCOPE_ROWS = new DefaultRedisScript<>("""
+            local meta = KEYS[1]
+            if redis.call('HEXISTS', meta, 'seq') == 0 then
               local t = redis.call('TIME')
-              redis.call('HSETNX', KEYS[1], 'seq', string.format('%.0f', tonumber(t[1]) * 1000000 + tonumber(t[2])))
+              local seed = string.format('%.0f', tonumber(t[1]) * 1000000 + tonumber(t[2]))
+              redis.call('HSET', meta, 'seq', seed, 'epoch', seed)
             end
-            local created = redis.call('HINCRBY', KEYS[1], 'seq', 1)
-            local text = string.format('%.0f', created)
-            if ARGV[2] == '0' then redis.call('SET', KEYS[2], text)
-            else redis.call('SET', KEYS[2], text, 'PX', ARGV[2]) end
-            return {0, tv, created}
+            if ARGV[4] ~= '' then redis.call('HSETNX', meta, 'pk', ARGV[4]) end
+            redis.call('HSETNX', meta, 'f:' .. ARGV[1], '0')
+            local r = redis.call('HMGET', meta, 'epoch', 'table', 'f:' .. ARGV[1], 'seq', 'writes', 'pk')
+            local epoch, tv, gen, w, writes, pk = r[1], r[2] or '0', r[3], r[4], r[5] or '0', r[6] or ''
+            local vkey = ARGV[5] .. ':rv:' .. epoch .. ':' .. tv .. ':' .. ARGV[1] .. ':' .. gen .. ':' .. ARGV[2]
+            local v = redis.call('GET', vkey)
+            if v then
+              if ARGV[3] ~= '0' then redis.call('PEXPIRE', vkey, ARGV[3]) end
+            else
+              v = string.format('%.0f', redis.call('HINCRBY', meta, 'seq', 1))
+              if ARGV[3] == '0' then redis.call('SET', vkey, v) else redis.call('SET', vkey, v, 'PX', ARGV[3]) end
+            end
+            return {epoch, tv, gen, v, w, writes, pk, vkey}
             """, List.class);
 
-    /** 失效单个条件值：删除其版本键，下次读取分配新版本；字段不一致时整表降级。 */
-    private static final RedisScript<Long> INVALIDATE_PARTITION = new DefaultRedisScript<>("""
-            local mode = redis.call('HGET', KEYS[1], 'mode')
-            if (not mode) or mode == '@table' then return 0 end
-            if mode == ARGV[1] then redis.call('DEL', KEYS[2]) return 1 end
-            redis.call('HSET', KEYS[1], 'mode', '@table')
-            redis.call('HINCRBY', KEYS[1], 'table', 1)
-            return 2
+    /**
+     * 回源后登记结果包含的行。条件值版本已变、或结果中任一行在水位线之后被修改过时返回 0，调用方不写缓存。
+     * 无法确定行的结果（过大、无主键、空结果）要求回源期间本表没有任何写入。
+     */
+    private static final RedisScript<Long> REGISTER_ROWS = new DefaultRedisScript<>("""
+            local meta = KEYS[1]
+            local r = redis.call('HMGET', meta, 'epoch', 'table', 'f:' .. ARGV[6], 'writes')
+            if r[1] ~= ARGV[3] or (r[2] or '0') ~= ARGV[4] or r[3] ~= ARGV[5] then return 0 end
+            if redis.call('GET', ARGV[1]) ~= ARGV[2] then return 0 end
+            local base = ARGV[11]
+            local ttl = tonumber(ARGV[10])
+            local function bind(row)
+              local k = base .. ':b:' .. row
+              local existed = redis.call('EXISTS', k) == 1
+              if existed and redis.call('SCARD', k) >= tonumber(ARGV[12]) then
+                for _, m in ipairs(redis.call('SMEMBERS', k)) do redis.call('DEL', m) end
+                redis.call('DEL', k)
+                existed = false
+              end
+              redis.call('SADD', k, ARGV[1])
+              if not existed then
+                if ttl > 0 then redis.call('PEXPIRE', k, ttl) end
+              else
+                local current = redis.call('PTTL', k)
+                if ttl == 0 then redis.call('PERSIST', k)
+                elseif current >= 0 and current < ttl then redis.call('PEXPIRE', k, ttl) end
+              end
+            end
+            if ARGV[9] ~= 'rows' then
+              if (r[4] or '0') ~= ARGV[8] then return 0 end
+              if ARGV[9] == 'any' then bind('*') else bind('#empty') end
+              return 1
+            end
+            local w = tonumber(ARGV[7])
+            for i = 13, #ARGV do
+              local m = redis.call('GET', base .. ':m:' .. ARGV[i])
+              if m and tonumber(m) > w then return 0 end
+            end
+            for i = 13, #ARGV do bind(ARGV[i]) end
+            return 1
             """, Long.class);
 
-    /** 失效整张表的分区条目：表版本进入缓存 Key，递增后旧条目全部不可达，条件值版本键保留。 */
-    private static final RedisScript<Long> INVALIDATE_PARTITION_TABLE = new DefaultRedisScript<>("""
-            local mode = redis.call('HGET', KEYS[1], 'mode')
-            if (not mode) or mode == '@table' then return 0 end
+    /** 应用一次写入：精确失效条件值，标记并释放被修改的行，按需整体失效字段（字段代数加一）。 */
+    private static final RedisScript<Long> INVALIDATE_ROWS = new DefaultRedisScript<>("""
+            local meta = KEYS[1]
+            if redis.call('EXISTS', meta) == 0 then return 0 end
+            local base = ARGV[1]
+            local seq = string.format('%.0f', redis.call('HINCRBY', meta, 'seq', 1))
+            redis.call('HINCRBY', meta, 'writes', 1)
+            local r = redis.call('HMGET', meta, 'epoch', 'table', 'pk')
+            local epoch, tv, pk = r[1], r[2] or '0', r[3] or ''
+            local function release(row)
+              local k = base .. ':b:' .. row
+              for _, m in ipairs(redis.call('SMEMBERS', k)) do redis.call('DEL', m) end
+              redis.call('DEL', k)
+            end
+            local i = 5
+            for j = 1, tonumber(ARGV[4]) do
+              local field, value = ARGV[i], ARGV[i + 1]
+              i = i + 2
+              local gen = redis.call('HGET', meta, 'f:' .. field)
+              if gen then
+                redis.call('DEL', base .. ':rv:' .. epoch .. ':' .. tv .. ':' .. field .. ':' .. gen .. ':' .. value)
+              end
+              if field == pk then
+                redis.call('SET', base .. ':m:' .. value, seq, 'PX', ARGV[2])
+                release(value)
+              end
+            end
+            release('*')
+            local nf = tonumber(ARGV[i])
+            i = i + 1
+            for j = 1, nf do
+              if redis.call('HEXISTS', meta, 'f:' .. ARGV[i]) == 1 then redis.call('HINCRBY', meta, 'f:' .. ARGV[i], 1) end
+              i = i + 1
+            end
+            local keyField = ARGV[3]
+            local inserted = nil
+            if keyField == '' then
+              inserted = {}
+              local ni = tonumber(ARGV[i])
+              i = i + 1
+              for j = 1, ni do inserted[ARGV[i]] = true; i = i + 1 end
+            end
+            for _, name in ipairs(redis.call('HKEYS', meta)) do
+              if string.sub(name, 1, 2) == 'f:' then
+                local field = string.sub(name, 3)
+                if inserted == nil then
+                  if keyField ~= pk and field ~= keyField then redis.call('HINCRBY', meta, name, 1) end
+                elseif not inserted[field] then
+                  if field == pk then release('#empty') else redis.call('HINCRBY', meta, name, 1) end
+                end
+              end
+            end
+            return 1
+            """, Long.class);
+
+    /** 整表分区失效：表版本进入版本键路径，递增后旧条目全部不可达。 */
+    private static final RedisScript<Long> INVALIDATE_TABLE = new DefaultRedisScript<>("""
+            if redis.call('EXISTS', KEYS[1]) == 0 then return 0 end
             redis.call('HINCRBY', KEYS[1], 'table', 1)
+            redis.call('HINCRBY', KEYS[1], 'seq', 1)
+            redis.call('HINCRBY', KEYS[1], 'writes', 1)
             return 1
             """, Long.class);
     private static final int ASYNC_QUEUE_CAPACITY = 4096;
@@ -123,7 +219,7 @@ public final class RedisQueryCache implements QueryCache {
     private final Object redisMutationLock = new Object();
     /** L1 开启时缓存的版本号；超过租约时间重新读 Redis，并由其他节点的广播及时推进。 */
     private final ConcurrentMap<String, LeasedVersion> localVersions = new ConcurrentHashMap<>();
-    private final ConcurrentMap<CacheNamespace, LocalPartitionState> localPartitions = new ConcurrentHashMap<>();
+    private final ConcurrentMap<CacheNamespace, LocalRowState> localPartitions = new ConcurrentHashMap<>();
     private final long versionLeaseNanos;
     private final String eventChannel;
     private final RedisMessageListenerContainer eventListener;
@@ -243,17 +339,52 @@ public final class RedisQueryCache implements QueryCache {
         return key.scoped(read[0], snapshot, common.resolveKeyTtl(ttl));
     }
 
+    /** 旧的按条件值作用域：没有登记行，无法按行失效，只能跟随整表版本。 */
     @Override
     public CacheKey scopePartition(CacheKey key, CachePartition partition, Duration ttl) {
+        return scope(key, Set.of(partition.namespace()), ttl);
+    }
+
+    @Override
+    public RowScope scopeRows(CacheKey key, CachePartition partition, String primaryKeyField, Duration ttl) {
         long[] global = versions(List.of(GLOBAL_VERSION));
-        if (global == null) return failureScope(key, ttl);
-        PartitionRead snapshot = local == null
-                ? remotePartition(partition, ttl)
-                : localPartition(partition, ttl);
-        if (!snapshot.success()) return failureScope(key, ttl);
-        if (snapshot.table()) return scope(key, Set.of(partition.namespace()), ttl);
-        return key.scopedPartition(global[0], snapshot.tableVersion(),
-                snapshot.partitionVersion(), common.resolveKeyTtl(ttl));
+        ScopeRead read = global == null ? null
+                : local == null ? remoteScope(partition, primaryKeyField, ttl) : localScope(partition, primaryKeyField, ttl);
+        // Redis 不可用：用一次性的 Key 直接回源，凭据为空，登记一定失败，不会写缓存
+        if (read == null) return new RowScope(failureScope(key, ttl), null);
+        CacheKey scoped = key.scopedPartition(global[0], read.tableVersion(), read.version(), common.resolveKeyTtl(ttl));
+        boolean rowsUsable = primaryKeyField != null && primaryKeyField.equals(read.primaryKey());
+        return new RowScope(scoped, new RowToken(partition, read, rowsUsable, System.nanoTime(), ttl));
+    }
+
+    @Override
+    public boolean registerRows(RowScope scope, Set<String> rows) {
+        if (!(scope.token() instanceof RowToken token)) return false;
+        if (System.nanoTime() - token.scopedNanos() > MAX_LOAD_NANOS) return false;
+        if (!token.rowsUsable() && rows != null && !rows.isEmpty()) rows = null;
+        ScopeRead read = token.read();
+        List<String> args = new ArrayList<>(12 + (rows == null ? 0 : rows.size()));
+        args.add(read.valueVersionKey());
+        args.add(Long.toString(read.version()));
+        args.add(read.epoch());
+        args.add(Long.toString(read.tableVersion()));
+        args.add(read.generation());
+        args.add(token.partition().field());
+        args.add(Long.toString(read.watermark()));
+        args.add(Long.toString(read.writes()));
+        args.add(rows == null ? "any" : rows.isEmpty() ? "empty" : "rows");
+        args.add(Long.toString(bindingTtlMillis(token.ttl())));
+        args.add(partitionBase(token.partition().namespace()));
+        args.add(Integer.toString(MAX_ROW_BINDINGS));
+        if (rows != null) args.addAll(rows);
+        try {
+            Long result = metadata.execute(REGISTER_ROWS, List.of(partitionMetaKey(token.partition().namespace())),
+                    args.toArray());
+            return result != null && result == 1L;
+        } catch (RuntimeException error) {
+            redisFailure("登记缓存行失败", token.partition().namespace().value(), error);
+            return false;
+        }
     }
 
     @Override
@@ -273,26 +404,32 @@ public final class RedisQueryCache implements QueryCache {
 
     @Override
     public void invalidatePartitions(Set<CachePartition> partitions) {
-        for (CachePartition partition : partitions) {
-            remoteInvalidatePartition(partition);
-            LocalPartitionState state = localPartitions.get(partition.namespace());
-            if (state != null) {
-                synchronized (state) {
-                    if (state.field != null && !state.field.equals(partition.field())) {
-                        localPartitions.remove(partition.namespace(), state);
-                    } else {
-                        state.versions.remove(partition.valueKey());
-                    }
-                }
-            }
-            publish(EVENT_PARTITION + "\n" + partition.namespace().value());
+        Set<CacheRowChange> changes = new java.util.LinkedHashSet<>();
+        for (CachePartition partition : partitions) changes.add(CacheRowChange.bucketOnly(partition));
+        invalidateRows(changes);
+    }
+
+    @Override
+    public void invalidateRows(Set<CacheRowChange> changes) {
+        Set<CacheNamespace> touched = new java.util.LinkedHashSet<>();
+        for (CacheRowChange change : changes) {
+            remoteInvalidateRows(change);
+            touched.add(change.namespace());
+        }
+        for (CacheNamespace namespace : touched) {
+            localPartitions.remove(namespace);
+            publish(EVENT_PARTITION + "\n" + namespace.value());
         }
     }
 
     @Override
     public void invalidatePartitionTables(Set<CacheNamespace> namespaces) {
         for (CacheNamespace namespace : namespaces) {
-            remoteInvalidatePartitionTable(namespace);
+            try {
+                metadata.execute(INVALIDATE_TABLE, List.of(partitionMetaKey(namespace)));
+            } catch (RuntimeException error) {
+                redisFailure("更新表分区版本失败", namespace.value(), error);
+            }
             localPartitions.remove(namespace);
             publish(EVENT_PARTITION + "\n" + namespace.value());
         }
@@ -599,63 +736,60 @@ public final class RedisQueryCache implements QueryCache {
         if (remote != null) publish(EVENT_VERSION + "\n" + field + "\n" + remote);
     }
 
-    private PartitionRead localPartition(CachePartition partition, Duration ttl) {
+    /**
+     * L1 开启时在租约内复用条件值作用域，省掉一次 Redis 往返。复用的水位线和写入次数可能偏旧，
+     * 只会让登记更保守；条件值版本的及时性由本节点写入时丢弃、其他节点的广播和租约共同保证。
+     */
+    private ScopeRead localScope(CachePartition partition, String primaryKeyField, Duration ttl) {
         long now = System.nanoTime();
-        LocalPartitionState state = localPartitions.compute(partition.namespace(), (ignored, current) ->
+        LocalRowState state = localPartitions.compute(partition.namespace(), (ignored, current) ->
                 current == null || now - current.loadedNanos >= versionLeaseNanos
-                        ? new LocalPartitionState(now) : current);
+                        ? new LocalRowState(now) : current);
+        String slot = partition.field() + ":" + partition.valueKey();
         synchronized (state) {
-            if (state.table) return PartitionRead.table(state.tableVersion);
-            Long version = state.versions.get(partition.valueKey());
-            if (version != null && partition.field().equals(state.field)) {
-                return PartitionRead.partition(state.tableVersion, version);
-            }
-            PartitionRead remote = remotePartition(partition, ttl);
-            if (!remote.success()) return remote;
-            if (remote.table()) {
-                state.table = true;
-                state.field = null;
-                state.versions.clear();
-            } else {
-                if (state.field != null && !state.field.equals(partition.field())) state.versions.clear();
-                state.field = partition.field();
-                state.versions.put(partition.valueKey(), remote.partitionVersion());
-            }
-            state.tableVersion = remote.tableVersion();
+            ScopeRead cached = state.reads.get(slot);
+            if (cached != null && (primaryKeyField == null || !cached.primaryKey().isEmpty())) return cached;
+            ScopeRead remote = remoteScope(partition, primaryKeyField, ttl);
+            if (remote != null && localPartitions.get(partition.namespace()) == state) state.reads.put(slot, remote);
             return remote;
         }
     }
 
-    private PartitionRead remotePartition(CachePartition partition, Duration ttl) {
+    private ScopeRead remoteScope(CachePartition partition, String primaryKeyField, Duration ttl) {
         try {
-            List<?> read = metadata.execute(SCOPE_PARTITION,
-                    List.of(partitionMetaKey(partition.namespace()), partitionValueKey(partition)),
-                    partition.field(), String.valueOf(versionKeyTtlMillis(ttl)));
-            if (read == null || read.size() != 3) throw new IllegalStateException("分区版本脚本返回异常: " + read);
-            long tableVersion = ((Number) read.get(1)).longValue();
-            if (((Number) read.get(0)).longValue() == 1L) return PartitionRead.table(tableVersion);
-            return PartitionRead.partition(tableVersion, ((Number) read.get(2)).longValue());
+            List<?> read = metadata.execute(SCOPE_ROWS, List.of(partitionMetaKey(partition.namespace())),
+                    partition.field(), partition.valueKey(), String.valueOf(versionKeyTtlMillis(ttl)),
+                    primaryKeyField == null ? "" : primaryKeyField, partitionBase(partition.namespace()));
+            if (read == null || read.size() != 8) throw new IllegalStateException("分区版本脚本返回异常: " + read);
+            return new ScopeRead(text(read.get(0)), Long.parseLong(text(read.get(1))), text(read.get(2)),
+                    Long.parseLong(text(read.get(3))), Long.parseLong(text(read.get(4))),
+                    Long.parseLong(text(read.get(5))), text(read.get(6)), text(read.get(7)));
         } catch (RuntimeException error) {
             redisFailure("读取缓存分区版本失败", partition.namespace().value(), error);
-            return PartitionRead.failure();
+            return null;
         }
     }
 
-    private void remoteInvalidatePartition(CachePartition partition) {
-        try {
-            metadata.execute(INVALIDATE_PARTITION,
-                    List.of(partitionMetaKey(partition.namespace()), partitionValueKey(partition)),
-                    partition.field());
-        } catch (RuntimeException error) {
-            redisFailure("更新缓存分区版本失败", partition.namespace().value(), error);
+    private void remoteInvalidateRows(CacheRowChange change) {
+        List<String> args = new ArrayList<>();
+        args.add(partitionBase(change.namespace()));
+        args.add(Long.toString(LAST_MODIFIED_TTL_MILLIS));
+        args.add(change.isInsert() ? "" : change.keyField());
+        args.add(Integer.toString(change.buckets().size()));
+        for (CachePartition bucket : change.buckets()) {
+            args.add(bucket.field());
+            args.add(bucket.valueKey());
         }
-    }
-
-    private void remoteInvalidatePartitionTable(CacheNamespace namespace) {
+        args.add(Integer.toString(change.fields().size()));
+        args.addAll(change.fields());
+        if (change.isInsert()) {
+            args.add(Integer.toString(change.insertedFields().size()));
+            args.addAll(change.insertedFields());
+        }
         try {
-            metadata.execute(INVALIDATE_PARTITION_TABLE, List.of(partitionMetaKey(namespace)));
+            metadata.execute(INVALIDATE_ROWS, List.of(partitionMetaKey(change.namespace())), args.toArray());
         } catch (RuntimeException error) {
-            redisFailure("更新表分区版本失败", namespace.value(), error);
+            redisFailure("更新缓存分区版本失败", change.namespace().value(), error);
         }
     }
 
@@ -669,18 +803,28 @@ public final class RedisQueryCache implements QueryCache {
         }
     }
 
+    /** 行绑定至少要活得和它保护的缓存条目一样久；多留一分钟覆盖异步写入的延迟。0 表示不过期。 */
+    private long bindingTtlMillis(Duration requestedTtl) {
+        long ttl = versionKeyTtlMillis(requestedTtl);
+        return ttl == 0L ? 0L : ttl + Duration.ofMinutes(1).toMillis();
+    }
+
     private CacheKey failureScope(CacheKey key, Duration ttl) {
         return key.scoped(failureToken.incrementAndGet(), Map.of(), common.resolveKeyTtl(ttl));
     }
 
-    /** 同一张表的分区元数据和条件值版本键用同一个 hash tag，Redis Cluster 下脚本的多个 Key 落在同一槽位。 */
-    private String partitionMetaKey(CacheNamespace namespace) {
-        return partitionPrefix + "{" + safe(namespace.value()) + "}:state";
+    /** 同一张表的分区元数据、版本键、行绑定用同一个 hash tag，Redis Cluster 下脚本的 Key 落在同一槽位。 */
+    private String partitionBase(CacheNamespace namespace) {
+        return partitionPrefix + "{" + safe(namespace.value()) + "}";
     }
 
-    private String partitionValueKey(CachePartition partition) {
-        return partitionPrefix + "{" + safe(partition.namespace().value()) + "}:v:"
-                + partition.field() + ":" + partition.valueKey();
+    private String partitionMetaKey(CacheNamespace namespace) {
+        return partitionBase(namespace) + ":rs";
+    }
+
+    private static String text(Object value) {
+        if (value instanceof byte[] bytes) return new String(bytes, StandardCharsets.UTF_8);
+        return String.valueOf(value);
     }
 
     private static String safe(String value) {
@@ -769,34 +913,27 @@ public final class RedisQueryCache implements QueryCache {
     private record WriteTask(String key, byte[] value, Duration ttl, long epoch) {
     }
 
-    private record PartitionRead(boolean success, boolean table,
-                                 long tableVersion, long partitionVersion) {
-        private static PartitionRead table(long tableVersion) {
-            return new PartitionRead(true, true, tableVersion, 0L);
-        }
-        private static PartitionRead partition(long tableVersion, long partitionVersion) {
-            return new PartitionRead(true, false, tableVersion, partitionVersion);
-        }
-        private static PartitionRead failure() {
-            return new PartitionRead(false, false, 0L, 0L);
-        }
+    /** 一次条件值作用域读取的结果，同时是回源后登记的凭据。 */
+    private record ScopeRead(String epoch, long tableVersion, String generation, long version,
+                             long watermark, long writes, String primaryKey, String valueVersionKey) {
+    }
+
+    private record RowToken(CachePartition partition, ScopeRead read, boolean rowsUsable,
+                            long scopedNanos, Duration ttl) {
     }
 
     private record LeasedVersion(long value, long loadedNanos) {
     }
 
-    private static final class LocalPartitionState {
+    private static final class LocalRowState {
         private final long loadedNanos;
-        private final Map<String, Long> versions = new LinkedHashMap<>(16, 0.75f, true) {
-            @Override protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+        private final Map<String, ScopeRead> reads = new LinkedHashMap<>(16, 0.75f, true) {
+            @Override protected boolean removeEldestEntry(Map.Entry<String, ScopeRead> eldest) {
                 return size() > MAX_LOCAL_PARTITION_VALUES;
             }
         };
-        private String field;
-        private boolean table;
-        private long tableVersion;
 
-        private LocalPartitionState(long loadedNanos) {
+        private LocalRowState(long loadedNanos) {
             this.loadedNanos = loadedNanos;
         }
     }

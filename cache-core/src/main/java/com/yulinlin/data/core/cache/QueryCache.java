@@ -36,6 +36,30 @@ public interface QueryCache extends AutoCloseable {
     /** Invalidates every equality bucket belonging to the supplied tables. */
     default void invalidatePartitionTables(Set<CacheNamespace> namespaces) { }
     default void invalidateAll() { }
+
+    /**
+     * 按主键行失效的分区作用域。{@code primaryKeyField} 为结果实体的单主键列，没有时传 null。
+     * 返回 null 表示实现不支持，调用方改用 {@link #scopePartition(CacheKey, CachePartition, Duration)}。
+     */
+    default RowScope scopeRows(CacheKey key, CachePartition partition, String primaryKeyField, Duration ttl) {
+        return null;
+    }
+
+    /**
+     * 回源后登记结果包含的主键行。{@code rows} 为 null 表示无法确定（结果过大或没有主键），
+     * 空集合表示结果为空。返回 false 时不能写入缓存：回源期间相关数据已经被修改。
+     */
+    default boolean registerRows(RowScope scope, Set<String> rows) {
+        return false;
+    }
+
+    /** 应用写入对分区缓存的影响；不支持行级失效的实现退化为整表分区失效。 */
+    default void invalidateRows(Set<CacheRowChange> changes) {
+        if (changes.isEmpty()) return;
+        Set<CacheNamespace> tables = new java.util.HashSet<>();
+        for (CacheRowChange change : changes) tables.add(change.namespace());
+        invalidatePartitionTables(tables);
+    }
     default CacheLookup getApplication(String namespace, String key, Type valueType) {
         return CacheLookup.miss();
     }

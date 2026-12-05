@@ -19,7 +19,7 @@ class CaffeinePartitionVersionTest {
 
     private String key(Object value) {
         CachePartition partition = CachePartition.of(USERS, "user_id", value).orElseThrow();
-        return cache.scopePartition(CacheKey.fromMaterials("select", value), partition, null).value();
+        return cache.scopeRows(CacheKey.fromMaterials("select", value), partition, "user_id", null).key().value();
     }
 
     @Test void manyDistinctValuesDoNotInvalidateHotValues() {

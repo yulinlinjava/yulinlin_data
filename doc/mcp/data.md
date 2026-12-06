@@ -2,7 +2,7 @@
 
 [文档首页](../README.md) / [MCP](README.md)
 
-让外部 AI 读取项目里的业务数据（JDBC 数据库、Elasticsearch），在事务里修改 JDBC 数据，或者在服务端沙箱里跑 JavaScript 做复杂分析。默认关闭，配置了 `yulinlin.mcp.data.read` 或 `write` 才会注册工具。
+让外部 AI 读取项目里的业务数据（JDBC 数据库、Elasticsearch），在事务里修改 JDBC 数据，或者在服务端沙箱里跑 JavaScript 做复杂分析。默认关闭，配置了 `yulinlin.mcp.tools.data.groups` 才会注册工具。
 
 所有操作都走框架自己的 `RouteSession` 和原生命令 `CommandNode`，与业务代码使用同一套数据源、路由、过滤器、执行日志和编解码，不会绕开框架另开连接。
 
@@ -10,11 +10,11 @@
 
 | 工具 | 所在模块 | 用途 |
 | --- | --- | --- |
-| `data.sources` | `mcp` | 列出可以访问的数据源：组名、类型（jdbc / elasticsearch）、是否可写、数据库产品 |
-| `data.schema` | `mcp` | 查看表 / 索引，以及字段、类型、注释和主键 |
-| `data.query` | `mcp` | 执行一条只读查询：SQL，或 ES 的 JSON 命令 |
-| `data.execute` | `mcp` | 在一个 JDBC 事务里执行多条语句（写入和查询），支持预演。配置了 `write` 才注册 |
-| `data.analyze` | `mcp-script`（可选） | 服务端 JavaScript 沙箱：查询（可跨数据源）→ 加工 →（可选）写回 JDBC，只把结论返回给 AI |
+| `data.sources` | `mcp-tools-data` | 列出有读权限的数据源：组名、类型（jdbc / elasticsearch）、是否可写、数据库产品 |
+| `data.schema` | `mcp-tools-data` | 查看表 / 索引，以及字段、类型、注释和主键 |
+| `data.query` | `mcp-tools-data` | 执行一条只读查询：SQL，或 ES 的 JSON 命令 |
+| `data.execute` | `mcp-tools-data` | 在一个 JDBC 事务里执行多条语句（写入和查询），支持预演。配置了 `write-groups` 才注册 |
+| `data.analyze` | `mcp-tools-script`（可选） | 服务端 JavaScript 沙箱：查询（可跨数据源）→ 加工 →（可选）写回 JDBC，只把结论返回给 AI |
 
 只有固定的几种查询时，不需要开放这些工具，直接写 `@McpTool` 方法更安全，见[业务工具](tools.md)。
 
@@ -25,10 +25,10 @@
 1. `data.sources`：拿到组名、类型（jdbc / elasticsearch）、是否可写、数据库产品（决定 SQL 方言）。
 2. `data.schema`：确认表 / 索引名和字段含义，不要猜。
 3. `data.query`：小结果直接查；`truncated: true` 时改用聚合或加条件。
-4. 数据量大、要跨表跨库计算：`data.analyze`（需要 mcp-script）。
+4. 数据量大、要跨表跨库计算：`data.analyze`（需要 `mcp-tools-script`）。
 5. 改数据：`data.execute` 先 `dryRun: true` 预演 → 把影响行数告诉用户并确认 → `dryRun: false` 并带上 `expectAffectedRows` 正式执行。
 
-工具自身的 description 里已经写了这些规则，上面的顺序也是 AI 实际看到的约束。
+工具自身的 description 里已经写了这些规则，上面的顺序也是 AI 实际看到的约束。用户也可以在客户端选择内置[提示词模板](prompts.md#内置模板) `data.safe_modify`（安全修改数据）、`data.analyze_table`（分析表数据），让 AI 按完整步骤执行（需要 `prompt:data.*:get` 权限）。表结构也以 MCP 资源的形式提供：`data://{group}/schema`（表 / 索引清单）和 `data://{group}/schema/{table}`（字段），支持资源的客户端可以直接引用。
 
 ## 接入
 
@@ -39,7 +39,7 @@
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mcp-data</artifactId>
+    <artifactId>mcp-tools-data</artifactId>
     <version>3.0</version>
 </dependency>
 ```
@@ -52,38 +52,59 @@ yulinlin:
   mcp:
     enabled: true
     application-id: my-service
-    data:
-      read: ["*"]          # 可读的数据源组；"*" 表示项目里全部 JDBC / ES 数据源
-      write: [biz]         # 可选，可写的组（仅 JDBC），开放 data.execute；写组自动可读
-      max-rows: 1000       # 可选，单次查询返回给 AI 的最大行数，默认 1000，最大 100000
-      timeout-seconds: 30  # 可选，单次调用总时长，默认 30，最大 3600
-      script-row-budget: 200000  # 可选，data.analyze 脚本内所有查询合计最多读取的行数，默认 20 万
+    tools:
+      data:
+        groups: ["*"]            # 对 AI 可见的数据源组；"*" 表示项目里全部 JDBC / ES 数据源
+        write-groups: [biz]      # 可选，可写的组（仅 JDBC），开放 data.execute；写组自动可见
+        max-rows: 1000           # 可选，data.query 单次最多返回的行数
+        timeout: 30s             # 可选，单次调用总时长（含事务）
+        max-concurrency: 8       # 可选，同时执行的数据工具调用数，超出返回 RATE_LIMITED
+        request-id-retention: 7d # 可选，requestId 幂等记录保留时长（需要 IdempotencyStore）
+      script:
+        row-budget: 200000       # 可选，data.analyze 脚本内所有查询合计最多读取的行数
 ```
 
-只开放部分数据源时写组名：`read: [report, search-es]`。
+只开放部分数据源时写组名：`groups: [report, search-es]`。
 
-4. 需要服务端分析时，再引入可选模块（引入即启用 `data.analyze`，它依赖 `mcp-data`）：
+4. 需要服务端分析时，再引入可选模块（引入即启用 `data.analyze`，它依赖 `mcp-tools-data`）：
 
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mcp-script</artifactId>
+    <artifactId>mcp-tools-script</artifactId>
     <version>3.0</version>
 </dependency>
 ```
 
-5. 在 `McpAccessPolicy.canInvoke` 中给对应账号开放这些工具名，并签发带相应范围的令牌，例如：
-
-| 使用者 | 令牌范围 |
-| --- | --- |
-| 数据分析助手 | `["data.sources", "data.schema", "data.query", "data.analyze"]`，或 `["@readonly"]`（没有 `write` 时 `data.analyze` 也是只读工具） |
-| 运维 / 开发 | `["data.*"]` |
+5. 授予权限并签发令牌，见下面的[权限](#权限)。
 
 启动校验：
 
-- `read`、`write` 中写明的组必须存在，类型必须是 JDBC（MySQL、PostgreSQL、H2、SQLite 等）或 Elasticsearch，否则启动失败。`"*"` 会跳过不支持的数据源类型。
-- `write` 只能写 JDBC 组，不支持 `*`。
-- 引入了 `mcp-data` 但没有配置 `read` 和 `write` 时，不注册任何数据工具。
+- `groups`、`write-groups` 中写明的组必须存在，类型必须是 JDBC（MySQL、PostgreSQL、H2、SQLite 等）或 Elasticsearch，否则启动失败。`"*"` 会跳过不支持的数据源类型。
+- `write-groups` 只能写 JDBC 组，不支持 `*`。
+- 引入了 `mcp-tools-data` 但没有配置 `groups` 和 `write-groups` 时，不注册任何数据工具。
+
+## 权限
+
+`groups` / `write-groups` 只是上限。调用方还需要按数据源组的权限，**令牌 scope 覆盖且账号拥有**（账号权限码加 `mcp:` 前缀）：
+
+| 工具 / 资源 | 需要的权限（除 `tool:<工具名>:invoke` 外） |
+| --- | --- |
+| `data.sources` | 无；只列出有 `data:<组>:read` 的组，`writable` 表示该组可写且有 `data:<组>:write` |
+| `data.schema`、`data.query`、资源 `data://<组>/schema...` | `data:<组>:read` |
+| `data.execute` | `data:<组>:write` |
+| `data.analyze` | `groups` 里每个组的 `data:<组>:read`；传 `writeGroup` 时另需该组的 `data:<组>:read` 和 `data:<组>:write` |
+
+账号权限码示例：
+
+| 使用者 | 账号权限码 | 令牌范围 |
+| --- | --- | --- |
+| 数据分析助手 | `mcp:use`、`mcp:tool:data.*:invoke`、`mcp:data:report\|search:read` | `["@readonly"]`，或 `["data.sources", "data.schema", "data.query", "data.analyze", "data:report\|search:read"]` |
+| 运维 / 开发 | `mcp:use`、`mcp:tool:data.*:invoke`、`mcp:data:*:read`、`mcp:data:biz:write` | `["data.*", "data:*:read", "data:biz:write"]` |
+
+- `@readonly` 覆盖只读工具需要的全部权限（包括 `data:<组>:read`），但账号本身仍须拥有。
+- 配置了 `write-groups` 时 `data.analyze` 是写工具，`@readonly` 不覆盖它，需要在 scope 里写明工具和数据权限。
+- 只写工具名（例如 `["data.query"]`）的令牌没有任何数据组权限，调用会被拒绝（`PERMISSION_DENIED` / HTTP 403）。
 
 ## 安全机制
 
@@ -95,7 +116,7 @@ yulinlin:
 | 一律拒绝 | DDL、事务控制、SET、USE、多条语句、`${}` 文本替换、字符串或注释里的 `#{`；读写服务器文件、跨库连接、`sleep` 类函数 | 不能用 `*` / `_all` 查询全部索引 | 同 JDBC 读 |
 | 超时 | 事务超时：每条语句按剩余时间设置 JDBC 查询超时 | 往命令里加 `timeout`（服务端超时） | 事务超时 |
 | 行数 | `CommandNode.maxRows`：驱动层最多读 `max-rows + 1` 行，超出截断并标记 | 改写 `size`，超出截断并标记 | — |
-| 审计 | 记录数据源组和命令开头（参数值不记录） | 同左 | 同左，另记录 dryRun、expectAffectedRows、requestId；提交后写一条 INFO 日志 |
+| 审计 | 记录数据源组和命令开头（参数值不记录） | 同左 | 同左，另记录 dryRun、expectAffectedRows、requestId；写工具审计开始记录失败时不执行 |
 
 另外：
 
@@ -103,7 +124,7 @@ yulinlin:
 - 业务注册的查询 / 写入过滤器同样作用于 AI 的请求。
 - 写事务进行中读取其他 JDBC 组时，该组登记到同一个框架事务（[多数据源事务](../relations/transactions.md#多数据源)）；ES 没有事务，直接查询。
 - 写入提交后，会清空 ORM 查询缓存（因为无法推断改了哪些表）。
-- 同时执行的数据工具调用最多 8 个，超出返回 429。
+- 同时执行的数据工具调用最多 `max-concurrency` 个（默认 8），超出返回 `RATE_LIMITED`。
 
 语句检查依据文本规则，挡不住所有情况。生产环境请务必使用只读账号，并在数据库上配置语句超时（PostgreSQL 的 `statement_timeout`、MySQL 的 `max_execution_time`）。
 
@@ -218,18 +239,19 @@ ES 命令的完整写法见 [Elasticsearch 原生查询命令](../datasources/el
 | `dryRun: false` | 正式执行，**必须**同时传 `expectAffectedRows` |
 | `expectAffectedRows: N` | 写语句的影响行数合计必须等于 N，不一致就整体回滚并报错“预期 N 行，实际 M 行” |
 | `expectAffectedRows: -1` | 调用方声明无法预估。不比对行数直接提交，返回结果带 `warning`，审计中可以筛出 |
-| `requestId` | 可选。同一令牌内同一编号只执行一次，重复提交会直接返回首次结果并带上 `replayed: true`。同一编号对应不同语句会返回 409。执行失败会释放编号，可以重试。只对正式执行生效，保留 `retention-days` 天 |
+| `requestId` | 可选。同一令牌内同一编号只执行一次，重复提交会直接返回首次结果并带上 `replayed: true`。同一编号对应不同语句返回 `CONFLICT`。执行失败会释放编号，可以重试。只对正式执行生效，保留 `request-id-retention`（默认 7 天）。需要 `IdempotencyStore`（`mcp-store-orm` 提供），没有时工具不提供这个参数 |
 
 工具说明中已经要求 AI 按以下流程操作：先预演，把影响行数告诉用户并确认，再带上预期行数正式执行。
 
 <a id="data-analyze"></a>
-## data.analyze（mcp-script）
+## data.analyze（mcp-tools-script）
 
 AI 写一段 JavaScript，在服务端沙箱中执行，只把 `return` 的结果返回。适合数据量大、需要跨表或跨数据源关联、分组排名、去重或精确计算，以及“查出来、算一下、再写回去”的场景。
 
 ```json
 {"name": "data.analyze", "arguments": {
   "script": "...",
+  "groups": ["biz", "search"],
   "writeGroup": "biz",
   "dryRun": true,
   "expectAffectedRows": 312,
@@ -240,7 +262,8 @@ AI 写一段 JavaScript，在服务端沙箱中执行，只把 `return` 的结�
 | 参数 | 说明 |
 | --- | --- |
 | `script` | 脚本正文，最长 64 KB，最后用 `return` 返回结果 |
-| `writeGroup` | 不传就是纯分析，不能调用 `execute`。传了以后，整个脚本在这个 JDBC 组的一个事务里执行，并且**调用方还需要 `data.execute` 权限**（令牌范围和 `canInvoke` 都要满足）。只在配置了 `write` 时出现 |
+| `groups` | 必填。脚本要读取的数据源组，需要每个组的 `data:<组>:read`；脚本只能访问这里声明的组和 `writeGroup` |
+| `writeGroup` | 不传就是纯分析，不能调用 `execute`。传了以后，整个脚本在这个 JDBC 组的一个事务里执行，需要该组的 `data:<组>:write`。只在配置了 `write-groups` 时出现 |
 | `dryRun`、`expectAffectedRows`、`requestId` | 与 data.execute 相同。传了 `writeGroup` 时必须明确给出 `dryRun` |
 
 ### 脚本 API
@@ -292,8 +315,8 @@ return {checked: rows.length, changed: changes.length};
 | 项 | 限制 |
 | --- | --- |
 | 隔离 | GraalJS `SandboxPolicy.CONSTRAINED`：不能访问 Java 类、文件、网络、线程和本地代码，没有 `require` / `import`。数据以 JSON 进出沙箱，不暴露任何 Java 对象 |
-| 时长 | `timeout-seconds`，到时强制终止沙箱并回滚 |
-| 读取行数 | 所有查询合计最多 `script-row-budget` 行（默认 200,000），超出报错（不截断，避免基于不完整数据得出错误结论）。每次 `query` 的结果会整批放进内存（Java 行、JSON、JS 对象各一份），调大前按「行数 × 列数 × 最多 8 个并发调用」评估堆内存 |
+| 时长 | `tools.data.timeout`，到时强制终止沙箱并回滚 |
+| 读取行数 | 所有查询合计最多 `tools.script.row-budget` 行（默认 200,000），超出报错（不截断，避免基于不完整数据得出错误结论）。每次 `query` 的结果会整批放进内存（Java 行、JSON、JS 对象各一份），调大前按「行数 × 列数 × `max-concurrency` 个并发调用」评估堆内存 |
 | 结果大小 | `return` 的值序列化后最多 1 MB |
 | 依赖 | `org.graalvm.polyglot:polyglot` + `org.graalvm.polyglot:js` 25.2.4（MIT / UPL 许可）。在普通 OpenJDK 上以解释模式运行，启动时不会输出解释模式警告 |
 
@@ -303,9 +326,11 @@ return {checked: rows.length, changed: changes.length};
 
 **AI 查不到某张表 / 索引**：检查只读账号的权限；`data.schema` 只列出 JDBC 连接默认 schema 下的表，ES 不列出隐藏索引。
 
-**AI 总是用截断的数据下结论**：工具说明已经要求 AI 遇到 `truncated: true` 时改用聚合查询。数据量大的分析请引入 `mcp-script`，用 `data.analyze` 在服务端完成计算。
+**AI 总是用截断的数据下结论**：工具说明已经要求 AI 遇到 `truncated: true` 时改用聚合查询。数据量大的分析请引入 `mcp-tools-script`，用 `data.analyze` 在服务端完成计算。
 
-**`data.analyze` 是只读工具吗**：配置了 `write` 时，`data.analyze` 被标记为非只读工具，范围为 `@readonly` 的令牌拿不到它，需要在范围里明确写上 `data.analyze`。
+**`data.analyze` 是只读工具吗**：配置了 `write-groups` 时，`data.analyze` 被标记为非只读工具，范围为 `@readonly` 的令牌拿不到它，需要在范围里明确写上 `data.analyze` 和对应的 `data:<组>:read`。
+
+**调用返回 `PERMISSION_DENIED`**：令牌 scope 和账号权限码都要包含 `data:<组>:read`（写入为 `write`），只授予工具权限不够，见[权限](#权限)。
 
 **写入后业务查询看到的还是旧数据**：模块已在提交后清空 ORM 查询缓存。如果业务还有自己的缓存（例如 Redis 业务缓存），需要业务自行处理。
 

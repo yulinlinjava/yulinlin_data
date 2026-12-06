@@ -14,7 +14,7 @@ ylmcp_{keyId}_{secret}
 
 认证时先按 `keyId` 查找，再对 `secret` 计算 SHA-256，用常量时间比较。`keyId` 也用于界面展示，列表中显示为 `ylmcp_{keyId}_****`，令牌泄露时可以据此定位。明文只在签发和轮换的响应里出现一次。
 
-默认表为 `yulinlin_mcp_token`，启动时由 ORM 自动建表，数据按 `application-id` 隔离。
+令牌通过 `TokenStore` 保存。引入 `mcp-store-orm` 时默认表为 `yulinlin_mcp_token`，启动时由 ORM 自动建表，数据按 `application-id` 隔离；不引入时由应用提供 `TokenStore` Bean，见[存储](extension.md#存储)。
 
 ## 状态
 
@@ -32,43 +32,54 @@ ylmcp_{keyId}_{secret}
 ```yaml
 yulinlin:
   mcp:
-    token:
-      max-ttl-days: 0            # 非管理员签发/续期的最长有效天数；0 不限（允许永久）
-      max-per-owner: 50          # 每个账号未撤销令牌上限；0 不限
-      cache-seconds: 10          # 令牌全量内存缓存的刷新间隔；0 关闭，最大 300
-      max-rotate-grace-seconds: 604800  # 轮换宽限期上限，最大 30 天
+    auth:
+      token:
+        max-ttl-days: 0            # 非管理员签发/续期的最长有效天数；0 不限（允许永久）
+        max-per-owner: 50          # 每个账号未撤销令牌上限；0 不限
+        cache-seconds: 10          # 令牌与账号快照的内存缓存刷新间隔；0 关闭，最大 300
+        max-rotate-grace-seconds: 604800  # 轮换宽限期上限，最大 30 天
 ```
 
-令牌数量通常很少，模块会把整张令牌表加载到内存，认证时不查库，不存在的 `keyId` 也不会打到数据库。每隔 `cache-seconds` 秒重新加载一次，本实例的修改会让下一次认证立即重新加载。多实例部署时，其他实例最多延迟 `cache-seconds` 才能看到禁用或撤销。需要立即生效时可以设为 0，代价是每次请求都按 `keyId` 查库。
+令牌数量通常很少，模块会把整张令牌表加载到内存，认证时不查库，不存在的 `keyId` 也不会打到数据库。每隔 `cache-seconds` 秒重新加载一次；本实例的修改会通过 `InvalidationBus` 让缓存立即失效。多实例部署时，默认的 `LocalInvalidationBus` 只通知本实例，其他实例最多延迟 `cache-seconds` 才能看到禁用或撤销；需要立即生效时提供跨实例的 `InvalidationBus`（见[扩展点](extension.md#一览)），或者把 `cache-seconds` 设为 0（每次请求都按 `keyId` 查库）。
 
 ## 权限规则
 
 | 角色 | 能做什么 |
 | --- | --- |
-| 已登录用户 | 查看、签发、修改、轮换、禁用、启用、撤销、删除**自己的**令牌 |
-| `canManage` | 管理所有人的令牌；为其他账号签发；设置 `attributes`；不受 `max-ttl-days` 限制 |
+| 有 `mcp:use` 的账号 | 查看、签发、修改、轮换、禁用、启用、撤销、删除**自己的**令牌 |
+| 有 `mcp:manage` 的账号 | 管理所有人的令牌；为其他账号签发；设置 `attributes`；不受 `max-ttl-days` 限制 |
 
-- 令牌所属账号必须通过 `canUse`，签发才会成功。
-- 范围只能收窄：签发和修改时，范围里写明的工具名必须存在，并且所属账号要有 `canInvoke` 权限。每次调用时还会再次校验账号当前权限。
+- 令牌所属账号必须拥有 `mcp:use`，签发才会成功；之后每次连接也会检查所属账号当前是否仍有 `mcp:use`。
+- 范围只能收窄：签发和修改时，范围里**不含通配**的每一项权限都会校验——工具必须存在（否则 400 `未知工具`），所属账号必须拥有该权限（否则 403）。每次调用时还会按账号当前权限再校验一次。
 - 访问不属于自己的令牌时返回 404，不暴露令牌是否存在。
 
 ## 范围（scope）
 
-| 写法 | 含义 |
-| --- | --- |
-| `*` 或省略 | 继承所属账号的全部工具权限 |
-| `echo` | 精确工具名，与 `GET /api/mcp/tools` 返回的 `name` 完全一致 |
-| `file.*` | 工具名前缀通配 |
-| `@readonly` | 所有 `readOnly=true` 的工具 |
-| `resource:...`、`prompt:...` | 预留，当前不参与判断 |
+scope 是令牌能使用的权限集合，每一项是一个 `type:id:action` 模式，与账号权限码（去掉 `mcp:` 前缀）写法相同。每段都支持 `*` 通配和 `|` 备选。
 
-最终权限为 **所属账号当前权限 ∩ 范围**。`*` 不能和其他项混用，范围不能为空。`tools/list` 和 `tools/call` 都会按范围过滤，后台命令在提交和启动进程前也会重新检查。
+| 写法 | 规范形式 | 含义 |
+| --- | --- | --- |
+| `*` 或省略 | `*` | 不收窄：继承所属账号的全部 MCP 权限。不能和其他项混用 |
+| `order_query` | `tool:order_query:invoke` | 精确工具名，与 `GET /api/mcp/tools` 返回的 `name` 一致 |
+| `order.*` | `tool:order.*:invoke` | 工具名前缀通配 |
+| `@readonly` | `@readonly` | 所有 `readOnly=true` 的工具 |
+| `tool:order_query\|order_list:invoke` | 原样 | 完整三元组，可用 `\|` 列出多个 |
+| `data:orders:read` | 原样 | 工具按参数追加的权限，例如数据源组、运维实例，见[数据工具](data.md#权限)、[AI 运维](ops.md#权限) |
+| `host:*:read` | 原样 | 任意实例的只读运维权限 |
+| `prompt:data.*:get` | 原样 | 获取提示词模板，见[提示词模板](prompts.md#权限) |
 
-**保存和返回的值就是上表的规范写法**，传什么读回什么。输入时也可以写带前缀的 `tool:echo`、`tool:file.*`，保存时会去掉 `tool:` 前缀，重复项会被去重。前端可以直接拿 `scope` 和 `GET /api/mcp/tools` 的 `name` 比较，不需要做任何转换：
+规则：
 
-- `["*"]`：全部工具
-- 每一项都能在工具目录里找到：可以用勾选框编辑
-- 包含 `*` 结尾的前缀、`@readonly` 或 `resource:` / `prompt:`：属于高级写法，勾选框无法完整表达
+- 一次调用需要的**每一条**权限（`tool:x:invoke` 加上工具按参数追加的权限）都必须被 scope 覆盖，并且所属账号当前拥有。只写 `order_query` 的令牌不能调用需要 `data:orders:read` 的工具参数。
+- `@readonly` 覆盖只读工具需要的全部权限（包括工具追加的权限）和所有 `prompt:*:get`，但账号本身仍须拥有。
+- 最多 256 项，不能为空数组。**保存和返回的都是规范形式**：简写会展开成 `tool:...:invoke`，重复项去重。
+- `tools/list` 只返回令牌和账号都允许调用的工具。
+
+前端用勾选框编辑 scope 时，可以直接拿 `scope` 与 `GET /api/mcp/tools` 返回的 `permission`（例如 `tool:order_query:invoke`）比较：
+
+- `["*"]`：全部
+- 每一项都等于某个工具的 `permission`：可以用勾选框编辑
+- 包含通配、`|`、`@readonly` 或非 `tool:` 的权限：属于高级写法，勾选框无法完整表达，按文本展示
 
 ## 业务属性（attributes）
 
@@ -82,12 +93,12 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 }
 ```
 
-也可以在调用链深处通过 `McpCallContext.current()` 获取上下文。只有 `canManage` 可以设置或修改 `attributes`，防止普通用户给自己放宽数据范围。键名限 1–64 位字母、数字或 `_.:-`，值最多 1024 字符，最多 32 项。
+只有 `mcp:manage` 可以设置或修改 `attributes`，防止普通用户给自己放宽数据范围。键名限 1–64 位字母、数字或 `_.:-`，值最多 1024 字符，最多 32 项。
 
 ## IP 白名单与限流
 
 - `allowedIps`：单个 IP 或 CIDR，支持 IPv4 和 IPv6，最多 32 项。空列表表示不限制。IP 取自 `request.getRemoteAddr()`，部署在反向代理后面时需要配置 `server.forward-headers-strategy`。
-- `rateLimit`：每分钟最多调用次数，0 表示不限，按单实例计数。超出时返回 429。
+- `rateLimit`：每分钟最多调用次数，0 表示不限。默认 `LocalRateLimiter` 按单实例计数，多实例共享计数时提供自己的 `RateLimiter` Bean。超出时返回 HTTP 429。
 
 ## 轮换
 
@@ -95,13 +106,13 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 
 ## 管理接口
 
-默认前缀为 `/api/mcp`，使用网页登录身份，返回 `R` 包装。写请求必须带 `X-MCP-Action: mcp-management`，并通过 Origin 和 HTTPS 校验。令牌相关响应都设置了 `Cache-Control: no-store`。
+默认前缀为 `/api/mcp`（`yulinlin.mcp.management.path`），使用网页登录身份（`@ApiLogin`），返回 `R` 包装。所有请求都校验 Origin（与 `yulinlin.mcp.transport.allowed-origins` 一致）；写请求还必须带 `X-MCP-Action: mcp-management`。令牌相关响应都设置了 `Cache-Control: no-store`。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/mcp` | `enabled`、`manager`、`canUse` |
-| PUT | `/api/mcp` | `{"enabled":true}` 启用或暂停，要求 `canManage` |
-| GET | `/api/mcp/tools` | 当前账号有权限的工具（`name`、`description`、`readOnly`），供选择范围 |
+| GET | `/api/mcp` | `{enabled, manager, canUse}`：全局开关、当前账号是否有 `mcp:manage`、是否有 `mcp:use` |
+| PUT | `/api/mcp` | `{"enabled":true}` 打开或暂停 MCP（写入 `SettingStore`），要求 `mcp:manage` |
+| GET | `/api/mcp/tools` | 当前账号有权调用的工具 `[{name, description, readOnly, permission}]`，供选择范围 |
 | GET | `/api/mcp/credentials?owner=&status=&keyword=&page=1&size=20` | 分页列表，返回 `{items, total, page, size}`。`status` 取 `ACTIVE`、`DISABLED`、`EXPIRED`、`REVOKED`；`keyword` 模糊匹配名称或精确匹配 keyId；非管理员只能查自己的 |
 | GET | `/api/mcp/credentials/{id}` | 详情 |
 | POST | `/api/mcp/credentials` | 签发，返回 `{credential, token}`，`token` 只出现这一次 |
@@ -111,8 +122,10 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 | POST | `/api/mcp/credentials/{id}/enable` | 启用 |
 | POST | `/api/mcp/credentials/{id}/revoke` | 撤销，不可恢复 |
 | DELETE | `/api/mcp/credentials/{id}` | 物理删除，只限已撤销或已过期 |
-| GET | `/api/mcp/credentials/{id}/usage` | 该令牌最近 50 条工具调用（扫描最近 1000 条审计） |
-| GET | `/api/mcp/audit?type=manage&page=1` | 管理审计；`type=call`（默认）为工具调用审计，要求 `canManage` |
+| GET | `/api/mcp/credentials/{id}/usage` | 该令牌最近 50 条审计记录。**只有容器中有 `AuditQuery` Bean 时才注册** |
+| GET | `/api/mcp/audit?credentialId=&accountId=&tool=&from=&to=&page=1&size=50` | 审计查询，要求 `mcp:manage`。同样只在有 `AuditQuery` 时注册 |
+
+默认审计只写日志（`LogAuditSink`），没有 `AuditQuery`，所以默认没有最后两个接口。需要在页面上查审计时，把审计写进自己的存储并实现 `AuditQuery`，见[审计](extension.md#审计)。
 
 签发：
 
@@ -150,26 +163,14 @@ PATCH /api/mcp/credentials/{id}
 {"code": 200, "ok": true, "msg": null, "data": { ... }, "crypt": false, "timestamp": 1764036000000}
 ```
 
-**管理接口的异常由业务的全局异常处理负责**，框架不注册全局拦截器，报错格式和业务其他接口保持一致。框架只抛两类异常：
+错误分两类：
 
-- `com.yulinlin.mcp.McpException`：带 `status()`（401、403、404、409、429），`getMessage()` 是可以展示给用户的原因；
-- `IllegalArgumentException`：参数不合法，对应 400。
-
-在业务已有的 `@RestControllerAdvice` 里加两个处理方法即可。同一个类里 Spring 会优先匹配更具体的异常类型，所以不会被兜底的 `Exception` 处理（例如“系统繁忙”）盖掉：
+- `com.yulinlin.mcp.api.error.McpException`（401、403、404、409、429）：**由管理接口自己处理**，返回对应的 HTTP 状态码，`R.code` 与状态码一致，`msg` 是可以直接展示给用户的原因。
+- `IllegalArgumentException`（参数不合法）：交给业务的全局异常处理，框架不注册全局拦截器，报错格式和业务其他接口保持一致。需要在已有的 `@RestControllerAdvice` 里映射成 400：
 
 ```java
-import com.yulinlin.mcp.McpException;
-import com.yulinlin.starter.domain.R;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-    @ExceptionHandler(McpException.class)
-    public ResponseEntity<R<?>> mcp(McpException e) {
-        return ResponseEntity.status(e.status()).body(R.fail(e.status(), e.getMessage()));
-    }
-
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<R<?>> invalid(IllegalArgumentException e) {
         return ResponseEntity.badRequest().body(R.fail(400, e.getMessage()));
@@ -179,21 +180,19 @@ public class GlobalExceptionHandler {
 }
 ```
 
-如果业务的兜底处理写在另一个 `@RestControllerAdvice` 类里，并且设置了更高的 `@Order`，需要把上面两个方法放进同一个类，或者给它更高的优先级，否则仍会被兜底处理拦截。
-
-按上面映射后，HTTP 状态码和 `code` 一致，`msg` 是可以直接展示给用户的原因：
+同一个类里 Spring 会优先匹配更具体的异常类型，不会被兜底的 `Exception` 处理盖掉；如果兜底处理在另一个 `@Order` 更高的 `@RestControllerAdvice` 里，需要把这个方法放进同一个类或给它更高优先级。没有映射时，参数错误会按业务兜底处理返回（通常是 500 或“系统繁忙”）。
 
 | HTTP | 什么时候 |
 | --- | --- |
-| 400 | 参数不合法：工具名不存在、scope 写法错误、过期时间早于现在、超过 `max-ttl-days`、名称或备注过长、没有要修改的字段等 |
+| 400 | 参数不合法：工具名不存在（`未知工具: x`）、scope 写法错误或超过 256 项、过期时间早于现在、超过 `max-ttl-days`、名称超过 60 字或备注超过 255 字、没有要修改的字段等 |
 | 401 | 没有网页登录 |
-| 403 | 没有权限：所属账号没有 `canUse`，或 scope 里有它没有 `canInvoke` 权限的工具；为他人签发、设置 `attributes`、启停 MCP、看审计需要 `canManage`；缺少 `X-MCP-Action` 请求头或 Origin 校验失败 |
+| 403 | 没有权限：所属账号没有 `mcp:use`，或 scope 里有它没有的权限；为他人签发、设置 `attributes`、启停 MCP、看审计需要 `mcp:manage`；缺少 `X-MCP-Action` 请求头或 Origin 校验失败 |
 | 404 | 令牌不存在，或者不属于当前账号（不区分这两种情况） |
 | 409 | 并发修改冲突（重新读取后再改）；修改已撤销的令牌；删除还没撤销或过期的令牌 |
 | 429 | 该账号未撤销的令牌数量已达 `max-per-owner` 上限 |
 
 ```json
-{"code": 400, "ok": false, "msg": "未知工具: order_delete", "data": null}
+{"code": 403, "ok": false, "msg": "所属账号没有权限: data:orders:write", "data": null}
 ```
 
 ### 签发结果
@@ -222,7 +221,7 @@ public class GlobalExceptionHandler {
 
 ### 前端对接示例
 
-管理接口用的是**网页登录身份**（和业务其他接口一样的登录 Token 或 Cookie），不是 MCP 令牌。写请求额外带 `X-MCP-Action: mcp-management`，并且从同源页面发出（跨域页面要把来源加进 `yulinlin.mcp.allowed-origins`）。
+管理接口用的是**网页登录身份**（和业务其他接口一样的登录 Token 或 Cookie），不是 MCP 令牌。写请求额外带 `X-MCP-Action: mcp-management`，并且从同源页面发出（跨域页面要把来源加进 `yulinlin.mcp.transport.allowed-origins`）。
 
 ```js
 // loginHeaders：业务现有的登录凭证，例如 {Authorization: 'Bearer <网页登录 token>'}
@@ -240,7 +239,7 @@ const api = (path, method = 'GET', body) => fetch('/api/mcp' + path, {
 const state = await api('');                         // {enabled, manager, canUse}
 
 // 2. 签发弹窗：列出可授权的工具，供勾选 scope
-const tools = await api('/tools');                   // [{name, description, readOnly}]
+const tools = await api('/tools');                   // [{name, description, readOnly, permission}]
 
 // 3. 签发，只展示一次明文
 const issued = await api('/credentials', 'POST', {
@@ -259,27 +258,25 @@ await api(`/credentials/${issued.credential.id}/revoke`, 'POST');
 
 不想自己写页面时，也可以用 curl 或 Postman 按上面的接口直接签发，拿到 `token` 配到 AI 客户端里即可。
 
-## 事件与管理审计
+## 管理操作审计
 
-每次签发、修改、轮换、禁用、启用、撤销、删除都会发布 Spring 事件 `McpTokenEvent`，内容包括动作、操作后的令牌、操作人、IP、变化字段（`{字段: {from, to}}`）和时间。事件里不包含 token 或 hash。
+每次签发、修改、轮换、禁用、启用、撤销、删除都会产生一个 `McpTokenEvent`（动作、操作后的令牌、操作人、IP、变化字段和时间，不含 token 或 hash），由 `TokenAuditListener` 写入 `AuditSink`：
 
-默认的 `McpTokenAuditListener` 会把事件写入管理审计，可以通过 `/api/mcp/audit?type=manage` 查看，保留周期与调用审计相同。业务也可以自己监听这个事件，用来发通知、同步到其他系统等：
+- `tool` 为 `token.<动作>`，例如 `token.issue`、`token.revoke`；
+- `accountId` 是操作人，`credentialId` 是被操作的令牌；
+- `target` 只记录 `keyId`、`ownerId`、来源 IP 和变化的字段名。
 
-```java
-@EventListener
-public void onToken(McpTokenEvent event) {
-    if (event.action() == McpTokenEvent.Action.ISSUE) notify(event.token().ownerId(), event.token().name());
-}
-```
-
-事件处理失败只记录日志，不会回滚已完成的操作。
+内容没有变化的修改不会产生审计。签发、撤销时要发通知或同步到其他系统，实现自己的 `AuditSink`（或包装默认的 `LogAuditSink`），按 `tool` 以 `token.` 开头的记录处理即可，见[审计](extension.md#审计)。审计写入失败只记录日志，不会回滚已完成的操作。
 
 ## Java 调用
 
+没有管理接口（例如不引入 security）或需要在后台任务里签发时，直接调用 `McpTokenService`：
+
 ```java
 @Autowired McpTokenService tokens;
+@Autowired AccountResolver accounts;
 
-var actor = new McpTokenService.Actor(SecurityUtil.requireUser(), request.getRemoteAddr());
+var actor = new McpTokenService.Actor(accounts.load(currentUserId), request.getRemoteAddr());
 var issued = tokens.issue(actor, new McpTokenService.IssueRequest(
         "nightly-job", null, null, null, List.of("@readonly"), null, null, null));
 String token = issued.token();          // 只返回这一次
@@ -287,10 +284,10 @@ tokens.rotate(actor, issued.credential().id(), 3600);
 tokens.revoke(actor, issued.credential().id());
 ```
 
-`Actor` 必须来自服务端认证，不能直接使用客户端提交的用户 ID。
+`IssueRequest` 参数顺序为 `name, remark, ownerId, expiresAt, scope, attributes, allowedIps, rateLimit`。`Actor` 的账号必须来自服务端认证，不能直接使用客户端提交的用户 ID。
 
 ## 扩展
 
-- 换存储：实现 `McpTokenStore`，见[令牌存储](extension.md#令牌存储mcptokenstore)。
+- 换存储：实现 `TokenStore`，见[存储](extension.md#存储)。
 - 增加 OAuth、SSO、网关签名等认证方式：实现 `McpAuthenticator`，见[认证方式](extension.md#认证方式mcpauthenticator)。
-- 签发、撤销时发通知或同步：监听 `McpTokenEvent`，见[监听令牌事件](extension.md#监听令牌事件)。
+- 多实例立即失效、共享限流：实现 `InvalidationBus`、`RateLimiter`，见[扩展点](extension.md#一览)。

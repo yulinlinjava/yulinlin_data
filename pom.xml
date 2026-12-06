@@ -33,10 +33,15 @@
         <module>security-jwt</module>
         <module>security-sa-token</module>
         <module>monitor</module>
-        <module>mcp</module>
-        <module>mcp-ops</module>
-        <module>mcp-data</module>
-        <module>mcp-script</module>
+        <!-- MCP（doc/mcp/design-v2.md） -->
+        <module>mcp-api</module>
+        <module>mcp-server</module>
+        <module>mcp-auth</module>
+        <module>mcp-store-orm</module>
+        <module>mcp-spring-boot-starter</module>
+        <module>mcp-tools-data</module>
+        <module>mcp-tools-script</module>
+        <module>mcp-tools-ops</module>
 </modules>
 
     <groupId>com.yulinlin</groupId>

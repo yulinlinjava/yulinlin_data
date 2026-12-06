@@ -14,10 +14,11 @@
 - [模块选择与版本](#ai-start-modules)
 - [MCP 快速接入](#ai-mcp-integration)
 - [MCP 业务工具](#ai-mcp-tools)
+- [MCP 提示词模板](#ai-mcp-prompts)
 - [MCP 令牌管理](#ai-mcp-tokens)
 - [MCP AI 运维](#ai-mcp-ops)
 - [MCP 数据工具](#ai-mcp-data)
-- [MCP 配置与系统工具](#ai-mcp-configuration)
+- [MCP 配置与协议](#ai-mcp-configuration)
 - [MCP 扩展点](#ai-mcp-extension)
 
 其他主题在同一目录：[快速开始](start.md)、[数据源](datasources.md)、[ORM 开发](orm.md)、[关联与事务](relations.md)、[批量与同步](write-sync.md)、[缓存](cache.md)、[接口安全](security.md)、[MCP 接入](mcp.md)、[常用工具](tools.md)、[项目实践](practice.md)。
@@ -150,10 +151,10 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 | JSON 接口请求/响应加密、限流、权限协议 | security；Web 能力需要 Spring MVC，独立于 ORM 数据库模块 |
 | 用户登录与请求身份恢复 | security-jwt（无状态）或 security-sa-token（有状态）二选一，自动依赖 security；业务提供 UserStore，见[安全选型与扩展](security.md#ai-security-modules-jwt-与-sa-token-如何选择) |
 | 慢数据库操作与内置管理页面 | monitor；依赖公共 JDBC 执行入口和 Spring MVC |
-| 外部 AI 调用业务工具（`@McpTool`）、令牌管理 | mcp；复用 security 和 starter，默认关闭，本身不带工具，见 [MCP 接入](#ai-mcp-integration) |
-| 外部 AI 运维服务器（命令、sh 脚本、进程、服务器信息） | mcp + mcp-ops；引入后仍需打开 `yulinlin.mcp.command.enabled` 等开关，见 [AI 运维](#ai-mcp-ops) |
-| 外部 AI 读取项目数据（JDBC / ES）、修改数据 | mcp + mcp-data；配置 `yulinlin.mcp.data.read`，见 [数据工具](#ai-mcp-data) |
-| 外部 AI 在服务端做 JavaScript 数据分析 | 再加 mcp-script（依赖 mcp-data，带 GraalJS），见 [数据工具](#ai-mcp-data-data-analyze) |
+| 外部 AI 调用业务工具（`@McpTool`）、令牌管理 | mcp-spring-boot-starter + mcp-store-orm；复用 security 和 starter，本身不带工具，见 [MCP 接入](#ai-mcp-integration) |
+| 外部 AI 运维服务器（命令、sh 脚本、进程、服务器信息） | 再加 mcp-tools-ops；引入后仍需打开 `yulinlin.mcp.tools.ops.command.enabled` 等开关，见 [AI 运维](#ai-mcp-ops) |
+| 外部 AI 读取项目数据（JDBC / ES）、修改数据 | 再加 mcp-tools-data；配置 `yulinlin.mcp.tools.data.groups`，见 [数据工具](#ai-mcp-data) |
+| 外部 AI 在服务端做 JavaScript 数据分析 | 再加 mcp-tools-script（依赖 mcp-tools-data，带 GraalJS），见 [数据工具](#ai-mcp-data-data-analyze) |
 | 增量同步 / MySQL、PostgreSQL 全量续传 | data-sync + 源/目标数据库模块；默认关闭，依赖公共 jdbc，不自带数据库驱动和 Web 页面 |
 | 缓存公共协议与 `CacheClient` | cache-core；由 core 和具体缓存 Provider 传递引入，业务通常不需要单独声明 |
 | 可选查询缓存 | cache-caffeine、cache-ehcache、cache-redis 可共存；单实现自动选择，多个实现用 yulinlin.cache.default 指定 ORM 默认缓存，客户端可指定名称 |
@@ -183,21 +184,21 @@ core 同时包含 ORM 自动配置，不是独立的纯 HTTP starter。只使用
 
 | 想让 AI 做什么 | 引入 | 读完本页后再读 |
 | --- | --- | --- |
-| 调用业务方法（查订单、改状态等） | `mcp` | [业务工具](#ai-mcp-tools) |
-| 运维这台服务器：执行命令和 sh 脚本、看进程、看服务器信息 | `mcp` + `mcp-ops` | [AI 运维](#ai-mcp-ops) |
-| 读取项目数据（JDBC / ES）、修改数据 | `mcp` + `mcp-data` | [数据工具](#ai-mcp-data) |
-| 在服务端做大数据量、跨表跨库的分析 | `mcp` + `mcp-data` + `mcp-script` | [数据工具](#ai-mcp-data-data-analyze) |
+| 调用业务方法（查订单、改状态等） | `mcp-spring-boot-starter` | [业务工具](#ai-mcp-tools) |
+| 运维这台服务器：执行命令和 sh 脚本、看进程、看服务器信息 | + `mcp-tools-ops` | [AI 运维](#ai-mcp-ops) |
+| 读取项目数据（JDBC / ES）、修改数据 | + `mcp-tools-data` | [数据工具](#ai-mcp-data) |
+| 在服务端做大数据量、跨表跨库的分析 | + `mcp-tools-data` + `mcp-tools-script` | [数据工具](#ai-mcp-data-data-analyze) |
 
-三类能力可以同时引入。核心模块 `mcp` 本身不带任何工具，工具都来自你写的 `@McpTool` 或上面的可选模块。
+几类能力可以同时引入。starter 本身不带任何工具，工具都来自你写的 `@McpTool` 或上面的可选模块。
 
-无论哪个场景，都先按顺序完成以下 8 步。前 6 步是代码和配置，后 2 步是运行时操作。
+无论哪个场景，都先按顺序完成以下 7 步。前 5 步是代码和配置，后 2 步是运行时操作。
 
 <a id="ai-mcp-integration-前提"></a>
 ### 前提
 
-- JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上）、框架 3.0。业务用哪个 3.5.x 都可以，不需要为了 MCP 改 Boot 版本；暂不支持 Boot 4。
-- 应用已经选好登录模块（JWT 或 Sa-Token，或自定义 `ISecurityManager`），并提供了 `UserStore`。见[安全模块选型](security.md#ai-security-modules)。
-- 应用已经接入至少一个 ORM 数据源，用于默认存储。没有数据源时，需要自行实现 `McpStore` 和 `McpTokenStore`，见[扩展点](#ai-mcp-extension)。
+- JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上）、框架 3.0。暂不支持 Boot 4。
+- yulinlin 全家桶场景：应用已经选好登录模块（JWT 或 Sa-Token，或自定义 `ISecurityManager`），并接入了至少一个 ORM 数据源。见[安全模块选型](security.md#ai-security-modules)。
+- 不用 yulinlin 的 security 或 ORM 时也能接入，需要自己提供几个 Bean，见[不使用全家桶](#ai-mcp-integration-不使用全家桶)。
 
 <a id="ai-mcp-integration-1-引入依赖"></a>
 ### 1. 引入依赖
@@ -205,14 +206,18 @@ core 同时包含 ORM 自动配置，不是独立的纯 HTTP starter。只使用
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mcp</artifactId>
+    <artifactId>mcp-spring-boot-starter</artifactId>
+    <version>3.0</version>
+</dependency>
+<!-- 默认存储：令牌、全局开关、幂等记录、任务写入 ORM 数据源 -->
+<dependency>
+    <groupId>com.yulinlin</groupId>
+    <artifactId>mcp-store-orm</artifactId>
     <version>3.0</version>
 </dependency>
 ```
 
-模块依赖公共的 `security` 和 `starter`，不会选择具体的登录实现。
-
-按场景再加 `mcp-ops`、`mcp-data`、`mcp-script`（同一版本），各自的配置见对应文档。
+starter 对 `mcp-store-orm`、`security`、`starter`（`R`）、`spring-webmvc` 的依赖都是 optional，自动配置按类是否存在装配。按场景再加 `mcp-tools-ops`、`mcp-tools-data`、`mcp-tools-script`（同一版本），各自的配置见对应文档。
 
 <a id="ai-mcp-integration-2-最小配置"></a>
 ### 2. 最小配置
@@ -222,78 +227,44 @@ yulinlin:
   mcp:
     enabled: true              # 只控制模块是否装配
     application-id: my-service # 必填，稳定不变，1–64 位字母、数字、_、-
-    group: h2                  # 存放 MCP 自身数据（开关、令牌、审计）的 JDBC 数据源组；只有一个数据源时可省略
+    instance-id: node-1        # 可选，默认 local；多副本部署时每个副本不同
+    store:
+      group: h2                # 存放 MCP 自身数据的 JDBC 数据源组；只有一个数据源时可省略
 ```
 
-- `enabled: true` 只表示注册 Bean。还有一个**运行开关**保存在数据库里，新库默认是关闭的，需要在第 7 步打开。
+- `enabled: true` 只表示注册 Bean。还有一个**全局开关**保存在 `SettingStore`（默认表 `yulinlin_mcp_setting`），新库默认关闭，需要在第 6 步打开。
 - `application-id` 用来隔离数据，改了就相当于换了一套空数据（令牌、开关、任务都看不到了）。
-- 启动时会自动建两张表：`yulinlin_mcp_record`（开关、任务、审计）和 `yulinlin_mcp_token`（令牌）。
+- 启动时由 ORM 自动建表：`yulinlin_mcp_token`（令牌）、`yulinlin_mcp_setting`（全局开关）、`yulinlin_mcp_idempotency`（写工具的 requestId）、`yulinlin_mcp_task`（后台任务）。
+- 调用审计默认不落库，写到 logger `yulinlin.mcp.audit`（一行一个 JSON），见[审计](#ai-mcp-extension-审计)。
 
 全部配置项见[配置](#ai-mcp-configuration-完整配置)。
 
-<a id="ai-mcp-integration-3-提供权限策略必须"></a>
-### 3. 提供权限策略（必须）
+<a id="ai-mcp-integration-3-授予权限"></a>
+### 3. 授予权限
 
-```java
-import com.yulinlin.mcp.auth.McpAccessPolicy;
-import com.yulinlin.security.auth.IUserDetails;
-import org.springframework.context.annotation.Bean;
+默认授权器 `RbacMcpAuthorizer` 读取账号权限码中以 `mcp:` 开头的部分（security 模块的 `IUserDetails` 权限）：
 
-@Bean
-McpAccessPolicy mcpAccessPolicy() {
-    return new McpAccessPolicy() {
-        @Override public boolean canUse(IUserDetails user) {
-            return user.hasPermission("mcp:use");
-        }
-        @Override public boolean canManage(IUserDetails user) {
-            return user.hasPermission("mcp:manage");
-        }
-        @Override public boolean canInvoke(IUserDetails user, String toolName) {
-            return user.hasPermission("mcp:tool:" + toolName);
-        }
-    };
-}
-```
-
-权限名称完全由业务决定，框架没有默认放行，也没有超级管理员特判。
-
-| 判断 | 作用 |
+| 权限码 | 含义 |
 | --- | --- |
-| `canUse(user)` | 账号能否使用 MCP。签发令牌时、每次外部请求、后台任务启动前都会检查令牌**所属账号** |
-| `canManage(user)` | 启停 MCP、管理所有人的令牌、为他人签发、设置令牌 `attributes`、查看任务和审计 |
-| `canInvoke(user, tool)` | 能否调用某个工具。`tools/list` 过滤和 `tools/call` 执行前都会检查 |
+| `mcp:use` | 可以使用 MCP：签发自己的令牌、用令牌连接。等价于 `mcp:mcp:*:use` |
+| `mcp:manage` | 管理所有人的令牌、为他人签发、设置令牌 `attributes`、启停 MCP、查看审计、查看其他令牌创建的后台任务 |
+| `mcp:tool:<工具名>:invoke` | 调用某个工具，例如 `mcp:tool:order_query:invoke`；每段都支持 `*` 通配和 `\|` 备选，例如 `mcp:tool:order.*:invoke` |
+| `mcp:data:<组>:read\|write` | 数据工具按数据源组的权限，见[数据工具](#ai-mcp-data-权限) |
+| `mcp:host:<instance-id>:<action>` | 运维工具按实例的权限，见[AI 运维](#ai-mcp-ops-权限) |
+| `mcp:prompt:<模板名>:get` | 获取提示词模板，例如 `mcp:prompt:data.*:get`，见[提示词模板](#ai-mcp-prompts-权限) |
+| `mcp:*` | 全部 MCP 权限 |
 
-三个判断互相独立：
+规则：
 
-- `canManage` 不包含 `canUse` 或 `canInvoke`。只有管理权限的账号可以管理令牌、暂停 MCP，但给自己签发令牌仍然需要 `canUse`。
-- 一次工具调用的实际权限是 **令牌所属账号当前的 `canInvoke` ∩ 令牌的 scope**。管理员身份也不能越过令牌的 scope。
-- `canInvoke` 不代替数据权限。工具内部仍要按业务规则判断能访问哪些数据。
+- 一次工具调用需要的每条权限都要同时满足：**令牌 scope 覆盖** 且 **所属账号当前拥有**。管理员身份也不能越过令牌的 scope。
+- `mcp:manage` 不包含 `mcp:use` 或工具权限。只有管理权限的账号可以管理令牌、暂停 MCP，但给自己签发令牌仍然需要 `mcp:use`。
+- 工具权限不代替数据权限。工具内部仍要按业务规则判断能访问哪些数据。
+- 账号快照按 `yulinlin.mcp.auth.token.cache-seconds` 缓存；授权器只读内存快照，不查库。
 
-<a id="ai-mcp-integration-4-账号映射按需"></a>
-### 4. 账号映射（按需）
+权限判断不想用 RBAC 权限码时，提供自己的 `McpAuthorizer` Bean，见[扩展点](#ai-mcp-extension-授权mcpauthorizer)。
 
-默认的 `McpIdentityProvider` 直接调用 `UserStore.load(accountId)`，令牌归属记录的是 `IUserDetails.getUserId()`。
-
-如果用户 ID 可能变化（例如登录 ID 跟着用户名或密码变），需要提供稳定的账号映射：
-
-```java
-@Bean
-McpIdentityProvider mcpIdentityProvider(AccountService accounts) {
-    return new McpIdentityProvider() {
-        @Override public String accountId(IUserDetails user) {
-            return accounts.stableAccountId(user.getUserId());
-        }
-        @Override public IUserDetails load(String accountId) {
-            return accounts.loadEnabledUser(accountId); // 禁用或不存在时返回 null
-        }
-    };
-}
-```
-
-账号被禁用或删除时，`load` 必须返回 null，这样该账号的令牌会立即失效。
-
-<a id="ai-mcp-integration-5-放行-mcp-入口"></a>
-### 5. 放行 `/mcp` 入口
+<a id="ai-mcp-integration-4-放行-mcp-入口"></a>
+### 4. 放行 `/mcp` 入口
 
 `/mcp` 用 Bearer 令牌认证，由 MCP 模块自己完成，不走网页登录。
 
@@ -310,12 +281,14 @@ http.authorizeHttpRequests(a -> a.requestMatchers("/mcp").permitAll())
 - **只放行 `/mcp`**。`/api/mcp/**` 是管理接口，必须继续要求网页登录和 CSRF 防护。
 - 项目自定义的认证 Filter 不能提前消费或拒绝 `/mcp` 的 `Authorization: Bearer` 请求头。
 
-<a id="ai-mcp-integration-6-注册业务工具"></a>
-### 6. 注册业务工具
+<a id="ai-mcp-integration-5-注册业务工具"></a>
+### 5. 注册业务工具
 
 给 Spring Bean 的方法加 `@McpTool`：
 
 ```java
+import com.yulinlin.mcp.api.annotation.McpTool;
+
 @Component
 public class OrderTools {
     private final OrderService orders;
@@ -328,12 +301,12 @@ public class OrderTools {
 }
 ```
 
-DTO 写法、上下文参数、Schema 规则等详见[业务工具](#ai-mcp-tools)。
+DTO 写法、上下文参数、按参数追加权限（`@McpPermission`）、审计字段（`@McpAudit`）等详见[业务工具](#ai-mcp-tools)。想给用户提供固定操作步骤的菜单，用 `@McpPrompt` 注册[提示词模板](#ai-mcp-prompts)。
 
-如果希望 AI 直接读取项目数据（JDBC、Elasticsearch）或在服务端做数据分析，可以开启数据工具，配置 `yulinlin.mcp.data.read: ["*"]` 即可，见 [数据工具](#ai-mcp-data)。
+如果希望 AI 直接读取项目数据（JDBC、Elasticsearch）或在服务端做数据分析，引入 `mcp-tools-data` 并配置 `yulinlin.mcp.tools.data.groups: ["*"]`，见 [数据工具](#ai-mcp-data)。
 
-<a id="ai-mcp-integration-7-启用并签发令牌运行时"></a>
-### 7. 启用并签发令牌（运行时）
+<a id="ai-mcp-integration-6-启用并签发令牌运行时"></a>
+### 6. 启用并签发令牌（运行时）
 
 以下请求都需要网页登录身份，写请求必须带 `X-MCP-Action: mcp-management` 请求头：
 
@@ -355,10 +328,12 @@ Content-Type: application/json
 
 响应里的 `data.token` 就是令牌明文，**只返回这一次**。完整接口和参数见[令牌管理](#ai-mcp-tokens-管理接口)。
 
-<a id="ai-mcp-integration-8-配置外部客户端"></a>
-### 8. 配置外部客户端
+管理接口需要 security + starter（`R`）+ spring-webmvc，且容器里有 `ISecurityManager` Bean；任一条件不满足时不注册管理接口，`/mcp` 照常工作，此时可以在 Java 里调用 `McpTokenService` 签发（见[令牌管理](#ai-mcp-tokens-java-调用)）。
 
-客户端连接地址为 `https://你的域名/mcp`，并需要配置请求头：
+<a id="ai-mcp-integration-7-配置外部客户端"></a>
+### 7. 配置外部客户端
+
+客户端连接地址为 `https://你的域名/mcp`（内网管理系统也可以用 HTTP），并需要配置请求头：
 
 ```http
 Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
@@ -366,18 +341,33 @@ Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 客户端必须支持自定义 Bearer 请求头。目前不支持 OAuth 自动发现，只支持 OAuth 的客户端暂时无法直接接入。协议细节见[客户端协议](#ai-mcp-configuration-客户端协议)。
 
+<a id="ai-mcp-integration-不使用全家桶"></a>
+### 不使用全家桶
+
+外部项目只需引入 `mcp-spring-boot-starter` 并设置 `yulinlin.mcp.enabled=true`、`application-id`。按场景提供 Bean：
+
+| 场景 | 应用需要提供的 Bean |
+| --- | --- |
+| 同时引入 `mcp-store-orm` + `security`（yulinlin 全家桶） | 无 |
+| 不引入 `mcp-store-orm` | `TokenStore`、`SettingStore`（必需）；`IdempotencyStore`、`TaskStore` 可选（实验性） |
+| 不引入 `security` | `AccountResolver`（按 accountId 加载账号与权限码） |
+| 可选替换 | `AuditSink`（默认 `LogAuditSink`）、`AuditQuery`（提供后才有审计 / 用量接口）、`McpAuthorizer`（默认 RBAC）、`RateLimiter`、`InvalidationBus`、`McpAuthenticator`（追加认证器） |
+
+- 缺少必需 Bean 时启动失败，错误信息列出缺少的类型，不会在第一次调用时才报错。
+- Servlet 端点需要 Servlet Web 应用 + spring-webmvc；非 Web 应用仍可直接调用 `McpServer`。
+- 自己实现存储时，测试类继承 `mcp-api` test-jar 里的契约基类（`TokenStoreContract` 等），与 ORM 实现跑同一组用例，见[扩展点](#ai-mcp-extension-存储)。
+
 <a id="ai-mcp-integration-接入检查清单"></a>
 ### 接入检查清单
 
-- [ ] 依赖版本与应用一致（3.0）
-- [ ] 配置了 `enabled`、稳定的 `application-id`；多数据源时配置了 `group`
-- [ ] 提供了 `McpAccessPolicy` Bean，三个判断各自独立
-- [ ] 用户 ID 不稳定时提供了 `McpIdentityProvider`
+- [ ] 依赖版本与应用一致（3.0）；使用默认存储时引入了 `mcp-store-orm`
+- [ ] 配置了 `enabled`、稳定的 `application-id`；多副本时每个副本 `instance-id` 不同；多数据源时配置了 `store.group`
+- [ ] 账号授予了 `mcp:use`、需要的工具权限（`mcp:tool:...:invoke`）；管理员授予了 `mcp:manage`
 - [ ] 只放行了 `/mcp`，`/api/mcp/**` 仍然需要登录和 CSRF
-- [ ] 业务全局异常处理里映射了 `McpException` 和 `IllegalArgumentException`（见[响应与错误格式](#ai-mcp-tokens-response-format)）
+- [ ] 业务全局异常处理里映射了 `IllegalArgumentException`（见[响应与错误格式](#ai-mcp-tokens-response-format)）
 - [ ] 每个工具内部都做了数据权限判断
-- [ ] 只引入需要的可选模块；引入 `mcp-ops` 时只在需要的机器上打开命令开关，并按[安全建议](#ai-mcp-ops-安全建议)使用专门的系统账号和运维令牌
-- [ ] 运行开关已打开，令牌已签发，客户端已配置
+- [ ] 只引入需要的可选模块；引入 `mcp-tools-ops` 时只在需要的机器上打开命令开关，并按[安全建议](#ai-mcp-ops-安全建议)使用专门的系统账号和运维令牌
+- [ ] 全局开关已打开，令牌已签发，客户端已配置
 
 ---
 
@@ -388,7 +378,7 @@ Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 [文档首页](../README.md) / [MCP](../mcp/README.md)
 
-外部 AI 只能看到 `tools/list` 返回的工具定义：名称、说明、`inputSchema`、`outputSchema`。它读不到项目文档、Java 注释或 Swagger 页面，所以**工具和字段的说明必须写进注解或 Schema 里**。
+外部 AI 只能看到 `tools/list` 返回的工具定义：名称、说明、`inputSchema`、`outputSchema`、`annotations`。它读不到项目文档、Java 注释或 Swagger 页面，所以**工具和字段的说明必须写进注解或 Schema 里**。
 
 推荐用 `@McpTool` 注册工具。只有动态结构或特殊序列化的场景，才需要用[显式注册](#ai-mcp-tools-显式注册)。
 
@@ -398,7 +388,8 @@ Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 给 Spring 单例 Bean 的 public 方法加 `@McpTool`，用 Java DTO 定义参数和返回值，用 `@Schema` 写字段说明：
 
 ```java
-import com.yulinlin.mcp.tool.McpTool;
+import com.yulinlin.mcp.api.annotation.McpAudit;
+import com.yulinlin.mcp.api.annotation.McpTool;
 import com.yulinlin.security.auth.SecurityContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -413,6 +404,7 @@ public class OrderTools {
     }
 
     @McpTool(name = "order_query", description = "按编号查询当前用户有权查看的订单", readOnly = true)
+    @McpAudit(fields = "/id")
     public OrderResult query(OrderRequest request) {
         // 工具权限不代替数据权限，这里仍要按当前用户过滤
         return orders.findVisible(SecurityContext.getUserId(), request.id());
@@ -438,17 +430,19 @@ public class OrderTools {
 
 - AI 传的参数就是 DTO 本身，例如 `{"id":"order-123"}`，不会再包一层 `request`。
 - 返回值会自动放进 `structuredContent.data`。**不要**再返回 `R<OrderResult>`。
-- 工具在令牌**所属账号**的身份下执行，`SecurityContext.getUserId()` 返回的就是这个账号。调用结束或抛异常后身份会恢复，不会创建网页会话，也不会传给子线程。
+- 工具在令牌**所属账号**的身份下执行（引入 security 时绑定到 `SecurityContext`），`SecurityContext.getUserId()` 返回的就是这个账号。调用结束或抛异常后身份会恢复，不会创建网页会话，也不会传给子线程。
 - 调用经过 Spring 代理，所以事务、AOP 拦截器照常生效。
 
-<a id="ai-mcp-tools-mcptool-属性"></a>
-#### `@McpTool` 属性
+<a id="ai-mcp-tools-注解"></a>
+#### 注解
 
-| 属性 | 说明 |
+| 注解 | 说明 |
 | --- | --- |
-| `name` | 工具名，1–128 位字母、数字或 `_.-`，全局唯一，重复会导致启动失败。建议用 `业务.动作` 或 `业务_动作` 风格，方便令牌按前缀授权（如 `order.*`） |
-| `description` | 必填。写清楚工具做什么、什么时候用、会不会修改数据、结果里的 id 接下来传给哪个工具 |
-| `readOnly` | 默认 false。为 true 时可以被令牌范围 `@readonly` 覆盖。它只是提示，不代替服务端授权 |
+| `@McpTool` | `name`：工具名，1–128 位字母、数字或 `_.-`，全局唯一，重复会导致启动失败；建议用 `业务.动作` 或 `业务_动作` 风格，方便令牌按前缀授权（如 `order.*`）。`description`：必填，写清楚做什么、什么时候用、会不会修改数据、结果里的 id 接下来传给哪个工具。`title`：可选展示名。`readOnly`（默认 false）、`destructive`（默认 true，只读工具忽略）、`idempotent`、`openWorld`：映射到协议的 annotations；`readOnly=true` 的工具审计异步写入，可以被令牌范围 `@readonly` 覆盖 |
+| `@McpPermission` | 除 `tool:<name>:invoke` 外还需要的权限，可重复。id 里可以用 `{JSON Pointer}` 引用参数，例如 `@McpPermission("order:{/shopId}:write")`；引用的参数缺失或不是标量时返回 INVALID_ARGUMENT |
+| `@McpAudit` | 写进审计 target 的参数字段（JSON Pointer，例如 `/id`）。只列可以公开展示的标识，不要记录命令原文、文件内容、令牌。未声明时审计不记录任何参数 |
+
+`@McpPermission` 声明的权限和工具权限一样：令牌 scope 必须覆盖、账号必须拥有（RBAC 权限码 `mcp:order:shop-1:write`、`mcp:order:*:write`）。
 
 <a id="ai-mcp-tools-方法签名"></a>
 #### 方法签名
@@ -462,7 +456,7 @@ public class OrderTools {
 @McpTool(name = "file.list", description = "列出目录下的文件", readOnly = true)
 public List<FileItem> list(ListRequest request, McpCallContext context) {
     String root = context.attribute("file.root");   // 令牌上的业务属性
-    if (root == null) throw new IllegalArgumentException("该令牌未授权任何目录");
+    if (root == null) throw McpToolException.permissionDenied("该令牌未授权任何目录");
     return files.list(root, request.path());
 }
 ```
@@ -472,13 +466,16 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 <a id="ai-mcp-tools-mcpcallcontext"></a>
 #### `McpCallContext`
 
+`com.yulinlin.mcp.api.McpCallContext`：
+
 | 方法 | 说明 |
 | --- | --- |
-| `principal()` | 调用方身份：`type`、`credentialId`、`name`、`accountId`、`scope`、`attributes` |
-| `credentialId()` | 令牌 id（或其他认证方式的凭证 id） |
-| `user()` | 令牌所属账号，已经通过 `canUse` 校验 |
+| `subject()` | 调用方：凭证（`Credential`：type、id、name、accountId、scope、attributes、rateLimit）+ 账号权限快照（`Account`） |
+| `credentialId()` / `accountId()` / `account()` | 令牌 id（或其他认证方式的凭证 id）、所属账号 |
 | `attribute(key)` / `attributes()` | 令牌上的业务属性，由管理员签发时设置，框架只透传不解释 |
-| `requestId()` | 本次请求的追踪 id（与 `command_execute` 的幂等 `requestId` 无关） |
+| `applicationId()` / `instanceId()` | 当前应用和实例 |
+| `requestId()` | 本次请求的追踪 id（与写工具的幂等 `requestId` 参数无关） |
+| `tool()` / `readOnly()` | 当前工具名、是否只读 |
 | `McpCallContext.current()` | 静态方法，在工具调用链里的任意位置获取当前上下文；不在工具调用中时返回 null |
 
 `attributes` 适合做数据范围限制，例如租户、目录、项目，用法见[业务属性](#ai-mcp-tokens-业务属性attributes)。约定一个键名，在工具中读取并校验即可。缺少属性时应当拒绝，而不是放开全部数据。
@@ -492,7 +489,7 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 | 嵌套、递归 DTO，`List<Item>`、`Page<Item>`，`Map<String, 明确类型>` | 保留具体泛型，生成嵌套结构或本地 `$defs` / `$ref`；也支持已绑定类型的泛型父类方法 |
 | `@JsonProperty`、`@JsonIgnore` | 沿用 JSON 字段名和忽略规则；命名策略跟随应用的 ObjectMapper |
 | `@Schema` | description、title、example/examples、defaultValue、allowableValues、required/requiredMode、nullable、数值范围、字符串长度、pattern、format、deprecated |
-| Bean Validation | 请求 DTO 自动校验，不需要 `@Validated`；嵌套对象需要 `@Valid` |
+| Bean Validation | 请求 DTO 自动校验，不需要 `@Validated`；嵌套对象需要 `@Valid`。校验失败返回 INVALID_ARGUMENT，`fields` 里是字段路径 |
 
 - `@NotNull`、`@NotBlank`、`@NotEmpty` 会生成必填。`@Size`、`@Min`、`@Max`、`@DecimalMin`、`@DecimalMax` 等会转换成 Schema 约束。只使用 Default 校验组。
 - 引用类型字段默认允许 null，基本类型不允许 null。
@@ -525,25 +522,29 @@ AI 完全依靠 Schema 理解工具，说明写得越清楚，调用越准确：
 <a id="ai-mcp-tools-显式注册"></a>
 ### 显式注册
 
-需要手写完整 Schema 时（动态结构、特殊序列化、复杂的 OpenAPI 组合），注册 `McpToolProvider` Bean。同名工具与 `@McpTool` 冲突时启动报错。
+需要手写完整 Schema 时（动态结构、特殊序列化、复杂的组合），注册 `ToolProvider` Bean，用 `ToolDefinition.builder` 构造。同名工具与 `@McpTool` 冲突时启动报错。
 
 ```java
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.yulinlin.mcp.tool.McpToolDefinition;
-import com.yulinlin.mcp.tool.McpToolProvider;
+import com.yulinlin.mcp.api.security.Permission;
+import com.yulinlin.mcp.api.tool.ToolDefinition;
+import com.yulinlin.mcp.api.tool.ToolProvider;
 import java.util.List;
+import java.util.Map;
 import org.springframework.context.annotation.Bean;
 
 @Bean
-McpToolProvider orderTools(ObjectMapper json, OrderService orders) throws Exception {
+ToolProvider orderTools(ObjectMapper json, OrderService orders) throws Exception {
     var input = json.readTree("""
         {
           "type": "object",
           "description": "订单查询参数。",
           "properties": {
+            "shopId": {"type": "string", "description": "店铺编号。"},
             "id": {"type": "string", "description": "业务订单编号。", "minLength": 1, "maxLength": 64}
           },
-          "required": ["id"],
+          "required": ["shopId", "id"],
           "additionalProperties": false
         }
         """);
@@ -564,31 +565,172 @@ McpToolProvider orderTools(ObjectMapper json, OrderService orders) throws Except
           "required": ["data"]
         }
         """);
-    return () -> List.of(new McpToolDefinition(
-        "order_query", "按订单编号查询当前用户可以访问的订单", input, output, true,
-        (context, args) -> orders.findVisible(context.user().getUserId(), args.get("id").asText())
-    ));
+    var tool = ToolDefinition.builder("order_query")
+        .description("按订单编号查询当前用户可以访问的订单")
+        .readOnly(true)
+        .inputSchema(input)
+        .outputSchema(output)
+        // 除 tool:order_query:invoke 外，按参数追加的权限
+        .permissions(args -> List.of(Permission.of("shop", args.path("shopId").asText(), "read")))
+        .auditFields(args -> Map.of("orderId", args.path("id").asText()))
+        // 默认的参数绑定：input 就是参数 JsonNode
+        .handler((context, input1) -> {
+            JsonNode args = (JsonNode) input1;
+            return orders.findVisible(context.accountId(), args.get("id").asText());
+        })
+        .build();
+    return () -> List.of(tool);
 }
 ```
 
-- 参数按 JSON Schema Draft 2020-12 校验，支持嵌套、数组、`$defs` / 本地 `$ref`、组合条件，不加载远程 Schema。
-- 是否拒绝未知字段由 `additionalProperties` 决定。
-- `outputSchema` 描述的是**完整的** `{"data": ..., "warning": ...}` 对象，不只是 data 部分。输出校验发生在业务执行之后，校验失败不代表业务已回滚，客户端不应自动重试写操作。
-- 也可以使用不带 outputSchema 的构造器，但 AI 就无法知道返回字段的含义。
-- 可以覆盖 `instructions(Set<String> visibleTools)`，给连接时的 [instructions](#ai-mcp-configuration-服务说明instructions) 补充一段使用说明。参数是当前令牌能看到的工具名；本 Provider 的工具一个都不可见时返回 null，避免 AI 读到讲自己用不了的工具的说明。mcp-ops、mcp-data 就是这样提供各自说明的。
+- 参数按 JSON Schema Draft 2020-12 校验，支持嵌套、数组、`$defs` / 本地 `$ref`、组合条件，不加载远程 Schema。是否拒绝未知字段由 `additionalProperties` 决定。
+- `permissions(args)` 在参数通过 Schema 校验后、执行前逐条校验；参数无法确定权限时抛 `IllegalArgumentException`，返回 INVALID_ARGUMENT。
+- `outputSchema` 描述的是**完整的** `{"data": ..., "warning": ...}` 对象，不只是 data 部分。输出校验发生在业务执行之后，校验失败时只读工具返回 UNAVAILABLE、写工具返回 OUTCOME_UNKNOWN，不代表业务已回滚。不传 outputSchema 时不校验输出，但 AI 就无法知道返回字段的含义。
+- 可以覆盖 `instructions(Set<String> visibleTools)`，给连接时的 [instructions](#ai-mcp-configuration-服务说明instructions) 补充一段使用说明。参数是当前令牌能看到的工具名；本 Provider 的工具一个都不可见时返回 null，避免 AI 读到讲自己用不了的工具的说明。`mcp-tools-data`、`mcp-tools-ops` 就是这样提供各自说明的。
+- 资源（`resources/list`、`resources/read`）用 `ResourceProvider` 注册，读取权限由 `permissions(uri)` 声明（默认 `resource:<uri>:read`），例如数据工具的表结构资源用 `data:{group}:read`。
 
-<a id="ai-mcp-tools-调用结果"></a>
-### 调用结果
+<a id="ai-mcp-tools-调用结果与错误"></a>
+### 调用结果与错误
 
 | 情况 | 返回 |
 | --- | --- |
-| 成功 | `result.structuredContent.data` 为返回值，`result.content` 同时给出 JSON 文本；审计保存失败时附带 `warning` |
-| 参数不符合 Schema、未知工具 | JSON-RPC error `-32602` |
-| 没有工具权限（scope 或 `canInvoke`） | HTTP 403，error `-32003` |
-| 业务抛异常 | `result.isError: true`。`IllegalArgumentException`、`McpException`、`IOException` 的消息会返回给 AI，其他异常只返回通用提示 |
-| 审计存储不可用 | HTTP 500，工具不会执行 |
+| 成功 | `result.structuredContent.data` 为返回值，`result.content` 同时给出 JSON 文本；审计完成状态保存失败时附带 `warning` |
+| 未知工具、缺少工具名 | JSON-RPC error `-32602` |
+| 没有工具基础权限（`tool:<name>:invoke`） | HTTP 403，error `-32003` |
+| 参数不符合 Schema、按参数追加的权限不满足、业务错误 | `result.isError: true`，`structuredContent.error` 见下 |
 
-给 AI 看的错误信息应该说明原因和下一步怎么做，不要包含内部堆栈或敏感数据。
+工具层错误的格式：
+
+```json
+{"isError": true, "structuredContent": {"error": {
+  "code": "INVALID_ARGUMENT",
+  "message": "参数不符合 inputSchema",
+  "fields": [{"path": "statements[1].sql", "reason": "只允许 INSERT / UPDATE / DELETE / MERGE 和查询"}],
+  "retryable": false,
+  "hint": "按 inputSchema 修正 fields 中列出的参数后再调用"}}}
+```
+
+| code | 含义 | 抛出方式 |
+| --- | --- | --- |
+| `INVALID_ARGUMENT` | 参数不合法，`fields` 给出字段路径 | `McpToolException.invalidArgument(path, reason)`；`IllegalArgumentException` 也会映射到它（不带字段） |
+| `PERMISSION_DENIED` | scope 不覆盖或账号没有按参数追加的权限，或业务拒绝 | `McpToolException.permissionDenied(msg)` |
+| `NOT_FOUND` | 对象不存在 | `McpToolException.notFound(msg)` |
+| `CONFLICT` | 状态冲突、requestId 已用于不同参数、预期影响行数不符（已回滚） | `McpToolException.conflict(msg)` |
+| `RATE_LIMITED` | 并发或频率超限，带 `retryAfterMs` | `McpToolException.rateLimited(msg, ms)` |
+| `UNAVAILABLE` | 操作没有执行，可以稍后重试（例如审计 begin 失败） | `McpToolException.unavailable(msg)` |
+| `OUTCOME_UNKNOWN` | 操作可能已经执行，先查询确认，不要自动重试 | `McpToolException.outcomeUnknown(msg)` |
+
+其他未预期的异常：写工具返回 OUTCOME_UNKNOWN，只读工具返回 UNAVAILABLE，消息不包含异常原文（堆栈写服务端日志）。给 AI 看的错误信息应该说明原因和下一步怎么做，不要包含内部堆栈或敏感数据。
+
+---
+
+<a id="ai-mcp-prompts"></a>
+<!-- source: doc/mcp/prompts.md -->
+<a id="ai-mcp-prompts-mcp-提示词模板"></a>
+## MCP 提示词模板
+
+[文档首页](../README.md) / [MCP](../mcp/README.md)
+
+提示词模板（MCP prompts）是服务端提供的预设提示词。客户端会把它们列成菜单（例如在 Claude 里输入 `/`），用户选一个、填几个参数，客户端就把生成的提示词发给 AI。适合把业务专家的操作步骤固化下来，例如“排查订单异常：先查订单、再查支付流水、最后给出结论”。
+
+和工具的区别：工具由 AI 自己决定何时调用；模板由用户主动选择，用来引导 AI 按固定步骤使用工具。
+
+<a id="ai-mcp-prompts-用注解注册"></a>
+### 用注解注册
+
+给 Spring Bean 的方法加 `@McpPrompt`，starter 会自动注册（与 `@McpTool` 使用同一个扫描器）：
+
+```java
+import com.yulinlin.mcp.api.annotation.McpPrompt;
+import com.yulinlin.mcp.api.annotation.McpPromptArgument;
+
+@Component
+public class OrderPrompts {
+    @McpPrompt(name = "order.diagnose", title = "排查订单异常", description = "按固定步骤排查一个订单的异常",
+               tools = {"order_query", "data.query"})
+    public String diagnose(@McpPromptArgument(description = "订单号") String orderId,
+                           @McpPromptArgument(description = "看到的现象", required = false) String symptom) {
+        return """
+            请排查订单 %s 的异常%s。
+            1. 用 order_query 查订单当前状态；
+            2. 用 data.query 查该订单的支付流水和退款记录；
+            3. 对比后给出结论和依据，任何修改都先征得我同意。
+            """.formatted(orderId, symptom == null ? "" : "（现象：" + symptom + "）");
+    }
+}
+```
+
+| `@McpPrompt` 属性 | 说明 |
+| --- | --- |
+| `name` | 模板名，1–128 位字母、数字或 `_.-`，全局唯一 |
+| `description` | 必填，显示在客户端菜单里 |
+| `title` | 可选的展示名称 |
+| `tools` | 模板引导 AI 使用的工具。调用方必须**能调用其中每个工具**，模板才会出现在列表里；工具没有注册（例如没开启对应模块）时模板也不可见 |
+
+方法签名：
+
+| 参数 | 说明 |
+| --- | --- |
+| `String` 参数（任意个） | 每个是一个模板参数，名称取 `@McpPromptArgument(name)` 或 Java 参数名（框架默认用 `-parameters` 编译） |
+| 一个 record | 每个 `String` 组件是一个模板参数，组件上同样可以加 `@McpPromptArgument` |
+| `McpCallContext` | 可选，调用方的账号、凭证和 `attributes` |
+
+模板参数都是字符串（MCP 协议规定）。没有 `@McpPromptArgument` 的参数默认必填；空白字符串视为未传。缺少必填参数或传了未声明的参数时，客户端收到 JSON-RPC `-32602`。
+
+返回值可以是 `String`（一条 user 消息）、`PromptMessage`、`List<PromptMessage>`（例如 user + assistant 的示例对话）或 `PromptResult`。签名不合法、模板重名时启动失败。
+
+<a id="ai-mcp-prompts-实现-promptprovider"></a>
+### 实现 `PromptProvider`
+
+模板需要动态生成（例如按租户读取配置）时，实现 `PromptProvider` Bean：
+
+```java
+@Component
+public class TenantPrompts implements PromptProvider {
+    public List<PromptDescriptor> list(Subject subject) {
+        return List.of(new PromptDescriptor("tenant.weekly", "租户周报", "生成本租户的周报", List.of()));
+    }
+    public boolean handles(String name) { return name.equals("tenant.weekly"); }
+    public List<String> requiredTools(String name) { return List.of("data.query"); }
+    public PromptResult get(Subject subject, String name, Map<String, String> arguments) {
+        String tenant = subject.credential().attributes().get("tenant");
+        return new PromptResult(null, List.of(PromptMessage.user("请按以下口径生成租户 " + tenant + " 的周报……")));
+    }
+}
+```
+
+`PromptProvider` 是稳定的扩展点。自己的实现可以继承 `mcp-api` test-jar 里的 `PromptProviderContract` 跑契约测试，见[扩展点](#ai-mcp-extension-契约测试)。
+
+<a id="ai-mcp-prompts-权限"></a>
+### 权限
+
+调用方要看到并获取一个模板，需要同时满足：
+
+1. `prompt:<模板名>:get` 被令牌 scope 覆盖，并且账号拥有（RBAC 权限码 `mcp:prompt:<模板名>:get`，支持 `*` 和 `|`，例如 `mcp:prompt:data.*:get`）；
+2. 模板要求的每个工具（`tools` / `requiredTools`）都已注册，并且调用方能调用（`tool:<工具名>:invoke`，同样要 scope 覆盖且账号拥有）。
+
+- 令牌 scope 为 `*` 时不收窄；`@readonly` 覆盖所有 `prompt:*:get`，但不覆盖写工具，所以引导写工具的模板（如 `data.safe_modify`）对 `@readonly` 令牌不可见。
+- 只写工具名的 scope（例如 `["data.query"]`）不包含任何模板，需要另外写上 `prompt:...:get`。
+- 模板本身不执行任何操作，AI 按模板调用工具时，每次调用仍按工具和数据权限单独授权。
+
+<a id="ai-mcp-prompts-内置模板"></a>
+### 内置模板
+
+| 模板 | 模块 | 要求的工具 | 参数 | 内容 |
+| --- | --- | --- | --- | --- |
+| `data.safe_modify` | `mcp-tools-data`（配置了 `write-groups`） | `data.schema`、`data.query`、`data.execute` | `group`、`change` | 确认表结构 → 查出并抽样受影响数据 → `dryRun=true` 预演 → 告知影响行数并等待确认 → 带 `expectAffectedRows` 正式执行 → 失败或结果未知时先核对，不自动重试 |
+| `data.analyze_table` | `mcp-tools-data` | `data.schema`、`data.query` | `group`、`table`、`question`（可选） | 确认字段含义 → 用聚合查询计算 → 数据量大时用 `data.analyze` → 结论附依据 |
+| `ops.diagnose_load` | `mcp-tools-ops`（打开 `process.enabled`） | `server_info`、`process_list` | `symptom`（可选） | 只读收集 CPU、内存、磁盘和进程信息，可以用只读命令确认；任何变更只作为建议，等用户同意 |
+
+内置模板由 `DataPrompts`、`OpsPrompts` Bean 提供，都带 `@ConditionalOnMissingBean`，可以注册同类型 Bean 替换。工具说明里仍保留关键安全规则（例如 `data.execute` 必须先预演），模板只是把完整步骤写清楚。
+
+<a id="ai-mcp-prompts-协议"></a>
+### 协议
+
+- 只有存在模板（`PromptProvider` Bean 或 `@McpPrompt` 方法）时，`initialize` / `server/discover` 才声明 `prompts` 能力，`prompts/list`、`prompts/get` 才可用；否则返回 `-32601`。
+- `prompts/list` 不分页，只返回调用方可见的模板，包含 `name`、`title`、`description`、`arguments[{name, description, required}]`。
+- `prompts/get` 的 `arguments` 必须是字符串值的对象。看不到的模板返回 HTTP 403 / `-32003`，不存在的模板或参数错误返回 `-32602`。
+- 新版协议（2026-07-28）请求头 `Mcp-Name` 必须与 `params.name` 一致，见[客户端协议](#ai-mcp-configuration-客户端协议)。
 
 ---
 
@@ -612,7 +754,7 @@ ylmcp_{keyId}_{secret}
 
 认证时先按 `keyId` 查找，再对 `secret` 计算 SHA-256，用常量时间比较。`keyId` 也用于界面展示，列表中显示为 `ylmcp_{keyId}_****`，令牌泄露时可以据此定位。明文只在签发和轮换的响应里出现一次。
 
-默认表为 `yulinlin_mcp_token`，启动时由 ORM 自动建表，数据按 `application-id` 隔离。
+令牌通过 `TokenStore` 保存。引入 `mcp-store-orm` 时默认表为 `yulinlin_mcp_token`，启动时由 ORM 自动建表，数据按 `application-id` 隔离；不引入时由应用提供 `TokenStore` Bean，见[存储](#ai-mcp-extension-存储)。
 
 <a id="ai-mcp-tokens-状态"></a>
 ### 状态
@@ -632,45 +774,56 @@ ylmcp_{keyId}_{secret}
 ```yaml
 yulinlin:
   mcp:
-    token:
-      max-ttl-days: 0            # 非管理员签发/续期的最长有效天数；0 不限（允许永久）
-      max-per-owner: 50          # 每个账号未撤销令牌上限；0 不限
-      cache-seconds: 10          # 令牌全量内存缓存的刷新间隔；0 关闭，最大 300
-      max-rotate-grace-seconds: 604800  # 轮换宽限期上限，最大 30 天
+    auth:
+      token:
+        max-ttl-days: 0            # 非管理员签发/续期的最长有效天数；0 不限（允许永久）
+        max-per-owner: 50          # 每个账号未撤销令牌上限；0 不限
+        cache-seconds: 10          # 令牌与账号快照的内存缓存刷新间隔；0 关闭，最大 300
+        max-rotate-grace-seconds: 604800  # 轮换宽限期上限，最大 30 天
 ```
 
-令牌数量通常很少，模块会把整张令牌表加载到内存，认证时不查库，不存在的 `keyId` 也不会打到数据库。每隔 `cache-seconds` 秒重新加载一次，本实例的修改会让下一次认证立即重新加载。多实例部署时，其他实例最多延迟 `cache-seconds` 才能看到禁用或撤销。需要立即生效时可以设为 0，代价是每次请求都按 `keyId` 查库。
+令牌数量通常很少，模块会把整张令牌表加载到内存，认证时不查库，不存在的 `keyId` 也不会打到数据库。每隔 `cache-seconds` 秒重新加载一次；本实例的修改会通过 `InvalidationBus` 让缓存立即失效。多实例部署时，默认的 `LocalInvalidationBus` 只通知本实例，其他实例最多延迟 `cache-seconds` 才能看到禁用或撤销；需要立即生效时提供跨实例的 `InvalidationBus`（见[扩展点](#ai-mcp-extension-一览)），或者把 `cache-seconds` 设为 0（每次请求都按 `keyId` 查库）。
 
 <a id="ai-mcp-tokens-权限规则"></a>
 ### 权限规则
 
 | 角色 | 能做什么 |
 | --- | --- |
-| 已登录用户 | 查看、签发、修改、轮换、禁用、启用、撤销、删除**自己的**令牌 |
-| `canManage` | 管理所有人的令牌；为其他账号签发；设置 `attributes`；不受 `max-ttl-days` 限制 |
+| 有 `mcp:use` 的账号 | 查看、签发、修改、轮换、禁用、启用、撤销、删除**自己的**令牌 |
+| 有 `mcp:manage` 的账号 | 管理所有人的令牌；为其他账号签发；设置 `attributes`；不受 `max-ttl-days` 限制 |
 
-- 令牌所属账号必须通过 `canUse`，签发才会成功。
-- 范围只能收窄：签发和修改时，范围里写明的工具名必须存在，并且所属账号要有 `canInvoke` 权限。每次调用时还会再次校验账号当前权限。
+- 令牌所属账号必须拥有 `mcp:use`，签发才会成功；之后每次连接也会检查所属账号当前是否仍有 `mcp:use`。
+- 范围只能收窄：签发和修改时，范围里**不含通配**的每一项权限都会校验——工具必须存在（否则 400 `未知工具`），所属账号必须拥有该权限（否则 403）。每次调用时还会按账号当前权限再校验一次。
 - 访问不属于自己的令牌时返回 404，不暴露令牌是否存在。
 
 <a id="ai-mcp-tokens-范围scope"></a>
 ### 范围（scope）
 
-| 写法 | 含义 |
-| --- | --- |
-| `*` 或省略 | 继承所属账号的全部工具权限 |
-| `echo` | 精确工具名，与 `GET /api/mcp/tools` 返回的 `name` 完全一致 |
-| `file.*` | 工具名前缀通配 |
-| `@readonly` | 所有 `readOnly=true` 的工具 |
-| `resource:...`、`prompt:...` | 预留，当前不参与判断 |
+scope 是令牌能使用的权限集合，每一项是一个 `type:id:action` 模式，与账号权限码（去掉 `mcp:` 前缀）写法相同。每段都支持 `*` 通配和 `|` 备选。
 
-最终权限为 **所属账号当前权限 ∩ 范围**。`*` 不能和其他项混用，范围不能为空。`tools/list` 和 `tools/call` 都会按范围过滤，后台命令在提交和启动进程前也会重新检查。
+| 写法 | 规范形式 | 含义 |
+| --- | --- | --- |
+| `*` 或省略 | `*` | 不收窄：继承所属账号的全部 MCP 权限。不能和其他项混用 |
+| `order_query` | `tool:order_query:invoke` | 精确工具名，与 `GET /api/mcp/tools` 返回的 `name` 一致 |
+| `order.*` | `tool:order.*:invoke` | 工具名前缀通配 |
+| `@readonly` | `@readonly` | 所有 `readOnly=true` 的工具 |
+| `tool:order_query\|order_list:invoke` | 原样 | 完整三元组，可用 `\|` 列出多个 |
+| `data:orders:read` | 原样 | 工具按参数追加的权限，例如数据源组、运维实例，见[数据工具](#ai-mcp-data-权限)、[AI 运维](#ai-mcp-ops-权限) |
+| `host:*:read` | 原样 | 任意实例的只读运维权限 |
+| `prompt:data.*:get` | 原样 | 获取提示词模板，见[提示词模板](#ai-mcp-prompts-权限) |
 
-**保存和返回的值就是上表的规范写法**，传什么读回什么。输入时也可以写带前缀的 `tool:echo`、`tool:file.*`，保存时会去掉 `tool:` 前缀，重复项会被去重。前端可以直接拿 `scope` 和 `GET /api/mcp/tools` 的 `name` 比较，不需要做任何转换：
+规则：
 
-- `["*"]`：全部工具
-- 每一项都能在工具目录里找到：可以用勾选框编辑
-- 包含 `*` 结尾的前缀、`@readonly` 或 `resource:` / `prompt:`：属于高级写法，勾选框无法完整表达
+- 一次调用需要的**每一条**权限（`tool:x:invoke` 加上工具按参数追加的权限）都必须被 scope 覆盖，并且所属账号当前拥有。只写 `order_query` 的令牌不能调用需要 `data:orders:read` 的工具参数。
+- `@readonly` 覆盖只读工具需要的全部权限（包括工具追加的权限）和所有 `prompt:*:get`，但账号本身仍须拥有。
+- 最多 256 项，不能为空数组。**保存和返回的都是规范形式**：简写会展开成 `tool:...:invoke`，重复项去重。
+- `tools/list` 只返回令牌和账号都允许调用的工具。
+
+前端用勾选框编辑 scope 时，可以直接拿 `scope` 与 `GET /api/mcp/tools` 返回的 `permission`（例如 `tool:order_query:invoke`）比较：
+
+- `["*"]`：全部
+- 每一项都等于某个工具的 `permission`：可以用勾选框编辑
+- 包含通配、`|`、`@readonly` 或非 `tool:` 的权限：属于高级写法，勾选框无法完整表达，按文本展示
 
 <a id="ai-mcp-tokens-业务属性attributes"></a>
 ### 业务属性（attributes）
@@ -685,13 +838,13 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 }
 ```
 
-也可以在调用链深处通过 `McpCallContext.current()` 获取上下文。只有 `canManage` 可以设置或修改 `attributes`，防止普通用户给自己放宽数据范围。键名限 1–64 位字母、数字或 `_.:-`，值最多 1024 字符，最多 32 项。
+只有 `mcp:manage` 可以设置或修改 `attributes`，防止普通用户给自己放宽数据范围。键名限 1–64 位字母、数字或 `_.:-`，值最多 1024 字符，最多 32 项。
 
 <a id="ai-mcp-tokens-ip-白名单与限流"></a>
 ### IP 白名单与限流
 
 - `allowedIps`：单个 IP 或 CIDR，支持 IPv4 和 IPv6，最多 32 项。空列表表示不限制。IP 取自 `request.getRemoteAddr()`，部署在反向代理后面时需要配置 `server.forward-headers-strategy`。
-- `rateLimit`：每分钟最多调用次数，0 表示不限，按单实例计数。超出时返回 429。
+- `rateLimit`：每分钟最多调用次数，0 表示不限。默认 `LocalRateLimiter` 按单实例计数，多实例共享计数时提供自己的 `RateLimiter` Bean。超出时返回 HTTP 429。
 
 <a id="ai-mcp-tokens-轮换"></a>
 ### 轮换
@@ -701,13 +854,13 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 <a id="ai-mcp-tokens-管理接口"></a>
 ### 管理接口
 
-默认前缀为 `/api/mcp`，使用网页登录身份，返回 `R` 包装。写请求必须带 `X-MCP-Action: mcp-management`，并通过 Origin 和 HTTPS 校验。令牌相关响应都设置了 `Cache-Control: no-store`。
+默认前缀为 `/api/mcp`（`yulinlin.mcp.management.path`），使用网页登录身份（`@ApiLogin`），返回 `R` 包装。所有请求都校验 Origin（与 `yulinlin.mcp.transport.allowed-origins` 一致）；写请求还必须带 `X-MCP-Action: mcp-management`。令牌相关响应都设置了 `Cache-Control: no-store`。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/mcp` | `enabled`、`manager`、`canUse` |
-| PUT | `/api/mcp` | `{"enabled":true}` 启用或暂停，要求 `canManage` |
-| GET | `/api/mcp/tools` | 当前账号有权限的工具（`name`、`description`、`readOnly`），供选择范围 |
+| GET | `/api/mcp` | `{enabled, manager, canUse}`：全局开关、当前账号是否有 `mcp:manage`、是否有 `mcp:use` |
+| PUT | `/api/mcp` | `{"enabled":true}` 打开或暂停 MCP（写入 `SettingStore`），要求 `mcp:manage` |
+| GET | `/api/mcp/tools` | 当前账号有权调用的工具 `[{name, description, readOnly, permission}]`，供选择范围 |
 | GET | `/api/mcp/credentials?owner=&status=&keyword=&page=1&size=20` | 分页列表，返回 `{items, total, page, size}`。`status` 取 `ACTIVE`、`DISABLED`、`EXPIRED`、`REVOKED`；`keyword` 模糊匹配名称或精确匹配 keyId；非管理员只能查自己的 |
 | GET | `/api/mcp/credentials/{id}` | 详情 |
 | POST | `/api/mcp/credentials` | 签发，返回 `{credential, token}`，`token` 只出现这一次 |
@@ -717,8 +870,10 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 | POST | `/api/mcp/credentials/{id}/enable` | 启用 |
 | POST | `/api/mcp/credentials/{id}/revoke` | 撤销，不可恢复 |
 | DELETE | `/api/mcp/credentials/{id}` | 物理删除，只限已撤销或已过期 |
-| GET | `/api/mcp/credentials/{id}/usage` | 该令牌最近 50 条工具调用（扫描最近 1000 条审计） |
-| GET | `/api/mcp/audit?type=manage&page=1` | 管理审计；`type=call`（默认）为工具调用审计，要求 `canManage` |
+| GET | `/api/mcp/credentials/{id}/usage` | 该令牌最近 50 条审计记录。**只有容器中有 `AuditQuery` Bean 时才注册** |
+| GET | `/api/mcp/audit?credentialId=&accountId=&tool=&from=&to=&page=1&size=50` | 审计查询，要求 `mcp:manage`。同样只在有 `AuditQuery` 时注册 |
+
+默认审计只写日志（`LogAuditSink`），没有 `AuditQuery`，所以默认没有最后两个接口。需要在页面上查审计时，把审计写进自己的存储并实现 `AuditQuery`，见[审计](#ai-mcp-extension-审计)。
 
 签发：
 
@@ -757,26 +912,14 @@ PATCH /api/mcp/credentials/{id}
 {"code": 200, "ok": true, "msg": null, "data": { ... }, "crypt": false, "timestamp": 1764036000000}
 ```
 
-**管理接口的异常由业务的全局异常处理负责**，框架不注册全局拦截器，报错格式和业务其他接口保持一致。框架只抛两类异常：
+错误分两类：
 
-- `com.yulinlin.mcp.McpException`：带 `status()`（401、403、404、409、429），`getMessage()` 是可以展示给用户的原因；
-- `IllegalArgumentException`：参数不合法，对应 400。
-
-在业务已有的 `@RestControllerAdvice` 里加两个处理方法即可。同一个类里 Spring 会优先匹配更具体的异常类型，所以不会被兜底的 `Exception` 处理（例如“系统繁忙”）盖掉：
+- `com.yulinlin.mcp.api.error.McpException`（401、403、404、409、429）：**由管理接口自己处理**，返回对应的 HTTP 状态码，`R.code` 与状态码一致，`msg` 是可以直接展示给用户的原因。
+- `IllegalArgumentException`（参数不合法）：交给业务的全局异常处理，框架不注册全局拦截器，报错格式和业务其他接口保持一致。需要在已有的 `@RestControllerAdvice` 里映射成 400：
 
 ```java
-import com.yulinlin.mcp.McpException;
-import com.yulinlin.starter.domain.R;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-    @ExceptionHandler(McpException.class)
-    public ResponseEntity<R<?>> mcp(McpException e) {
-        return ResponseEntity.status(e.status()).body(R.fail(e.status(), e.getMessage()));
-    }
-
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<R<?>> invalid(IllegalArgumentException e) {
         return ResponseEntity.badRequest().body(R.fail(400, e.getMessage()));
@@ -786,21 +929,19 @@ public class GlobalExceptionHandler {
 }
 ```
 
-如果业务的兜底处理写在另一个 `@RestControllerAdvice` 类里，并且设置了更高的 `@Order`，需要把上面两个方法放进同一个类，或者给它更高的优先级，否则仍会被兜底处理拦截。
-
-按上面映射后，HTTP 状态码和 `code` 一致，`msg` 是可以直接展示给用户的原因：
+同一个类里 Spring 会优先匹配更具体的异常类型，不会被兜底的 `Exception` 处理盖掉；如果兜底处理在另一个 `@Order` 更高的 `@RestControllerAdvice` 里，需要把这个方法放进同一个类或给它更高优先级。没有映射时，参数错误会按业务兜底处理返回（通常是 500 或“系统繁忙”）。
 
 | HTTP | 什么时候 |
 | --- | --- |
-| 400 | 参数不合法：工具名不存在、scope 写法错误、过期时间早于现在、超过 `max-ttl-days`、名称或备注过长、没有要修改的字段等 |
+| 400 | 参数不合法：工具名不存在（`未知工具: x`）、scope 写法错误或超过 256 项、过期时间早于现在、超过 `max-ttl-days`、名称超过 60 字或备注超过 255 字、没有要修改的字段等 |
 | 401 | 没有网页登录 |
-| 403 | 没有权限：所属账号没有 `canUse`，或 scope 里有它没有 `canInvoke` 权限的工具；为他人签发、设置 `attributes`、启停 MCP、看审计需要 `canManage`；缺少 `X-MCP-Action` 请求头或 Origin 校验失败 |
+| 403 | 没有权限：所属账号没有 `mcp:use`，或 scope 里有它没有的权限；为他人签发、设置 `attributes`、启停 MCP、看审计需要 `mcp:manage`；缺少 `X-MCP-Action` 请求头或 Origin 校验失败 |
 | 404 | 令牌不存在，或者不属于当前账号（不区分这两种情况） |
 | 409 | 并发修改冲突（重新读取后再改）；修改已撤销的令牌；删除还没撤销或过期的令牌 |
 | 429 | 该账号未撤销的令牌数量已达 `max-per-owner` 上限 |
 
 ```json
-{"code": 400, "ok": false, "msg": "未知工具: order_delete", "data": null}
+{"code": 403, "ok": false, "msg": "所属账号没有权限: data:orders:write", "data": null}
 ```
 
 <a id="ai-mcp-tokens-签发结果"></a>
@@ -831,7 +972,7 @@ public class GlobalExceptionHandler {
 <a id="ai-mcp-tokens-前端对接示例"></a>
 #### 前端对接示例
 
-管理接口用的是**网页登录身份**（和业务其他接口一样的登录 Token 或 Cookie），不是 MCP 令牌。写请求额外带 `X-MCP-Action: mcp-management`，并且从同源页面发出（跨域页面要把来源加进 `yulinlin.mcp.allowed-origins`）。
+管理接口用的是**网页登录身份**（和业务其他接口一样的登录 Token 或 Cookie），不是 MCP 令牌。写请求额外带 `X-MCP-Action: mcp-management`，并且从同源页面发出（跨域页面要把来源加进 `yulinlin.mcp.transport.allowed-origins`）。
 
 ```js
 // loginHeaders：业务现有的登录凭证，例如 {Authorization: 'Bearer <网页登录 token>'}
@@ -849,7 +990,7 @@ const api = (path, method = 'GET', body) => fetch('/api/mcp' + path, {
 const state = await api('');                         // {enabled, manager, canUse}
 
 // 2. 签发弹窗：列出可授权的工具，供勾选 scope
-const tools = await api('/tools');                   // [{name, description, readOnly}]
+const tools = await api('/tools');                   // [{name, description, readOnly, permission}]
 
 // 3. 签发，只展示一次明文
 const issued = await api('/credentials', 'POST', {
@@ -868,29 +1009,27 @@ await api(`/credentials/${issued.credential.id}/revoke`, 'POST');
 
 不想自己写页面时，也可以用 curl 或 Postman 按上面的接口直接签发，拿到 `token` 配到 AI 客户端里即可。
 
-<a id="ai-mcp-tokens-事件与管理审计"></a>
-### 事件与管理审计
+<a id="ai-mcp-tokens-管理操作审计"></a>
+### 管理操作审计
 
-每次签发、修改、轮换、禁用、启用、撤销、删除都会发布 Spring 事件 `McpTokenEvent`，内容包括动作、操作后的令牌、操作人、IP、变化字段（`{字段: {from, to}}`）和时间。事件里不包含 token 或 hash。
+每次签发、修改、轮换、禁用、启用、撤销、删除都会产生一个 `McpTokenEvent`（动作、操作后的令牌、操作人、IP、变化字段和时间，不含 token 或 hash），由 `TokenAuditListener` 写入 `AuditSink`：
 
-默认的 `McpTokenAuditListener` 会把事件写入管理审计，可以通过 `/api/mcp/audit?type=manage` 查看，保留周期与调用审计相同。业务也可以自己监听这个事件，用来发通知、同步到其他系统等：
+- `tool` 为 `token.<动作>`，例如 `token.issue`、`token.revoke`；
+- `accountId` 是操作人，`credentialId` 是被操作的令牌；
+- `target` 只记录 `keyId`、`ownerId`、来源 IP 和变化的字段名。
 
-```java
-@EventListener
-public void onToken(McpTokenEvent event) {
-    if (event.action() == McpTokenEvent.Action.ISSUE) notify(event.token().ownerId(), event.token().name());
-}
-```
-
-事件处理失败只记录日志，不会回滚已完成的操作。
+内容没有变化的修改不会产生审计。签发、撤销时要发通知或同步到其他系统，实现自己的 `AuditSink`（或包装默认的 `LogAuditSink`），按 `tool` 以 `token.` 开头的记录处理即可，见[审计](#ai-mcp-extension-审计)。审计写入失败只记录日志，不会回滚已完成的操作。
 
 <a id="ai-mcp-tokens-java-调用"></a>
 ### Java 调用
 
+没有管理接口（例如不引入 security）或需要在后台任务里签发时，直接调用 `McpTokenService`：
+
 ```java
 @Autowired McpTokenService tokens;
+@Autowired AccountResolver accounts;
 
-var actor = new McpTokenService.Actor(SecurityUtil.requireUser(), request.getRemoteAddr());
+var actor = new McpTokenService.Actor(accounts.load(currentUserId), request.getRemoteAddr());
 var issued = tokens.issue(actor, new McpTokenService.IssueRequest(
         "nightly-job", null, null, null, List.of("@readonly"), null, null, null));
 String token = issued.token();          // 只返回这一次
@@ -898,14 +1037,14 @@ tokens.rotate(actor, issued.credential().id(), 3600);
 tokens.revoke(actor, issued.credential().id());
 ```
 
-`Actor` 必须来自服务端认证，不能直接使用客户端提交的用户 ID。
+`IssueRequest` 参数顺序为 `name, remark, ownerId, expiresAt, scope, attributes, allowedIps, rateLimit`。`Actor` 的账号必须来自服务端认证，不能直接使用客户端提交的用户 ID。
 
 <a id="ai-mcp-tokens-扩展"></a>
 ### 扩展
 
-- 换存储：实现 `McpTokenStore`，见[令牌存储](#ai-mcp-extension-令牌存储mcptokenstore)。
+- 换存储：实现 `TokenStore`，见[存储](#ai-mcp-extension-存储)。
 - 增加 OAuth、SSO、网关签名等认证方式：实现 `McpAuthenticator`，见[认证方式](#ai-mcp-extension-认证方式mcpauthenticator)。
-- 签发、撤销时发通知或同步：监听 `McpTokenEvent`，见[监听令牌事件](#ai-mcp-extension-监听令牌事件)。
+- 多实例立即失效、共享限流：实现 `InvalidationBus`、`RateLimiter`，见[扩展点](#ai-mcp-extension-一览)。
 
 ---
 
@@ -916,9 +1055,9 @@ tokens.revoke(actor, issued.credential().id());
 
 [文档首页](../README.md) / [MCP](../mcp/README.md)
 
-业务项目引入 `mcp-ops`，打开开关并签发令牌后，外部 AI（Claude、Cursor 等）就能通过 MCP 在这台服务器上执行命令和 sh 脚本、跟进后台任务、查看和停止进程、查看服务器信息，帮你排查和运维。
+业务项目引入 `mcp-tools-ops`，打开开关并签发令牌后，外部 AI（Claude、Cursor 等）就能通过 MCP 在这台服务器上执行命令和 sh 脚本、跟进后台任务、查看和停止进程、查看服务器信息，帮你排查和运维。
 
-**执行权限等同于应用进程的系统账号，不是沙箱。** 拿到带 `command_execute` 的令牌，就等于拿到了这台机器上这个账号的 shell。开启前请先看完[安全建议](#ai-mcp-ops-安全建议)。
+**执行权限等同于应用进程的系统账号，不是沙箱。** 拿到能调用 `command_execute` 且覆盖 `host:<实例>:exec` 的令牌，就等于拿到了这台机器上这个账号的 shell。开启前请先看完[安全建议](#ai-mcp-ops-安全建议)。
 
 <a id="ai-mcp-ops-能做什么"></a>
 ### 能做什么
@@ -930,19 +1069,21 @@ tokens.revoke(actor, issued.credential().id());
 | `process.enabled` | `process_list`、`process_stop` | 查看进程的 CPU、内存、启动参数；按身份停止进程 |
 | `monitor.enabled` | `server_info` | 当前服务器 / 容器的系统、Java、CPU、内存、磁盘、网卡 |
 
+打开 `process.enabled` 后还会提供内置[提示词模板](#ai-mcp-prompts-内置模板) `ops.diagnose_load`（排查服务器负载），需要 `prompt:ops.diagnose_load:get` 权限。
+
 这些工具都通过 `tools/list` 发布了完整的输入输出 Schema 和逐字段说明，连接时的 [instructions](#ai-mcp-configuration-服务说明instructions) 里也会按令牌能用的工具自动加上使用要点，AI 不需要读本文档就能用。
 
 <a id="ai-mcp-ops-接入"></a>
 ### 接入
 
-前提：已按[快速接入](#ai-mcp-integration)完成核心模块的接入（权限策略、放行 `/mcp`、管理接口可用）。
+前提：已按[快速接入](#ai-mcp-integration)完成核心模块的接入（权限、放行 `/mcp`、管理接口可用）。
 
 1. 引入依赖：
 
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mcp-ops</artifactId>
+    <artifactId>mcp-tools-ops</artifactId>
     <version>3.0</version>
 </dependency>
 ```
@@ -954,31 +1095,53 @@ yulinlin:
   mcp:
     enabled: true
     application-id: order-service
-    instance-id: server-01          # 每台服务器必须不同，审计和任务按它区分机器
-    command:
-      enabled: true
-      shell: /bin/bash
-      default-timeout-seconds: 3600 # 0 不限时，最大 604800
-      max-concurrent: 4             # 本机同时运行的命令数
-      max-output-bytes: 8388608     # 每个任务最多保存 8 MiB 输出
-      audit-command: true           # 审计记录命令原文（默认开）
-    process:
-      enabled: true
-    monitor:
-      enabled: true
-    data-directory: ./mcp-data      # 命令输出文件目录
+    instance-id: server-01            # 每台服务器必须不同：权限、审计和任务都按它区分机器
+    tools:
+      ops:
+        command:
+          enabled: true
+          shell: /bin/bash
+          default-timeout-seconds: 3600 # 0 不限时，最大 604800
+          max-concurrent: 4             # 本机同时运行的命令数，1–256
+          max-command-bytes: 65536      # 命令原文上限
+          max-output-bytes: 8388608     # 每个任务最多保存 8 MiB 输出
+          audit-command: true           # 审计记录命令原文（默认开）
+          output-directory: mcp-data    # 输出文件目录
+          retention: 30d                # 已结束任务及其输出的保留时间
+          max-memory-tasks: 2000        # 没有 TaskStore 时内存里最多保留的任务数
+        process:
+          enabled: true
+        monitor:
+          enabled: true
 ```
 
-3. 在 `McpAccessPolicy.canInvoke` 中给运维账号开放这些工具，签发一个运维专用令牌，建议同时设置 IP 白名单：
+3. 给运维账号授予权限（RBAC 权限码，见下面的[权限](#ai-mcp-ops-权限)），再签发一个运维专用令牌，建议同时设置 IP 白名单：
 
 ```json
 POST /api/mcp/credentials
-{"name": "运维助手", "scope": ["command_execute", "task_*", "process_*", "server_info"], "allowedIps": ["10.0.0.0/8"]}
+{"name": "运维助手", "scope": ["command_execute", "task_*", "process_*", "server_info", "host:server-01:*"], "allowedIps": ["10.0.0.0/8"]}
 ```
 
-令牌范围写法见[令牌管理](#ai-mcp-tokens-范围scope)。`task_*` 是前缀通配，等价于 `task_list`、`task_get`、`task_output`、`task_cancel`。
+令牌范围写法见[令牌管理](#ai-mcp-tokens-范围scope)。`task_*` 是前缀通配，等价于 `task_list`、`task_get`、`task_output`、`task_cancel`；`host:server-01:*` 覆盖这台机器的全部运维动作。
 
 4. 在 AI 客户端里配置这台服务器：地址 `https://<这台服务器>/mcp`，请求头 `Authorization: Bearer ylmcp_...`。
+
+<a id="ai-mcp-ops-权限"></a>
+### 权限
+
+调用运维工具除了工具本身的 `tool:<工具名>:invoke`，还需要按实例（`yulinlin.mcp.instance-id`）的权限。两类权限都必须**同时被令牌 scope 覆盖且账号拥有**（账号权限码加 `mcp:` 前缀）：
+
+| 工具 | 追加的权限 | 账号权限码示例 |
+| --- | --- | --- |
+| `server_info` | `host:<实例>:read` | `mcp:host:server-01:read` |
+| `process_list` | `host:<实例>:process-read`（可以看到完整启动参数） | `mcp:host:server-01:process-read` |
+| `process_stop` | `host:<实例>:process-stop` | `mcp:host:server-01:process-stop` |
+| `command_execute`、`task_cancel` | `host:<实例>:exec` | `mcp:host:server-01:exec` |
+| `task_list`、`task_get`、`task_output` | 无 | — |
+
+- 实例段支持 `*` 和 `|`，例如 `mcp:host:*:read` 允许查看所有机器的服务器信息，`mcp:host:web-01|web-02:exec` 只允许在两台机器上执行命令。
+- `task_*` 默认只能看到、取消**当前令牌**创建的任务。查看或取消其他令牌创建的任务，需要账号有 `mcp:manage` 且令牌 scope 覆盖 `mcp:*:manage`（scope 为 `*` 时自动覆盖）。
+- 权限在每次调用时由工具链同步校验；命令开始执行后，令牌被撤销或过期不会终止已经在运行的进程，需要时用 `task_cancel` 或 `process_stop`。
 
 <a id="ai-mcp-ops-多台服务器"></a>
 ### 多台服务器
@@ -986,7 +1149,7 @@ POST /api/mcp/credentials
 **每台服务器单独配置一个 MCP 连接，直连机器，不要走负载均衡。**
 
 - 命令在接到请求的那台机器上执行。连负载均衡地址时，AI 每次调用可能落到不同机器，它不知道自己在操作哪台。
-- 任务输出只保存在执行它的机器上，`task_get` / `task_output` / `task_cancel` 必须打到同一台。
+- 任务输出只保存在执行它的机器上，`task_output` / `task_cancel` 必须打到同一台，打到其他机器返回 `CONFLICT`。
 
 在 AI 客户端里按机器命名，例如 `order-01`、`order-02`，各自指向机器的 IP 或内网域名。
 
@@ -994,20 +1157,21 @@ POST /api/mcp/credentials
 
 | 方式 | 配置 | 特点 |
 | --- | --- | --- |
-| 各自独立（默认） | MCP 数据存在每台服务器自己的数据源里 | 开箱即用；但每台都要单独签发和撤销令牌，审计分散在各台 |
-| 共享一个 MCP 小库（推荐，多台时） | 每台服务器另配一个数据源指向同一个小库，`yulinlin.mcp.group` 指向它，所有服务器用**同一个** `application-id`、**不同的** `instance-id` | 签发一次所有机器可用，撤销一次全部失效（其他实例最多延迟 `token.cache-seconds`）；审计集中，并带 `instance` 字段区分机器。业务库不受影响；这个小库不可用时各机器的 MCP 都不可用 |
+| 各自独立（默认） | MCP 数据存在每台服务器自己的数据源里 | 开箱即用；但每台都要单独签发和撤销令牌 |
+| 共享一个 MCP 小库（推荐，多台时） | 每台服务器另配一个数据源指向同一个小库，`yulinlin.mcp.store.group` 指向它，所有服务器用**同一个** `application-id`、**不同的** `instance-id` | 签发一次所有机器可用，撤销一次全部失效（其他实例最多延迟 `auth.token.cache-seconds`）；任务记录集中，`task_list` 能看到所有机器的任务并带 `instanceId`。业务库不受影响；这个小库不可用时各机器的 MCP 都不可用 |
 
 ```yaml
 # 共享 MCP 小库：每台服务器的配置（业务数据源保持原样）
 yulinlin:
   mcp:
-    application-id: ops          # 所有服务器相同，共享令牌、开关和审计
+    application-id: ops          # 所有服务器相同，共享令牌、开关和任务记录
     instance-id: order-01        # 每台不同
-    group: mcp                   # MCP 数据写到名为 mcp 的数据源
+    store:
+      group: mcp                 # MCP 数据写到名为 mcp 的数据源
 # 再声明一个名为 mcp 的数据源，所有服务器指向同一个 MySQL / PostgreSQL 库，见数据源文档
 ```
 
-数据源的声明方式见[多数据源与默认组](datasources.md#ai-datasources-routing)。
+共享令牌时，用权限码限定机器，例如只给某个账号 `mcp:host:order-01:exec`，它的令牌就只能在 order-01 上执行命令。数据源的声明方式见[多数据源与默认组](datasources.md#ai-datasources-routing)。
 
 <a id="ai-mcp-ops-后台命令"></a>
 ### 后台命令
@@ -1018,11 +1182,11 @@ yulinlin:
 
 - 默认执行器只支持 Linux，通过配置的 shell `-c` 执行，多行脚本、管道、`&&` 都可以用。工作目录必须是已存在的绝对路径，stdin 关闭，没有 PTY：交互式命令（`top`、`vim`、要求输入密码的 `sudo`）用不了，请用非交互写法，例如 `top -b -n 1`、`sudo -n`。
 - 调用会立即返回任务，从 `data.id` 获取任务 ID，再用 `task_get` / `task_output` 跟进。HTTP 断开不会取消任务。不需要加 `&` 或 `nohup`；长期运行的服务应交给 systemd。
-- `requestId` 在同一应用、同一令牌内唯一。相同编号且参数相同会返回已有任务，参数不同会返回 409 冲突。任务记录先落库再启动进程，多个实例并发提交也不会重复执行。
-- 任务提交时和进程启动前都会重新检查令牌和权限。令牌在这期间被撤销、过期或缩小范围，任务会失败，不会启动进程。已经在运行的进程不会因为令牌失效被终止。
+- 任务记录保存在 `TaskStore`（引入 `mcp-store-orm` 时为 `yulinlin_mcp_task` 表），先落库再启动进程。没有 `TaskStore` 时只保存在内存里（最多 `max-memory-tasks` 条），**应用重启后丢失**，工具说明里会写明这一点。
+- `requestId` 需要 `IdempotencyStore`（`mcp-store-orm` 提供），在同一令牌内唯一：相同编号且参数相同会返回已有任务，参数不同返回 `CONFLICT`，多个实例并发提交也只会执行一次。没有 `IdempotencyStore` 时传 `requestId` 返回 `INVALID_ARGUMENT`。
+- 超过 `max-concurrent` 时返回 `RATE_LIMITED`（带 `retryAfterMs`），这次的 `requestId` 会释放，可以用同一个编号重试。
 - 状态：`queued`、`running`、`cancelling`、`succeeded`、`failed`、`cancelled`、`timed_out`、`unknown`。应用重启后，本实例原来活跃的任务会被标为 `unknown`，不会重跑，也不会按旧 PID 杀进程。
-- 输出保存在 `data-directory/application-id/instance-id/output`。超过上限后会继续读取并丢弃，同时标记 `truncated`。`offset` 是字节偏移，要无损拼接请使用 `base64`。
-- 非管理员只能看到自己令牌提交的任务。读取输出、取消、删除必须访问任务所在的实例。
+- 输出保存在 `output-directory/application-id/instance-id/output/<任务ID>.log`。超过上限后会继续读取并丢弃，同时标记 `truncated`。`offset` 是字节偏移，要无损拼接请使用 `base64`。超过 `retention` 的已结束任务及其输出会被定期清理。
 
 | 工具 | `structuredContent.data` |
 | --- | --- |
@@ -1042,7 +1206,7 @@ yulinlin:
 <a id="ai-mcp-ops-审计"></a>
 ### 审计
 
-每次调用都会写入调用审计（`/api/mcp/audit?type=call`），运维工具额外记录：
+每次调用都会写入审计（默认 `LogAuditSink` 写到 logger `yulinlin.mcp.audit`），运维工具额外记录：
 
 | 工具 | 记录的字段 |
 | --- | --- |
@@ -1051,40 +1215,31 @@ yulinlin:
 | `task_get` / `task_output` / `task_cancel` | `taskId` |
 | `process_stop` | `pid`、`force` |
 
-命令里不要写明文密码，改用环境变量、配置文件或凭证管理工具。确实不能让命令原文进入审计时，配置 `command.audit-command: false`，审计里只记录命令长度。
-
-业务注册的 `McpAuditTargetProvider` 与这些字段互相追加，不会把它们替换掉，见[扩展点](#ai-mcp-extension-审计mcpauditservice)。
+`command_execute` 是写工具，审计开始记录写入失败时命令不会执行。命令里不要写明文密码，改用环境变量、配置文件或凭证管理工具。确实不能让命令原文进入审计时，配置 `command.audit-command: false`，审计里只记录命令长度（`commandLength`）。
 
 <a id="ai-mcp-ops-管理接口"></a>
 ### 管理接口
 
-开启命令工具后，`mcp-ops` 在管理接口前缀下注册任务接口（网页登录，返回 `R` 包装，写请求需要 `X-MCP-Action: mcp-management`）：
-
-| 方法 | 路径 | 权限 | 说明 |
-| --- | --- | --- | --- |
-| GET | `/api/mcp/tasks?page=1` | canManage | 全部任务，每页 30 条 |
-| GET | `/api/mcp/tasks/{id}` | canManage | 任务详情 |
-| GET | `/api/mcp/tasks/{id}/output?offset=0` | canManage | 按字节偏移读取输出，每次最多 64 KiB |
-| POST | `/api/mcp/tasks/{id}/cancel` | canManage + `canInvoke(user,"task_cancel")` | 取消任务 |
-| DELETE | `/api/mcp/tasks/{id}` | canManage | 删除已结束的任务及其输出 |
-
-没开命令工具时这些接口不存在（404）。
+`mcp-tools-ops` 不注册 REST 管理接口（旧版 `mcp-ops` 的 `/api/mcp/tasks` 已移除）。管理员查看、取消所有任务时，用带 `mcp:*:manage` 的令牌调用 `task_*` 工具；需要页面时，业务可以直接调用 `CommandTasks` Bean（`list`、`get`、`output`、`cancel`）自己暴露接口，并自行做登录和权限校验。
 
 <a id="ai-mcp-ops-安全建议"></a>
 ### 安全建议
 
 - **用专门的系统账号运行应用**，不要用 root。需要提权的操作在 sudoers 里按命令白名单放开，并加 `NOPASSWD`，AI 用 `sudo -n` 调用。
-- **令牌单独签发、范围最小**：运维令牌和业务令牌分开；只需要看日志、看状态时，不要给 `command_execute`，只给 `server_info`、`process_list`、`task_*`。
+- **令牌单独签发、范围最小**：运维令牌和业务令牌分开；只需要看日志、看状态时，不要给 `command_execute` 和 `host:*:exec`，只给 `server_info`、`process_list`、`task_*` 和对应的 `host:<实例>:read|process-read`。
+- **按机器授权**：账号权限码写具体实例（`mcp:host:order-01:exec`），不要随手给 `mcp:host:*:exec`。
 - **加 IP 白名单**（`allowedIps`），并设置过期时间，定期轮换。
-- **只在需要的机器上打开开关**：引入了 `mcp-ops` 但没打开 `command.enabled` 的机器不会注册命令工具。
+- **只在需要的机器上打开开关**：引入了 `mcp-tools-ops` 但没打开 `command.enabled` 的机器不会注册命令工具。
 - 让 AI 执行变更前先说明要做什么并等你确认；工具说明里已经要求变更类命令带 `requestId` 防止重复执行。
 
 <a id="ai-mcp-ops-常见问题"></a>
 ### 常见问题
 
-**AI 说找不到 `command_execute`**：检查是否引入了 `mcp-ops`、是否打开 `command.enabled`、令牌 scope 和 `canInvoke` 是否包含它。
+**AI 说找不到 `command_execute`**：检查是否引入了 `mcp-tools-ops`、是否打开 `tools.ops.command.enabled`，令牌 scope 和账号权限是否包含 `tool:command_execute:invoke`。
 
-**`task_get` 说任务不存在**：任务只能在执行它的机器上查看，确认 AI 连接的是同一台机器，没有经过负载均衡。
+**调用返回权限不足（`PERMISSION_DENIED` 或 HTTP 403）**：除了工具权限，还需要 `host:<实例>:exec` 等实例权限，令牌 scope 和账号权限码都要有，见[权限](#ai-mcp-ops-权限)。
+
+**`task_get` 说任务不存在**：没有共享 `TaskStore` 时任务只能在执行它的机器上查看；没有 `TaskStore` 时重启后任务会丢失。也确认任务是当前令牌创建的，查看其他令牌的任务需要 `mcp:manage`。
 
 **命令一直卡住**：多半是在等交互输入（如 `sudo` 要密码、`apt` 等确认）。改用非交互参数（`sudo -n`、`apt-get -y`），并设置 `timeoutSeconds`。
 
@@ -1097,7 +1252,7 @@ yulinlin:
 
 [文档首页](../README.md) / [MCP](../mcp/README.md)
 
-让外部 AI 读取项目里的业务数据（JDBC 数据库、Elasticsearch），在事务里修改 JDBC 数据，或者在服务端沙箱里跑 JavaScript 做复杂分析。默认关闭，配置了 `yulinlin.mcp.data.read` 或 `write` 才会注册工具。
+让外部 AI 读取项目里的业务数据（JDBC 数据库、Elasticsearch），在事务里修改 JDBC 数据，或者在服务端沙箱里跑 JavaScript 做复杂分析。默认关闭，配置了 `yulinlin.mcp.tools.data.groups` 才会注册工具。
 
 所有操作都走框架自己的 `RouteSession` 和原生命令 `CommandNode`，与业务代码使用同一套数据源、路由、过滤器、执行日志和编解码，不会绕开框架另开连接。
 
@@ -1106,11 +1261,11 @@ yulinlin:
 
 | 工具 | 所在模块 | 用途 |
 | --- | --- | --- |
-| `data.sources` | `mcp` | 列出可以访问的数据源：组名、类型（jdbc / elasticsearch）、是否可写、数据库产品 |
-| `data.schema` | `mcp` | 查看表 / 索引，以及字段、类型、注释和主键 |
-| `data.query` | `mcp` | 执行一条只读查询：SQL，或 ES 的 JSON 命令 |
-| `data.execute` | `mcp` | 在一个 JDBC 事务里执行多条语句（写入和查询），支持预演。配置了 `write` 才注册 |
-| `data.analyze` | `mcp-script`（可选） | 服务端 JavaScript 沙箱：查询（可跨数据源）→ 加工 →（可选）写回 JDBC，只把结论返回给 AI |
+| `data.sources` | `mcp-tools-data` | 列出有读权限的数据源：组名、类型（jdbc / elasticsearch）、是否可写、数据库产品 |
+| `data.schema` | `mcp-tools-data` | 查看表 / 索引，以及字段、类型、注释和主键 |
+| `data.query` | `mcp-tools-data` | 执行一条只读查询：SQL，或 ES 的 JSON 命令 |
+| `data.execute` | `mcp-tools-data` | 在一个 JDBC 事务里执行多条语句（写入和查询），支持预演。配置了 `write-groups` 才注册 |
+| `data.analyze` | `mcp-tools-script`（可选） | 服务端 JavaScript 沙箱：查询（可跨数据源）→ 加工 →（可选）写回 JDBC，只把结论返回给 AI |
 
 只有固定的几种查询时，不需要开放这些工具，直接写 `@McpTool` 方法更安全，见[业务工具](#ai-mcp-tools)。
 
@@ -1122,10 +1277,10 @@ yulinlin:
 1. `data.sources`：拿到组名、类型（jdbc / elasticsearch）、是否可写、数据库产品（决定 SQL 方言）。
 2. `data.schema`：确认表 / 索引名和字段含义，不要猜。
 3. `data.query`：小结果直接查；`truncated: true` 时改用聚合或加条件。
-4. 数据量大、要跨表跨库计算：`data.analyze`（需要 mcp-script）。
+4. 数据量大、要跨表跨库计算：`data.analyze`（需要 `mcp-tools-script`）。
 5. 改数据：`data.execute` 先 `dryRun: true` 预演 → 把影响行数告诉用户并确认 → `dryRun: false` 并带上 `expectAffectedRows` 正式执行。
 
-工具自身的 description 里已经写了这些规则，上面的顺序也是 AI 实际看到的约束。
+工具自身的 description 里已经写了这些规则，上面的顺序也是 AI 实际看到的约束。用户也可以在客户端选择内置[提示词模板](#ai-mcp-prompts-内置模板) `data.safe_modify`（安全修改数据）、`data.analyze_table`（分析表数据），让 AI 按完整步骤执行（需要 `prompt:data.*:get` 权限）。表结构也以 MCP 资源的形式提供：`data://{group}/schema`（表 / 索引清单）和 `data://{group}/schema/{table}`（字段），支持资源的客户端可以直接引用。
 
 <a id="ai-mcp-data-接入"></a>
 ### 接入
@@ -1137,7 +1292,7 @@ yulinlin:
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mcp-data</artifactId>
+    <artifactId>mcp-tools-data</artifactId>
     <version>3.0</version>
 </dependency>
 ```
@@ -1150,38 +1305,60 @@ yulinlin:
   mcp:
     enabled: true
     application-id: my-service
-    data:
-      read: ["*"]          # 可读的数据源组；"*" 表示项目里全部 JDBC / ES 数据源
-      write: [biz]         # 可选，可写的组（仅 JDBC），开放 data.execute；写组自动可读
-      max-rows: 1000       # 可选，单次查询返回给 AI 的最大行数，默认 1000，最大 100000
-      timeout-seconds: 30  # 可选，单次调用总时长，默认 30，最大 3600
-      script-row-budget: 200000  # 可选，data.analyze 脚本内所有查询合计最多读取的行数，默认 20 万
+    tools:
+      data:
+        groups: ["*"]            # 对 AI 可见的数据源组；"*" 表示项目里全部 JDBC / ES 数据源
+        write-groups: [biz]      # 可选，可写的组（仅 JDBC），开放 data.execute；写组自动可见
+        max-rows: 1000           # 可选，data.query 单次最多返回的行数
+        timeout: 30s             # 可选，单次调用总时长（含事务）
+        max-concurrency: 8       # 可选，同时执行的数据工具调用数，超出返回 RATE_LIMITED
+        request-id-retention: 7d # 可选，requestId 幂等记录保留时长（需要 IdempotencyStore）
+      script:
+        row-budget: 200000       # 可选，data.analyze 脚本内所有查询合计最多读取的行数
 ```
 
-只开放部分数据源时写组名：`read: [report, search-es]`。
+只开放部分数据源时写组名：`groups: [report, search-es]`。
 
-4. 需要服务端分析时，再引入可选模块（引入即启用 `data.analyze`，它依赖 `mcp-data`）：
+4. 需要服务端分析时，再引入可选模块（引入即启用 `data.analyze`，它依赖 `mcp-tools-data`）：
 
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mcp-script</artifactId>
+    <artifactId>mcp-tools-script</artifactId>
     <version>3.0</version>
 </dependency>
 ```
 
-5. 在 `McpAccessPolicy.canInvoke` 中给对应账号开放这些工具名，并签发带相应范围的令牌，例如：
-
-| 使用者 | 令牌范围 |
-| --- | --- |
-| 数据分析助手 | `["data.sources", "data.schema", "data.query", "data.analyze"]`，或 `["@readonly"]`（没有 `write` 时 `data.analyze` 也是只读工具） |
-| 运维 / 开发 | `["data.*"]` |
+5. 授予权限并签发令牌，见下面的[权限](#ai-mcp-data-权限)。
 
 启动校验：
 
-- `read`、`write` 中写明的组必须存在，类型必须是 JDBC（MySQL、PostgreSQL、H2、SQLite 等）或 Elasticsearch，否则启动失败。`"*"` 会跳过不支持的数据源类型。
-- `write` 只能写 JDBC 组，不支持 `*`。
-- 引入了 `mcp-data` 但没有配置 `read` 和 `write` 时，不注册任何数据工具。
+- `groups`、`write-groups` 中写明的组必须存在，类型必须是 JDBC（MySQL、PostgreSQL、H2、SQLite 等）或 Elasticsearch，否则启动失败。`"*"` 会跳过不支持的数据源类型。
+- `write-groups` 只能写 JDBC 组，不支持 `*`。
+- 引入了 `mcp-tools-data` 但没有配置 `groups` 和 `write-groups` 时，不注册任何数据工具。
+
+<a id="ai-mcp-data-权限"></a>
+### 权限
+
+`groups` / `write-groups` 只是上限。调用方还需要按数据源组的权限，**令牌 scope 覆盖且账号拥有**（账号权限码加 `mcp:` 前缀）：
+
+| 工具 / 资源 | 需要的权限（除 `tool:<工具名>:invoke` 外） |
+| --- | --- |
+| `data.sources` | 无；只列出有 `data:<组>:read` 的组，`writable` 表示该组可写且有 `data:<组>:write` |
+| `data.schema`、`data.query`、资源 `data://<组>/schema...` | `data:<组>:read` |
+| `data.execute` | `data:<组>:write` |
+| `data.analyze` | `groups` 里每个组的 `data:<组>:read`；传 `writeGroup` 时另需该组的 `data:<组>:read` 和 `data:<组>:write` |
+
+账号权限码示例：
+
+| 使用者 | 账号权限码 | 令牌范围 |
+| --- | --- | --- |
+| 数据分析助手 | `mcp:use`、`mcp:tool:data.*:invoke`、`mcp:data:report\|search:read` | `["@readonly"]`，或 `["data.sources", "data.schema", "data.query", "data.analyze", "data:report\|search:read"]` |
+| 运维 / 开发 | `mcp:use`、`mcp:tool:data.*:invoke`、`mcp:data:*:read`、`mcp:data:biz:write` | `["data.*", "data:*:read", "data:biz:write"]` |
+
+- `@readonly` 覆盖只读工具需要的全部权限（包括 `data:<组>:read`），但账号本身仍须拥有。
+- 配置了 `write-groups` 时 `data.analyze` 是写工具，`@readonly` 不覆盖它，需要在 scope 里写明工具和数据权限。
+- 只写工具名（例如 `["data.query"]`）的令牌没有任何数据组权限，调用会被拒绝（`PERMISSION_DENIED` / HTTP 403）。
 
 <a id="ai-mcp-data-安全机制"></a>
 ### 安全机制
@@ -1194,7 +1371,7 @@ yulinlin:
 | 一律拒绝 | DDL、事务控制、SET、USE、多条语句、`${}` 文本替换、字符串或注释里的 `#{`；读写服务器文件、跨库连接、`sleep` 类函数 | 不能用 `*` / `_all` 查询全部索引 | 同 JDBC 读 |
 | 超时 | 事务超时：每条语句按剩余时间设置 JDBC 查询超时 | 往命令里加 `timeout`（服务端超时） | 事务超时 |
 | 行数 | `CommandNode.maxRows`：驱动层最多读 `max-rows + 1` 行，超出截断并标记 | 改写 `size`，超出截断并标记 | — |
-| 审计 | 记录数据源组和命令开头（参数值不记录） | 同左 | 同左，另记录 dryRun、expectAffectedRows、requestId；提交后写一条 INFO 日志 |
+| 审计 | 记录数据源组和命令开头（参数值不记录） | 同左 | 同左，另记录 dryRun、expectAffectedRows、requestId；写工具审计开始记录失败时不执行 |
 
 另外：
 
@@ -1202,7 +1379,7 @@ yulinlin:
 - 业务注册的查询 / 写入过滤器同样作用于 AI 的请求。
 - 写事务进行中读取其他 JDBC 组时，该组登记到同一个框架事务（[多数据源事务](relations.md#ai-relations-transactions-多数据源)）；ES 没有事务，直接查询。
 - 写入提交后，会清空 ORM 查询缓存（因为无法推断改了哪些表）。
-- 同时执行的数据工具调用最多 8 个，超出返回 429。
+- 同时执行的数据工具调用最多 `max-concurrency` 个（默认 8），超出返回 `RATE_LIMITED`。
 
 语句检查依据文本规则，挡不住所有情况。生产环境请务必使用只读账号，并在数据库上配置语句超时（PostgreSQL 的 `statement_timeout`、MySQL 的 `max_execution_time`）。
 
@@ -1323,19 +1500,20 @@ ES 命令的完整写法见 [Elasticsearch 原生查询命令](datasources.md#ai
 | `dryRun: false` | 正式执行，**必须**同时传 `expectAffectedRows` |
 | `expectAffectedRows: N` | 写语句的影响行数合计必须等于 N，不一致就整体回滚并报错“预期 N 行，实际 M 行” |
 | `expectAffectedRows: -1` | 调用方声明无法预估。不比对行数直接提交，返回结果带 `warning`，审计中可以筛出 |
-| `requestId` | 可选。同一令牌内同一编号只执行一次，重复提交会直接返回首次结果并带上 `replayed: true`。同一编号对应不同语句会返回 409。执行失败会释放编号，可以重试。只对正式执行生效，保留 `retention-days` 天 |
+| `requestId` | 可选。同一令牌内同一编号只执行一次，重复提交会直接返回首次结果并带上 `replayed: true`。同一编号对应不同语句返回 `CONFLICT`。执行失败会释放编号，可以重试。只对正式执行生效，保留 `request-id-retention`（默认 7 天）。需要 `IdempotencyStore`（`mcp-store-orm` 提供），没有时工具不提供这个参数 |
 
 工具说明中已经要求 AI 按以下流程操作：先预演，把影响行数告诉用户并确认，再带上预期行数正式执行。
 
 <a id="ai-mcp-data-data-analyze"></a>
-<a id="ai-mcp-data-dataanalyzemcp-script"></a>
-### data.analyze（mcp-script）
+<a id="ai-mcp-data-dataanalyzemcp-tools-script"></a>
+### data.analyze（mcp-tools-script）
 
 AI 写一段 JavaScript，在服务端沙箱中执行，只把 `return` 的结果返回。适合数据量大、需要跨表或跨数据源关联、分组排名、去重或精确计算，以及“查出来、算一下、再写回去”的场景。
 
 ```json
 {"name": "data.analyze", "arguments": {
   "script": "...",
+  "groups": ["biz", "search"],
   "writeGroup": "biz",
   "dryRun": true,
   "expectAffectedRows": 312,
@@ -1346,7 +1524,8 @@ AI 写一段 JavaScript，在服务端沙箱中执行，只把 `return` 的结�
 | 参数 | 说明 |
 | --- | --- |
 | `script` | 脚本正文，最长 64 KB，最后用 `return` 返回结果 |
-| `writeGroup` | 不传就是纯分析，不能调用 `execute`。传了以后，整个脚本在这个 JDBC 组的一个事务里执行，并且**调用方还需要 `data.execute` 权限**（令牌范围和 `canInvoke` 都要满足）。只在配置了 `write` 时出现 |
+| `groups` | 必填。脚本要读取的数据源组，需要每个组的 `data:<组>:read`；脚本只能访问这里声明的组和 `writeGroup` |
+| `writeGroup` | 不传就是纯分析，不能调用 `execute`。传了以后，整个脚本在这个 JDBC 组的一个事务里执行，需要该组的 `data:<组>:write`。只在配置了 `write-groups` 时出现 |
 | `dryRun`、`expectAffectedRows`、`requestId` | 与 data.execute 相同。传了 `writeGroup` 时必须明确给出 `dryRun` |
 
 <a id="ai-mcp-data-脚本-api"></a>
@@ -1400,8 +1579,8 @@ return {checked: rows.length, changed: changes.length};
 | 项 | 限制 |
 | --- | --- |
 | 隔离 | GraalJS `SandboxPolicy.CONSTRAINED`：不能访问 Java 类、文件、网络、线程和本地代码，没有 `require` / `import`。数据以 JSON 进出沙箱，不暴露任何 Java 对象 |
-| 时长 | `timeout-seconds`，到时强制终止沙箱并回滚 |
-| 读取行数 | 所有查询合计最多 `script-row-budget` 行（默认 200,000），超出报错（不截断，避免基于不完整数据得出错误结论）。每次 `query` 的结果会整批放进内存（Java 行、JSON、JS 对象各一份），调大前按「行数 × 列数 × 最多 8 个并发调用」评估堆内存 |
+| 时长 | `tools.data.timeout`，到时强制终止沙箱并回滚 |
+| 读取行数 | 所有查询合计最多 `tools.script.row-budget` 行（默认 200,000），超出报错（不截断，避免基于不完整数据得出错误结论）。每次 `query` 的结果会整批放进内存（Java 行、JSON、JS 对象各一份），调大前按「行数 × 列数 × `max-concurrency` 个并发调用」评估堆内存 |
 | 结果大小 | `return` 的值序列化后最多 1 MB |
 | 依赖 | `org.graalvm.polyglot:polyglot` + `org.graalvm.polyglot:js` 25.2.4（MIT / UPL 许可）。在普通 OpenJDK 上以解释模式运行，启动时不会输出解释模式警告 |
 
@@ -1412,9 +1591,11 @@ return {checked: rows.length, changed: changes.length};
 
 **AI 查不到某张表 / 索引**：检查只读账号的权限；`data.schema` 只列出 JDBC 连接默认 schema 下的表，ES 不列出隐藏索引。
 
-**AI 总是用截断的数据下结论**：工具说明已经要求 AI 遇到 `truncated: true` 时改用聚合查询。数据量大的分析请引入 `mcp-script`，用 `data.analyze` 在服务端完成计算。
+**AI 总是用截断的数据下结论**：工具说明已经要求 AI 遇到 `truncated: true` 时改用聚合查询。数据量大的分析请引入 `mcp-tools-script`，用 `data.analyze` 在服务端完成计算。
 
-**`data.analyze` 是只读工具吗**：配置了 `write` 时，`data.analyze` 被标记为非只读工具，范围为 `@readonly` 的令牌拿不到它，需要在范围里明确写上 `data.analyze`。
+**`data.analyze` 是只读工具吗**：配置了 `write-groups` 时，`data.analyze` 被标记为非只读工具，范围为 `@readonly` 的令牌拿不到它，需要在范围里明确写上 `data.analyze` 和对应的 `data:<组>:read`。
+
+**调用返回 `PERMISSION_DENIED`**：令牌 scope 和账号权限码都要包含 `data:<组>:read`（写入为 `write`），只授予工具权限不够，见[权限](#ai-mcp-data-权限)。
 
 **写入后业务查询看到的还是旧数据**：模块已在提交后清空 ORM 查询缓存。如果业务还有自己的缓存（例如 Redis 业务缓存），需要业务自行处理。
 
@@ -1424,8 +1605,8 @@ return {checked: rows.length, changed: changes.length};
 
 <a id="ai-mcp-configuration"></a>
 <!-- source: doc/mcp/configuration.md -->
-<a id="ai-mcp-configuration-mcp-配置与系统工具"></a>
-## MCP 配置与系统工具
+<a id="ai-mcp-configuration-mcp-配置与协议"></a>
+## MCP 配置与协议
 
 [文档首页](../README.md) / [MCP](../mcp/README.md)
 
@@ -1436,72 +1617,92 @@ return {checked: rows.length, changed: changes.length};
 yulinlin:
   mcp:
     enabled: false                 # 默认不装配任何 MCP Bean
-    application-id: my-service     # 开启时必填；稳定的应用标识
+    application-id: my-service     # 开启时必填；稳定的应用标识，1–64 位字母、数字、_、-
     instance-id: local             # 同时运行的多个副本必须不同；同一副本重启保持不变
-    group: h2                      # 存放 MCP 自身数据的 JDBC 数据源组；单数据源可省略，多数据源必填
-    path: /mcp                     # 外部客户端入口
-    management-path: /api/mcp      # 网页管理接口前缀
-    allow-insecure: true           # 允许 HTTP；false 时非本机请求必须 HTTPS
-    allowed-origins: []            # 默认只接受同源 Origin；不带 Origin 的非浏览器请求不受影响
-    max-request-bytes: 4194304     # 单次请求上限，默认 4 MiB，范围 1 B～64 MiB
-    data-directory: ./mcp-data     # 命令输出文件目录
-    retention-days: 30             # 审计保留天数
-    instructions:                  # 连接时返回给模型的服务说明；不配时按令牌可用的工具组自动生成，最长 8000 字符
-    token:
-      max-ttl-days: 0              # 非管理员签发/续期的最长天数，0 不限
-      max-per-owner: 50            # 每个账号未撤销令牌的上限，0 不限
-      cache-seconds: 10            # 令牌全量内存缓存刷新间隔，0 关闭，最大 300
-      max-rotate-grace-seconds: 604800  # 轮换宽限期上限，最大 30 天
-    data:                          # 数据工具，需要引入 mcp-data，配置了 read 或 write 才启用，见 data.md
-      read: ["*"]                  # 可读的数据源组，"*" 为全部 JDBC / ES 数据源
-      write: []                    # 可写的 JDBC 组，开放 data.execute
-      max-rows: 1000               # 单次查询返回给 AI 的最大行数，最大 100000
-      timeout-seconds: 30          # 单次调用总时长（JDBC 事务超时 / ES 服务端超时），最大 3600
-      script-row-budget: 200000    # data.analyze 脚本内所有查询合计最多读取的行数，调大前评估内存
-    command:                       # 以下 command / process / monitor 需要引入 mcp-ops，见 ops.md
-      enabled: false
-      shell: /bin/bash
-      max-concurrent: 4            # 每个实例的并发命令数
-      max-command-bytes: 65536
-      default-timeout-seconds: 3600 # 0 不限时，最大 604800
-      max-output-bytes: 8388608    # 每个任务最多保存 8 MiB 输出
-      audit-command: true          # 审计记录命令原文（最多 512 字符）；false 时只记录长度
-    process:
-      enabled: false
-    monitor:
-      enabled: false
+    instructions:                  # 连接时返回给模型的服务说明；不配时按令牌可用的工具自动生成，最长 8000 字符
+    transport:
+      path: /mcp                   # 外部客户端入口
+      allowed-origins: []          # 默认只接受同源 Origin；不带 Origin 的非浏览器请求不受影响。管理接口共用这份配置
+      max-request-bytes: 4MB       # 单次请求上限，范围 1B～64MB
+      require-https: false         # true 时非本机请求必须 HTTPS；内网管理系统可以保持 false
+    auth:
+      token:
+        max-ttl-days: 0            # 非管理员签发/续期的最长天数，0 不限
+        max-per-owner: 50          # 每个账号未撤销令牌的上限，0 不限
+        cache-seconds: 10          # 令牌与账号快照的内存缓存刷新间隔，0 关闭，最大 300
+        max-rotate-grace-seconds: 604800  # 轮换宽限期上限，最大 30 天
+      oauth:                       # 预留（第 4 阶段），当前不生效
+        issuer:
+        audience:
+    management:
+      path: /api/mcp               # 网页管理接口前缀
+    store:                         # 需要 mcp-store-orm
+      group:                       # 存放 MCP 自身数据的 JDBC 数据源组；单数据源可省略，多数据源必填
+    tools:
+      data:                        # 需要 mcp-tools-data，配置了 groups 才启用，见 data.md
+        groups: []                 # 对 AI 可见的数据源组，"*" 为全部 JDBC / ES 数据源
+        write-groups: []           # 可写的 JDBC 组，开放 data.execute
+        max-rows: 1000             # data.query 单次最多返回的行数
+        timeout: 30s               # 单次调用总时长（JDBC 事务超时 / ES 服务端超时）
+        max-concurrency: 8         # 同时执行的数据工具调用数
+        request-id-retention: 7d   # requestId 幂等记录保留时长
+      script:                      # 需要 mcp-tools-script
+        row-budget: 200000         # data.analyze 脚本内所有查询合计最多读取的行数，调大前评估内存
+      ops:                         # 需要 mcp-tools-ops，三个开关默认关闭，见 ops.md
+        command:
+          enabled: false
+          shell: /bin/bash
+          max-concurrent: 4        # 每个实例的并发命令数
+          max-command-bytes: 65536
+          default-timeout-seconds: 3600 # 0 不限时，最大 604800
+          max-output-bytes: 8388608     # 每个任务最多保存 8 MiB 输出
+          audit-command: true      # 审计记录命令原文（最多 512 字符）；false 时只记录长度
+          output-directory: mcp-data
+          retention: 30d           # 已结束任务及其输出的保留时间
+          max-memory-tasks: 2000   # 没有 TaskStore 时内存中最多保留的任务数
+        process:
+          enabled: false
+        monitor:
+          enabled: false
 ```
 
-- `application-id`、`instance-id` 只允许 1～64 位字母、数字、`_`、`-`，不合法会启动失败。
-- `path` 和 `management-path` 不能相同；和已有 Controller 路径冲突时 Spring MVC 会启动报错。
+- 属性带校验，不合法（例如 `application-id` 含空格、`instructions` 超长、`max-request-bytes` 越界）会启动失败。
+- `transport.path` 和 `management.path` 不能相同；和已有 Controller 路径冲突时 Spring MVC 会启动报错。
 - 部署在反向代理后面时，由应用配置可信代理（如 `server.forward-headers-strategy`），以恢复正确的 scheme、host 和客户端 IP。模块不会自行信任客户端传来的转发头。
 
 <a id="ai-mcp-configuration-数据存储"></a>
 #### 数据存储
 
-| 表 | 内容 | 隔离 |
-| --- | --- | --- |
-| `yulinlin_mcp_record` | 运行开关、后台任务、调用审计、管理审计、数据写入（`data.execute` / `data.analyze`）的幂等记录（JSON 记录） | key 前缀为 `application-id` |
-| `yulinlin_mcp_token` | 令牌，只存 secret 的 SHA-256 | `application_id` 列 |
+引入 `mcp-store-orm` 时，下列表在启动时由 ORM `initializeSchema` 创建，遵循数据源自身的建表或校验策略，所有数据按 `application-id` 隔离：
 
-两张表都在启动时由 ORM `initializeSchema` 创建，遵循数据源自身的建表或校验策略，不需要额外配置实体扫描。同一应用的多个实例共享令牌、开关和任务元数据，但输出文件和进程控制归属于各自实例。这不是分布式任务调度器。
+| 表 | SPI | 内容 |
+| --- | --- | --- |
+| `yulinlin_mcp_token` | `TokenStore` | 令牌，只存 secret 的 SHA-256 |
+| `yulinlin_mcp_setting` | `SettingStore` | 全局开关等设置 |
+| `yulinlin_mcp_idempotency` | `IdempotencyStore` | 写工具 `requestId` 的幂等记录（`data.execute`、`data.analyze`、`command_execute`） |
+| `yulinlin_mcp_task` | `TaskStore` | 后台任务（`command_execute`） |
+
+**调用审计不落库**：默认 `LogAuditSink` 把每次调用写成一行 JSON，输出到 logger `yulinlin.mcp.audit`，由应用的日志系统收集和保留。需要入库或查询时提供自己的 `AuditSink` / `AuditQuery`，见[审计](#ai-mcp-extension-审计)。
+
+同一应用的多个实例共享令牌、开关和任务元数据，但输出文件和进程控制归属于各自实例。这不是分布式任务调度器。不引入 `mcp-store-orm` 时，各 SPI 由应用提供，见[存储](#ai-mcp-extension-存储)。
 
 <a id="ai-mcp-configuration-管理接口"></a>
 ### 管理接口
 
-接口使用网页登录身份，返回框架的 `R` 包装。令牌相关接口见[令牌管理](#ai-mcp-tokens-管理接口)。
+接口使用网页登录身份，返回框架的 `R` 包装，完整列表见[令牌管理](#ai-mcp-tokens-管理接口)。
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/api/mcp` | 登录 | 返回 `enabled`、`manager`、`canUse` |
-| PUT | `/api/mcp` | canManage | `{"enabled":true}` 启用或暂停 MCP |
+| PUT | `/api/mcp` | `mcp:manage` | `{"enabled":true}` 启用或暂停 MCP |
 | GET | `/api/mcp/tools` | 登录 | 当前账号有权限的工具目录 |
-| GET | `/api/mcp/audit?type=call&page=1` | canManage | `call` 为工具调用审计，`manage` 为令牌管理审计；每页 50 条 |
+| GET | `/api/mcp/audit` | `mcp:manage` | 审计查询，只在有 `AuditQuery` Bean 时注册 |
+| `*` | `/api/mcp/credentials/**` | 登录 / `mcp:manage` | 令牌管理 |
 
-- 所有写请求必须带 `X-MCP-Action: mcp-management`，并通过 Origin 和 HTTPS 校验。这个请求头只是防跨站标识，不是登录凭证。
+- 注册条件：引入了 `security`、`starter`（`R`）、`spring-webmvc`，并且容器里有 `ISecurityManager` Bean。缺任何一项都不注册管理接口，`/mcp` 照常工作。
+- 所有请求都校验 Origin（同源或 `transport.allowed-origins`）；写请求必须带 `X-MCP-Action: mcp-management`。这个请求头只是防跨站标识，不是登录凭证。管理接口不要求 HTTPS。
 - MCP 令牌**不能**用来访问管理接口。
-- 命令任务的管理接口（`/api/mcp/tasks`）由 `mcp-ops` 提供，见 [AI 运维](#ai-mcp-ops-管理接口)。
-- 管理接口的报错（`McpException`、`IllegalArgumentException`）交给业务的全局异常处理，映射方法见[令牌管理](#ai-mcp-tokens-response-format)。`/mcp` 协议入口不受影响，它在自己的 Controller 里处理异常，始终返回协议要求的状态码（如 401 + `WWW-Authenticate: Bearer`）。
+- `McpException`（401/403/404/409/429）由管理接口自己转换成带状态码的 `R`；`IllegalArgumentException` 交给业务的全局异常处理，映射方法见[令牌管理](#ai-mcp-tokens-response-format)。`/mcp` 协议入口不受影响，它自己处理异常，始终返回协议要求的状态码（如 401 + `WWW-Authenticate: Bearer`）。
 - Origin 被拒绝时会记录一条 WARN 日志，包含 `Origin`、`serverName`、`serverPort`、`scheme`，用来排查代理配置。日志不会记录 Authorization。
 
 <a id="ai-mcp-configuration-服务说明instructions"></a>
@@ -1509,7 +1710,7 @@ yulinlin:
 
 客户端连接时会先调用 `initialize`，返回里的 `instructions` 会被客户端放进模型上下文，是 AI 最先看到的一段说明，不需要 AI 知道任何额外接口。
 
-- **不配置**：由三部分自动拼成：通用开头（应用名、可用工具数、参数以 `tools/list` 为准）、各工具模块按**当前令牌在 `tools/list` 里能看到的工具**补充的一段、通用结尾（写操作结果不确定时先查询确认）。核心模块不认识任何具体工具，只有引入了的模块、并且令牌能用它的工具时，才会出现对应段落。例如引入 `mcp-data` 且令牌能用 `data.*` 时，会说明先调 `data.sources` 再调 `data.schema`；能用 `data.execute` 时会说明先预演再执行；引入 `mcp-ops` 且令牌能用命令工具时，会说明用 `task_get` 跟进后台任务。业务的 `McpToolProvider` 也可以覆盖 `instructions(visibleTools)` 补充自己的段落，见[显式注册](#ai-mcp-tools-显式注册)。
+- **不配置**：由三部分自动拼成：通用开头（应用名、可用工具数、参数以 `tools/list` 为准）、各工具模块按**当前令牌在 `tools/list` 里能看到的工具**补充的一段、通用结尾（写操作结果不确定时先查询确认）。核心模块不认识任何具体工具，只有引入了的模块、并且令牌能用它的工具时，才会出现对应段落。例如引入 `mcp-tools-data` 且令牌能用 `data.*` 时，会说明先调 `data.sources` 再调 `data.schema`；能用 `data.execute` 时会说明先预演再执行；引入 `mcp-tools-ops` 且令牌能用命令工具时，会说明用 `task_get` 跟进后台任务。业务的 `ToolProvider` 也可以覆盖 `instructions(visibleTools)` 补充自己的段落，见[业务工具](#ai-mcp-tools)。
 - **配置了**：原样返回配置的内容，不自动生成。适合写业务背景，例如：
 
 ```yaml
@@ -1525,14 +1726,15 @@ yulinlin:
 <a id="ai-mcp-configuration-客户端协议"></a>
 ### 客户端协议
 
-入口为 `POST /mcp`，采用无会话的 JSON Streamable HTTP 和 JSON-RPC 2.0。
+入口为 `POST /mcp`，采用无会话的 JSON Streamable HTTP 和 JSON-RPC 2.0。`GET` / `DELETE` 返回 405（`Allow: POST`），不提供 SSE 流。
 
 | 项 | 支持情况 |
 | --- | --- |
-| 方法 | 旧版 `initialize`、`notifications/initialized`（返回 202）；新版 `server/discover`；`ping`、`tools/list`、`tools/call` |
-| 协议版本 | `2025-03-26`、`2025-06-18`、`2025-11-25`、`2026-07-28`（JSON 工具调用） |
+| 方法 | `initialize`、`notifications/*`（返回 202）、`server/discover`、`ping`、`tools/list`、`tools/call`；有 `ResourceProvider` 时 `resources/list`、`resources/read`；有 `PromptProvider` 或 `@McpPrompt` 时 `prompts/list`、`prompts/get`（见[提示词模板](#ai-mcp-prompts)） |
+| 协议版本 | `2025-03-26`、`2025-06-18`、`2025-11-25`、`2026-07-28` |
+| 能力声明 | 始终声明 `tools`；只有存在资源 / 模板时才声明 `resources`、`prompts`（例如引入 `mcp-tools-data` 后有 `data://` 资源和内置模板） |
 | 认证 | `Authorization: Bearer <令牌>`，可以通过 [`McpAuthenticator`](#ai-mcp-extension-认证方式mcpauthenticator) 扩展 |
-| 不支持 | OAuth 自动发现、GET SSE、旧版 HTTP+SSE、交互式输入、协议级 tasks 扩展、resources、prompts |
+| 不支持 | OAuth 自动发现、GET SSE、旧版 HTTP+SSE、交互式输入（elicitation）、协议级 tasks 扩展、订阅 |
 
 请求头：
 
@@ -1568,7 +1770,7 @@ Mcp-Method: server/discover
 {"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}
 ```
 
-每次请求都携带 `_meta` 中的版本与客户端能力，`clientInfo` 可选；`Mcp-Method` 必须与 method 一致。`tools/call` 还需 `Mcp-Name` 与 params.name 一致，支持协议规定的 Base64 编码。缺失或矛盾的镜像头返回 HTTP 400 / `-32020`，缺失必需元数据返回 HTTP 400 / `-32602`。
+每次请求都携带 `_meta` 中的版本与客户端能力，`clientInfo` 可选；`Mcp-Method` 必须与 method 一致。`tools/call`、`prompts/get` 还需 `Mcp-Name` 与 params.name 一致（`resources/read` 为 params.uri），支持协议规定的 Base64 编码。缺失或矛盾的镜像头返回 HTTP 400 / `-32020`，缺失必需元数据返回 HTTP 400 / `-32602`。
 
 `server/discover` 返回支持版本、工具能力和当前令牌适用的 instructions。新版成功结果增加 `resultType: "complete"` 和 `_meta["io.modelcontextprotocol/serverInfo"]`。未实现的方法返回 HTTP 404 / `-32601`；未知版本返回 HTTP 400 / `-32022`，附 `error.data.requested`、`error.data.supported`，供客户端选择兼容版本重试。
 
@@ -1578,49 +1780,93 @@ Mcp-Method: server/discover
 {"ttlMs":0,"cacheScope":"private"}
 ```
 
-`ttlMs: 0` 表示响应立即过期，客户端再次需要时可重新获取；`cacheScope: "private"` 表示只能在相同授权上下文内复用，不能跨令牌共享，因为工具列表和 instructions 都按当前权限生成。HTTP 响应仍保留 `Cache-Control: no-store`，但它不能替代这两个协议字段。旧协议响应不添加这些字段；工具执行结果、ping 和 JSON-RPC 错误也不添加。这里的缓存提示与服务端 `token.cache-seconds` 令牌认证缓存是两回事。
+`ttlMs: 0` 表示响应立即过期，客户端再次需要时可重新获取；`cacheScope: "private"` 表示只能在相同授权上下文内复用，不能跨令牌共享，因为工具列表和 instructions 都按当前权限生成。HTTP 响应仍保留 `Cache-Control: no-store`，但它不能替代这两个协议字段。旧协议响应不添加这些字段；工具执行结果、ping 和 JSON-RPC 错误也不添加。这里的缓存提示与服务端 `auth.token.cache-seconds` 令牌认证缓存是两回事。
 
 如果新版 Python MCP SDK 自动模式在 `tools/list` 报缺少 `ttlMs` / `cacheScope`，说明部署的服务端不是当前版本；更新服务端依赖并重新构建、部署。临时使用客户端 `mode="legacy"` 可走旧协议。字段要求见[缓存规范](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching)。
 
 旧版客户端继续使用 initialize；即使在旧式初始化中请求新版版本号，也会协商回已支持的旧版 `2025-11-25`，后续按协商版本请求。不会通过旧式初始化宣称新版协议。权限、令牌范围、审计和 HTTP 状态保护在两套协议中保持相同。
 
-支持范围是 JSON 工具调用；不支持 MRTR、订阅流、OAuth、resources/prompts 或协议级 tasks。内置工具没有声明 `x-mcp-header` 参数镜像，不提供该自定义 Schema 功能。规范依据：[版本协商](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)、[HTTP 传输](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)、[服务发现](https://modelcontextprotocol.io/specification/2026-07-28/server/discover)。
+支持范围是 JSON 请求响应；不支持 MRTR、订阅流、OAuth 或协议级 tasks。内置工具没有声明 `x-mcp-header` 参数镜像，不提供该自定义 Schema 功能。规范依据：[版本协商](https://modelcontextprotocol.io/specification/2026-07-28/basic/versioning)、[HTTP 传输](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)、[服务发现](https://modelcontextprotocol.io/specification/2026-07-28/server/discover)。
+
+<a id="ai-mcp-configuration-错误格式"></a>
+#### 错误格式
+
+错误分两层。**协议错误**（认证、权限、请求格式）返回 JSON-RPC `error` 和对应 HTTP 状态；**工具错误**（参数、业务、数据权限）返回 HTTP 200 的正常结果，`isError: true`，错误详情在 `structuredContent.error`：
+
+```json
+{"jsonrpc":"2.0","id":2,"result":{
+  "isError": true,
+  "content": [{"type":"text","text":"INVALID_ARGUMENT: 参数不合法"}],
+  "structuredContent": {"error": {
+    "code": "INVALID_ARGUMENT",
+    "message": "参数不合法",
+    "fields": [{"path": "statements[0].sql", "reason": "UPDATE 必须带 WHERE"}],
+    "retryable": false,
+    "hint": "修正参数后重试"
+  }}}}
+```
+
+| `code` | 含义 | AI 应该怎么做 |
+| --- | --- | --- |
+| `INVALID_ARGUMENT` | 参数不符合 Schema 或业务校验，`fields` 给出字段路径 | 按字段修正后重试 |
+| `PERMISSION_DENIED` | 缺少按参数追加的权限（如 `data:orders:read`、`host:node-1:exec`） | 换参数或请用户授权，不要重试 |
+| `NOT_FOUND` | 目标不存在或无权查看 | 先查询确认 |
+| `CONFLICT` | 状态冲突，例如 `requestId` 对应不同参数、任务在其他实例 | 按提示处理 |
+| `RATE_LIMITED` | 工具自身的并发或配额限制，带 `retryAfterMs` | 等待后重试 |
+| `UNAVAILABLE` | 依赖暂不可用；未知异常发生在只读工具里；审计开始记录失败（工具未执行） | 可以稍后重试 |
+| `OUTCOME_UNKNOWN` | 写工具发生未知异常或输出不符合 `outputSchema`，操作可能已经完成 | **不要自动重试**，先查询确认当前状态 |
+
+工具抛 `McpToolException` 时原样使用；抛 `IllegalArgumentException` 视为 `INVALID_ARGUMENT`；其他异常按工具是否只读归为 `UNAVAILABLE` 或 `OUTCOME_UNKNOWN`，详细堆栈只写服务端日志。
+
+协议错误码：
+
+| JSON-RPC code | HTTP | 含义 |
+| --- | --- | --- |
+| `-32700` / `-32600` | 400 | JSON 解析失败 / 请求格式错误 |
+| `-32601` | 200（新版 404） | 方法不存在 |
+| `-32602` | 200 / 400 | 参数错误，例如未知工具名；新版协议缺少必需元数据时为 400 |
+| `-32020` / `-32022` | 400 | 新版协议镜像头缺失或矛盾 / 协议版本不支持 |
+| `-32001` | 401 | 令牌无效、过期、禁用、撤销，或所属账号失去 `mcp:use`；附 `WWW-Authenticate: Bearer` |
+| `-32003` | 403 | MCP 已暂停、Origin 或 HTTPS 校验失败、IP 不在白名单、令牌或账号没有该工具的 `tool:<名>:invoke`，或看不到该提示词模板 |
+| `-32029` | 429 | 超过令牌限流（`rateLimit`），`error.data.retryAfterSeconds` |
+| `-32603` | 500 | 服务端内部错误 |
 
 <a id="ai-mcp-configuration-http-状态码"></a>
 #### HTTP 状态码
 
 | 状态 | 含义 |
 | --- | --- |
-| 200 | 正常，或业务错误（`isError: true`），或 JSON-RPC 参数错误 |
+| 200 | 正常、工具错误（`isError: true`），或 JSON-RPC 参数错误 |
+| 202 | 通知（`notifications/*`） |
 | 400 | JSON 解析失败、请求格式错误、协议版本不支持 |
-| 401 | 令牌无效、过期、禁用、撤销，或所属账号失去 `canUse` |
-| 403 | MCP 已暂停、Origin 或 HTTPS 校验失败、IP 不在白名单、没有工具权限 |
+| 401 | 认证失败，见上表 |
+| 403 | 见上表 |
 | 404 | 新版协议请求了未实现的 RPC 方法 |
+| 405 | 不是 POST |
 | 413 / 415 / 406 | 请求过大 / Content-Type 不是 JSON / Accept 不接受 JSON |
-| 429 | 超过令牌限流（`rateLimit`）或入口限流 |
-| 500 | 审计存储不可用，工具未执行 |
+| 429 | 超过令牌限流或入口限流 |
 
 入口还叠加了 `@ApiLimit(count=180, interval="1m", by=IP)`。反向代理可以再加请求大小和速率限制。
 
 <a id="ai-mcp-configuration-可选工具模块"></a>
 ### 可选工具模块
 
-核心模块 `mcp` 自己不带任何工具，工具由可选模块提供，引入后再按配置启用：
+starter 自己不带任何工具，工具由可选模块或业务的 `@McpTool` 提供：
 
 | 模块 | 工具 | 启用配置 | 说明 |
 | --- | --- | --- | --- |
-| `mcp-ops` | `command_execute`、`task_*`、`process_*`、`server_info` | `command.enabled`、`process.enabled`、`monitor.enabled` | [AI 运维](#ai-mcp-ops) |
-| `mcp-data` | `data.sources`、`data.schema`、`data.query`、`data.execute` | `data.read` / `data.write` | [数据工具](#ai-mcp-data) |
-| `mcp-script` | `data.analyze` | 引入即启用（需要 `mcp-data` 已启用） | [数据工具](#ai-mcp-data-data-analyze) |
+| `mcp-tools-ops` | `command_execute`、`task_*`、`process_*`、`server_info` | `tools.ops.command.enabled`、`tools.ops.process.enabled`、`tools.ops.monitor.enabled` | [AI 运维](#ai-mcp-ops) |
+| `mcp-tools-data` | `data.sources`、`data.schema`、`data.query`、`data.execute`；资源 `data://{group}/schema` | `tools.data.groups` / `tools.data.write-groups` | [数据工具](#ai-mcp-data) |
+| `mcp-tools-script` | `data.analyze` | 引入即启用（需要 `mcp-tools-data` 已启用） | [数据工具](#ai-mcp-data-data-analyze) |
 
 <a id="ai-mcp-configuration-保留与容量"></a>
 ### 保留与容量
 
-- 每小时清理一次（首次在启动约 1 分钟后），清理过期审计、本实例已结束的任务和输出。
-- 调用审计和管理审计保留 `retention-days` 天，并各自收敛到最近约 10,000 条。
-- 任务最多约 2,000 条。令牌数量受 `token.max-per-owner` 限制，不会被自动清理；撤销的令牌保留到手动删除。
-- 审计默认不保存命令、参数原文、令牌或工具输出。数据工具（`data.*`）例外：会记录数据源组和 SQL / 命令 / 脚本的开头（每项最多 500 字符），不记录参数值。
-- 审计状态为 `started` 表示结果未确认，不能据此自动重试写操作。
+- 有 `IdempotencyStore` 时，每小时清理一次过期的幂等记录（首次在启动约 1 分钟后）。
+- `mcp-tools-ops` 按 `tools.ops.command.retention` 定期清理本实例已结束的任务和输出文件；没有 `TaskStore` 时内存中最多保留 `max-memory-tasks` 条。
+- 令牌数量受 `auth.token.max-per-owner` 限制，不会被自动清理；撤销的令牌保留到手动删除。
+- 审计由 `AuditSink` 决定去向，默认写日志，保留周期由日志系统决定。审计默认不保存参数原文、令牌或工具输出；工具可以通过 `@McpAudit` / `auditFields` 声明要记录的字段，例如数据工具记录数据源组和 SQL / 命令 / 脚本的开头（不记录参数值），运维工具记录命令原文。
+- 审计只有开始没有结束（`started`）表示结果未确认，不能据此自动重试写操作。
 
 ---
 
@@ -1631,45 +1877,68 @@ Mcp-Method: server/discover
 
 [文档首页](../README.md) / [MCP](../mcp/README.md)
 
-所有默认实现都带有 `@ConditionalOnMissingBean`。注册同类型的 Bean 就会替换默认实现，不需要继承框架的具体类，也不需要开启 Bean 覆盖。各扩展点互相独立，可以只替换其中一个。
+MCP 模块是给外部项目导入的规范：协议、权限、审计和存储都通过 `mcp-api` 里的接口（SPI）定义，默认实现都带有 `@ConditionalOnMissingBean`。注册同类型的 Bean 就会替换默认实现，不需要继承框架的具体类，也不需要开启 Bean 覆盖。各扩展点互相独立，可以只替换其中一个。
+
+<a id="ai-mcp-extension-稳定性约定"></a>
+### 稳定性约定
+
+- 标注 `@McpSpi` 的类型是对外扩展点。`STABLE`（默认）在 3.x 内只做向后兼容的增加，新增方法带默认实现；`EXPERIMENTAL` 对应的能力还在后续阶段实现，签名可能调整。
+- 标注 `@McpInternal` 或没有 `@McpSpi` 的公开类型属于框架内部实现，外部项目不要依赖。
+- 业务工具用到的 `@McpTool` / `@McpPermission` / `@McpAudit`、`ToolDefinition`、`McpCallContext`、`McpToolException` 也在 `mcp-api` 中，见[业务工具](#ai-mcp-tools)；`@McpPrompt` / `@McpPromptArgument` 见[提示词模板](#ai-mcp-prompts)。
 
 <a id="ai-mcp-extension-一览"></a>
 ### 一览
 
-| Bean | 用途 | 默认实现 |
-| --- | --- | --- |
-| `McpAccessPolicy` | 使用、管理、工具调用权限 | **无，必须提供** |
-| `McpIdentityProvider` | 稳定账号 ID 与当前用户加载 | `UserStore::load` |
-| `McpToolProvider` | 显式注册工具，可以有多个；可选模块也通过它提供工具和 instructions 段落 | 无（见[显式注册](#ai-mcp-tools-显式注册)） |
-| `McpAuthenticator` | 增加认证方式，可以有多个 | `TokenAuthenticator` |
-| `McpTokenStore` | 令牌持久化 | `OrmMcpTokenStore` |
-| `McpStore` | 运行开关、任务、审计的持久化 | `OrmMcpStore` |
-| `McpAuditService` | 调用审计与管理审计 | `McpAudit` |
-| `McpAuditTargetProvider` | 给默认审计**追加**目标字段，可以有多个 | 核心无；mcp-ops 注册运维字段（命令原文、实例），mcp-data 注册数据字段（数据源组、SQL 开头） |
-| `McpTaskOutputResolver`（mcp-ops） | 任务输出文件路径 | `data-directory/application-id/instance-id/output/{id}.log` |
-| `CommandExecutor`（mcp-ops） | 本机命令启动方式 | `LocalCommandExecutor` |
-| `McpManagementGuard` | 管理写请求的来源和请求头校验 | Origin / HTTPS 校验 + `X-MCP-Action` |
-| `McpLifecycle` | 可选模块参与启动（`initialize`）和每小时清理（`clean`），可以有多个 | mcp-ops 用它恢复和清理命令任务，mcp-data 用它校验数据源、清理幂等记录 |
-| `McpDataService`（mcp-data） | 数据工具的执行引擎，见 [数据工具](#ai-mcp-data) | 配置了 `yulinlin.mcp.data.read` 或 `write` 时注册 |
+| SPI（`mcp-api`） | 用途 | 默认实现 | 稳定性 |
+| --- | --- | --- | --- |
+| `ToolProvider` | 显式注册工具和 instructions 段落，可以有多个 | `@McpTool` 方法自动注册；可选模块各自提供 | STABLE |
+| `ResourceProvider` / `PromptProvider` | 提供 MCP 资源 / 提示词模板；存在时才声明对应能力 | `@McpPrompt` 方法自动注册；`mcp-tools-data` 提供 `data://` 资源和数据模板，`mcp-tools-ops` 提供运维模板，见[提示词模板](#ai-mcp-prompts) | STABLE |
+| `McpAuthorizer` | 账号是否拥有某个权限 | `RbacMcpAuthorizer`（security 权限码 `mcp:` + 三元组） | STABLE |
+| `AccountResolver` | 按账号 id 加载账号与权限快照 | 有 security 时由 `UserStore` 加载；否则**必须提供** | STABLE |
+| `McpAuthenticator` | 认证方式，可以有多个 | `TokenAuthenticator`（`ylmcp_` 令牌） | STABLE |
+| `TokenStore` | 令牌持久化 | `mcp-store-orm`；否则**必须提供** | STABLE |
+| `SettingStore` | 全局开关等设置 | `mcp-store-orm`；否则**必须提供** | STABLE |
+| `IdempotencyStore` | 写工具 `requestId` 幂等 | `mcp-store-orm`；没有时写工具不提供 `requestId` | EXPERIMENTAL |
+| `TaskStore` | 后台任务记录 | `mcp-store-orm`；没有时 `mcp-tools-ops` 用内存（重启丢失） | EXPERIMENTAL |
+| `AuditSink` | 审计写入 | `LogAuditSink`（logger `yulinlin.mcp.audit`） | STABLE |
+| `AuditQuery` | 审计查询；提供后才注册审计 / 用量接口 | 无 | STABLE |
+| `InvalidationBus` | 令牌、开关、账号缓存的失效广播 | `LocalInvalidationBus`（只通知本实例） | STABLE |
+| `RateLimiter` | 令牌 `rateLimit` 限流 | `LocalRateLimiter`（单实例固定窗口） | STABLE |
+| `TaskLease` | 任务租约，保证同一任务只在一个实例执行 | 无；`mcp-tools-ops` 用本实例租约 | EXPERIMENTAL |
+| `TaskProvider` | 一种任务类型的执行与恢复 | `mcp-tools-ops` 的 `CommandTasks`（类型 `command`） | EXPERIMENTAL |
 
-要完全不用 ORM 数据源，需要同时提供 `McpStore` 和 `McpTokenStore`。
+starter 与可选模块里的可替换 Bean：
 
-<a id="ai-mcp-extension-监听令牌事件"></a>
-### 监听令牌事件
+| Bean | 模块 | 用途 | 默认 |
+| --- | --- | --- | --- |
+| `McpManagementGuard` | starter | 管理请求的来源与请求头校验 | Origin 校验 + 写请求 `X-MCP-Action` |
+| `CommandExecutor` | `mcp-tools-ops` | 本机命令启动方式：`start(command, directory)` 返回受任务服务跟踪的 `Process` | `LocalCommandExecutor`（`<shell> -c`） |
+| `TaskOutputResolver` | `mcp-tools-ops` | 任务输出文件路径；参数是已校验过的 32 位十六进制任务 ID | `output-directory/application-id/instance-id/output/{id}.log` |
 
-不需要替换任何组件就可以接收令牌事件。每次签发、修改、轮换、禁用、启用、撤销、删除都会发布 `McpTokenEvent`：
+缺少必需 Bean（`TokenStore`、`SettingStore`、`AccountResolver`）时启动失败，错误信息列出缺少的类型。
+
+<a id="ai-mcp-extension-授权mcpauthorizer"></a>
+### 授权：`McpAuthorizer`
+
+整个模块只有这一个授权 SPI：**账号本身是否拥有某个权限**。令牌 scope 只负责收窄，两者都通过才允许。
 
 ```java
-@EventListener
-public void onToken(McpTokenEvent event) {
-    // event.action()   ISSUE / UPDATE / ROTATE / DISABLE / ENABLE / REVOKE / DELETE
-    // event.token()    操作后的令牌信息（McpTokenView，不含 hash）
-    // event.actorId()  操作人账号；event.ip() 来源 IP
-    // event.changes()  变化字段 {字段: {from, to}}
+@Bean
+McpAuthorizer mcpAuthorizer(PermissionService permissions) {
+    return (account, permission) -> switch (permission.type()) {
+        case "mcp" -> account.roles().contains("ai-user") || permission.action().equals("manage") && account.roles().contains("admin");
+        case "tool" -> permissions.allowedTools(account.id()).contains(permission.id());
+        case "data" -> permission.action().equals("read") && account.roles().contains("analyst");
+        default -> false;   // host 等未知类型一律拒绝
+    };
 }
 ```
 
-事件同步发布。监听器抛出的异常只记录日志，不会回滚已完成的操作。
+- `Permission` 是 `type:id:action` 三元组。框架用到的类型：`mcp:mcp:use` / `mcp:*:manage`（`Permission.MCP_USE` / `MCP_MANAGE`）、`tool:<工具名>:invoke`，以及工具按参数追加的 `data:<组>:read|write`、`host:<实例>:<动作>` 等。业务工具可以用 `@McpPermission` 定义自己的类型。
+- **只读内存中的账号快照**（`Account` 的 `roles`、`permissions`、`source`），不要在这里查库；快照由 `AccountResolver` 加载，并按 `auth.token.cache-seconds` 缓存。
+- 未知的类型或动作应当返回 `false`。
+
+默认的 `RbacMcpAuthorizer` 读取账号权限码中以 `mcp:` 开头的部分，写法见[快速接入](#ai-mcp-integration-3-授予权限)。
 
 <a id="ai-mcp-extension-认证方式mcpauthenticator"></a>
 ### 认证方式：`McpAuthenticator`
@@ -1681,11 +1950,11 @@ public void onToken(McpTokenEvent event) {
 public class GatewayAuthenticator implements McpAuthenticator {
     public String type() { return "gateway"; }
 
-    public McpPrincipal authenticate(HttpServletRequest request) {
-        String user = verifiedGatewayUser(request);   // 业务自己校验网关签名
+    public Credential authenticate(McpRequest request) {
+        String user = verifiedGatewayUser(request);   // 业务自己校验网关签名；热路径，不要同步查库
         if (user == null) return null;                // 不是这种方式，交给下一个认证器
-        return new McpPrincipal("gateway", "gw-" + user, "网关调用", user,
-                List.of("@readonly"), Map.of("tenant", tenantOf(user)));
+        return new Credential("gateway", "gw-" + user, "网关调用", user,
+                McpScope.parse(List.of("@readonly")), Map.of("tenant", tenantOf(user)), 0);
     }
 }
 ```
@@ -1694,91 +1963,110 @@ public class GatewayAuthenticator implements McpAuthenticator {
 | --- | --- |
 | 返回 null | 请求中没有本认证器能识别的凭证 |
 | 抛 `McpException(401)` | 能识别，但凭证无效 |
-| `type()` | 全局唯一，并且与返回的 `McpPrincipal.type()` 一致，否则启动或认证失败 |
-| `refresh(principal)` | 后台任务启动进程前调用，用于重新确认凭证。默认原样返回；支持撤销的方式应当覆盖，失效时返回 null |
+| `type()` | 稳定的类型标识，写入 `Credential.type()` |
+| `refresh(credential)` | 延迟执行前重新确认凭证，默认原样返回；失效时返回 null |
 
-不论使用哪种认证器，框架都会统一执行：运行开关、`McpIdentityProvider.load`、`canUse`、scope 和 `canInvoke` 校验。
+`Credential` 的字段：`type`、`id`（审计和任务归属使用）、`name`、`accountId`、`scope`（[写法](#ai-mcp-tokens-范围scope)）、`attributes`、`rateLimit`。不论使用哪种认证器，框架都会统一执行：全局开关、`AccountResolver.load`、`mcp:use`、限流、scope 和 `McpAuthorizer` 校验。
 
-`McpPrincipal` 的字段：`type`、`credentialId`（任务归属和审计使用）、`name`、`accountId`、`scope`（[写法](#ai-mcp-tokens-范围scope)）、`attributes`。
+<a id="ai-mcp-extension-存储"></a>
+### 存储
 
-<a id="ai-mcp-extension-令牌存储mcptokenstore"></a>
-### 令牌存储：`McpTokenStore`
+不引入 `mcp-store-orm` 时由应用提供存储 Bean。所有实现都必须按 `application-id` 隔离数据，并且不能只靠单 JVM 锁保证并发安全（可能有多个实例）。
+
+<a id="ai-mcp-extension-tokenstore"></a>
+#### `TokenStore`
 
 | 方法 | 约定 |
 | --- | --- |
 | `initialize()` | 启动时调用，可以在这里建表 |
-| `findById` / `findByKeyId` | 按索引查找当前应用的数据，找不到返回 null |
+| `findById` / `findByKeyId` | 找不到返回 null |
 | `list(query)` / `count(query)` | 按 `McpTokenQuery` 的 ownerId、status、keyword、分页过滤。`ACTIVE` 和 `EXPIRED` 要用 `query.now()` 结合 `expiresAt` 判断 |
+| `listUpdatedSince(since, limit)` | `updatedAt >= since` 的令牌，按 `updatedAt` 升序，用于缓存增量加载 |
 | `countUnrevoked(ownerId)` | 统计未撤销的数量 |
 | `insert(token)` | `keyId` 冲突时抛异常 |
 | `update(token, expectedVersion)` | 乐观锁：只有库中 version 等于 expectedVersion 时才写入，返回是否成功。不能覆盖 `lastUsedAt` / `lastUsedIp` |
-| `markUsed(id, at, ip)` | 只更新使用信息。要单调递增，并且跨实例每分钟最多写一次 |
+| `markUsed(id, at, ip)` | 只更新使用信息：单调递增，每分钟最多一次；不改 version 和 `updatedAt` |
 | `delete(id)` | 物理删除 |
 
-必须按 `application-id` 隔离数据。不能只靠单 JVM 锁保证并发安全，因为可能有多个实例。
+<a id="ai-mcp-extension-settingstoreidempotencystoretaskstore"></a>
+#### `SettingStore`、`IdempotencyStore`、`TaskStore`
 
-<a id="ai-mcp-extension-通用存储mcpstore"></a>
-### 通用存储：`McpStore`
+- `SettingStore`：`get(key)` / `put(key, value)` 的键值存储，`get` 必须读到其他实例已提交的变更。
+- `IdempotencyStore`：`claim(record)` 必须**原子**地占用 key，已存在时返回 `false`，不能用覆盖写模拟；`release(key)` 只删除尚未完成的占用；`deleteExpired(now)` 由 starter 每小时调用。
+- `TaskStore`：`insert`、`find`、乐观锁 `update(task, expectedVersion)`、`list(accountId, state, page, size)`（按 `createdAt` 倒序）、`deleteFinishedBefore(cutoff, finishedStates)`。
 
-保存运行开关、任务和审计，是一个按 key 存取的 JSON 存储。
+<a id="ai-mcp-extension-契约测试"></a>
+#### 契约测试
 
-- `create(key, kind, value)` 必须**原子**地创建唯一 key，key 已存在时必须报错，不能用 `save` 覆盖来模拟。任务防重复提交依赖这一点。
-- `get` 必须能读到其他实例已提交的变更，不能返回过期的本地缓存。默认实现关闭了查询缓存，并且从主库读取。
-- `list(kind, page, size)` 按更新时间倒序返回。
+`mcp-api` 以 test-jar 发布了契约测试基类，自己的实现继承后与框架实现跑同一组用例：
 
-<a id="ai-mcp-extension-审计mcpauditservice"></a>
-### 审计：`McpAuditService`
+```xml
+<dependency>
+    <groupId>com.yulinlin</groupId>
+    <artifactId>mcp-api</artifactId>
+    <version>3.0</version>
+    <type>test-jar</type>
+    <scope>test</scope>
+</dependency>
+```
 
 ```java
-public final class BusinessMcpAudit implements McpAuditService {
-    private final BusinessAuditRepository repository;
-    public BusinessMcpAudit(BusinessAuditRepository repository) { this.repository = repository; }
-
-    @Override
-    public McpAudit.Entry begin(McpPrincipal principal, String tool, JsonNode args) {
-        var entry = new McpAudit.Entry(McpStore.id(), principal.credentialId(), principal.name(),
-                principal.accountId(), tool, Map.of(), System.currentTimeMillis(), null, "started");
-        repository.save(entry);          // 保存失败要抛异常，框架就不会执行工具
-        return entry;
-    }
-    @Override
-    public void finish(McpAudit.Entry entry, boolean success) {
-        repository.save(new McpAudit.Entry(entry.id(), entry.credentialId(), entry.clientName(),
-                entry.userId(), entry.tool(), entry.target(), entry.createdAt(),
-                System.currentTimeMillis(), success ? "succeeded" : "failed"));
-    }
-    @Override public List<McpAudit.Entry> list(int page) { return repository.pageCalls(page, 50); }
-
-    // 令牌管理审计，可选；默认是空实现
-    @Override public void recordManagement(McpAudit.ManagementEntry entry) { repository.saveManagement(entry); }
-    @Override public List<McpAudit.ManagementEntry> listManagement(int page) { return repository.pageManagement(page, 50); }
-
-    @Override public void clean() { repository.cleanExpired(); }
+class RedisTokenStoreTest extends TokenStoreContract {
+    @Override protected TokenStore store(String applicationId) { return new RedisTokenStore(redis, applicationId); }
 }
 ```
 
-- `begin` 必须返回非 null，并且和 `finish` 使用同一个 id。`begin` 失败时工具不会执行；`finish` 失败时会提示“操作已完成，但审计保存失败”，客户端不应因此重试。
-- 自定义审计会收到原始参数，脱敏由实现负责。
-- 异步写日志时，要说明返回前是可靠入队还是只放进内存。队列满时应抛异常，不能静默丢弃。
-- `clean()` 由模块每小时调用一次。外部日志平台自己管理保留期的，可以实现成空方法。
+可用的基类：`TokenStoreContract`、`SettingStoreContract`、`IdempotencyStoreContract`（`store(applicationId)`），`AuditSinkContract`（`sink()`、`recorded()`），`PromptProviderContract`（`provider()`、`subject()`）。
 
-只想往默认审计里增加可展示的目标字段，注册 `McpAuditTargetProvider` 即可。所有 Provider 按 `@Order` 依次合并，同名时后者覆盖，**互相追加、不互相替换**：mcp-ops、mcp-data 各自注册了一个 Provider（记录命令原文、数据源组、SQL 开头等），业务再注册自己的，也不会让它们记录的字段消失，不需要转发：
+<a id="ai-mcp-extension-审计"></a>
+### 审计
+
+审计默认**不落库**：`LogAuditSink` 把每条记录写成一行 JSON，输出到 logger `yulinlin.mcp.audit`，交给应用的日志系统收集。只需要换个去向（数据库、消息队列、ELK）时实现 `AuditSink`：
+
+```java
+@Component
+public class DbAuditSink implements AuditSink {
+    private final AuditRepository repository;
+    public DbAuditSink(AuditRepository repository) { this.repository = repository; }
+
+    @Override public void begin(AuditRecord started) {
+        repository.save(started);              // 写失败要抛异常，写工具就不会执行
+    }
+    @Override public void finish(AuditRecord finished, boolean begun) {
+        repository.save(finished);             // 不要长时间阻塞；耗时写入自行异步
+    }
+}
+```
+
+| 时机 | 调用 |
+| --- | --- |
+| 写工具（`readOnly=false`） | 执行前同步 `begin`（抛异常 → 工具不执行，返回 `UNAVAILABLE`），结束后 `finish(record, true)` |
+| 只读工具 | 只在结束后调用一次 `finish(record, false)` |
+| 令牌管理操作 | `finish(record, false)`，`tool` 为 `token.issue`、`token.revoke` 等，见[令牌管理](#ai-mcp-tokens-管理操作审计) |
+
+- `AuditRecord` 字段：`id`、`applicationId`、`credentialId`、`accountId`、`tool`、`state`（`STARTED` / `SUCCEEDED` / `FAILED`）、`target`、`startedAt`、`finishedAt`、`durationMs`、`errorCode`、`instanceId`、`requestId`。
+- `target` 只放可展示的标识，由工具通过 `@McpAudit` 或 `ToolDefinition.auditFields(args)` 声明，见[业务工具](#ai-mcp-tools)。数据工具记录数据源组和命令开头，运维工具记录实例和命令原文。不要放入密码、令牌或文件内容。
+- `finish` 的异常只记日志，不影响工具结果。`STARTED` 而没有结束记录表示结果未确认，不能据此自动重试写操作。
+
+需要在管理页面查看审计时，再实现 `AuditQuery`：
 
 ```java
 @Bean
-McpAuditTargetProvider auditTargets() {
-    return (tool, args) -> tool.equals("order_query")
-        ? Map.of("orderId", args.path("id").asText()) : Map.of();
+AuditQuery auditQuery(AuditRepository repository) {
+    return criteria -> repository.search(criteria);   // AuditCriteria：credentialId、accountId、tool、from、to、page、size，按 startedAt 倒序
 }
 ```
 
-每条审计最多 16 个目标字段（数据工具字段在前）；字段名最多 128 字符，值最多 512 字符。不要放入密码、令牌或文件内容。
+有 `AuditQuery` Bean 时，管理接口会注册 `GET /api/mcp/audit` 和 `GET /api/mcp/credentials/{id}/usage`，见[令牌管理](#ai-mcp-tokens-管理接口)。
 
-自己实现整个 `McpAuditService` 时，框架不会替你调用这些 Provider；需要的话注入 `ObjectProvider<McpAuditTargetProvider>` 自己合并，或直接调用 `DataAuditTargets.of(tool, args)`。
+<a id="ai-mcp-extension-多实例"></a>
+### 多实例
 
-<a id="ai-mcp-extension-其他"></a>
-### 其他
+- `InvalidationBus`：令牌、开关、账号快照修改后广播失效（主题 `mcp.token`、`mcp.setting`、`mcp.account`）。默认只通知本实例，其他实例最多延迟 `auth.token.cache-seconds`。基于 Redis Pub/Sub 等实现后可以立即生效；`publish` 失败不得抛异常。
+- `RateLimiter`：`acquire(key, permitsPerMinute)` 返回 `Decision(allowed, retryAfterMs)`。默认按单实例计数，需要全局限流时用共享存储实现。
+- `TaskLease`：任务租约（实验性），`acquire(taskId, owner, ttl)` / `release`。
 
-- **`McpTaskOutputResolver`**：参数是已经校验过的 32 位十六进制任务 ID，返回输出文件路径。需要把任务输出放到自定义目录时实现它。
-- **`CommandExecutor`**：`start(command, directory)` 返回一个受任务服务跟踪的 `Process`。
-- **`McpManagementGuard`**：覆盖时应当先调用 `McpHttpGuard.check(request)`，再校验自己的请求头。不能只校验固定请求头而忽略 Origin。
+<a id="ai-mcp-extension-管理接口防护mcpmanagementguard"></a>
+### 管理接口防护：`McpManagementGuard`
+
+`checkRead(request)` 和 `checkWrite(request)` 分别在管理接口的读、写请求前调用。覆盖时应当保留 Origin 校验，再追加自己的规则；不能只校验固定请求头而忽略 Origin。

@@ -2,7 +2,7 @@
 
 [文档首页](../README.md) / [MCP](README.md)
 
-外部 AI 只能看到 `tools/list` 返回的工具定义：名称、说明、`inputSchema`、`outputSchema`。它读不到项目文档、Java 注释或 Swagger 页面，所以**工具和字段的说明必须写进注解或 Schema 里**。
+外部 AI 只能看到 `tools/list` 返回的工具定义：名称、说明、`inputSchema`、`outputSchema`、`annotations`。它读不到项目文档、Java 注释或 Swagger 页面，所以**工具和字段的说明必须写进注解或 Schema 里**。
 
 推荐用 `@McpTool` 注册工具。只有动态结构或特殊序列化的场景，才需要用[显式注册](#显式注册)。
 
@@ -11,7 +11,8 @@
 给 Spring 单例 Bean 的 public 方法加 `@McpTool`，用 Java DTO 定义参数和返回值，用 `@Schema` 写字段说明：
 
 ```java
-import com.yulinlin.mcp.tool.McpTool;
+import com.yulinlin.mcp.api.annotation.McpAudit;
+import com.yulinlin.mcp.api.annotation.McpTool;
 import com.yulinlin.security.auth.SecurityContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -26,6 +27,7 @@ public class OrderTools {
     }
 
     @McpTool(name = "order_query", description = "按编号查询当前用户有权查看的订单", readOnly = true)
+    @McpAudit(fields = "/id")
     public OrderResult query(OrderRequest request) {
         // 工具权限不代替数据权限，这里仍要按当前用户过滤
         return orders.findVisible(SecurityContext.getUserId(), request.id());
@@ -51,16 +53,18 @@ public class OrderTools {
 
 - AI 传的参数就是 DTO 本身，例如 `{"id":"order-123"}`，不会再包一层 `request`。
 - 返回值会自动放进 `structuredContent.data`。**不要**再返回 `R<OrderResult>`。
-- 工具在令牌**所属账号**的身份下执行，`SecurityContext.getUserId()` 返回的就是这个账号。调用结束或抛异常后身份会恢复，不会创建网页会话，也不会传给子线程。
+- 工具在令牌**所属账号**的身份下执行（引入 security 时绑定到 `SecurityContext`），`SecurityContext.getUserId()` 返回的就是这个账号。调用结束或抛异常后身份会恢复，不会创建网页会话，也不会传给子线程。
 - 调用经过 Spring 代理，所以事务、AOP 拦截器照常生效。
 
-### `@McpTool` 属性
+### 注解
 
-| 属性 | 说明 |
+| 注解 | 说明 |
 | --- | --- |
-| `name` | 工具名，1–128 位字母、数字或 `_.-`，全局唯一，重复会导致启动失败。建议用 `业务.动作` 或 `业务_动作` 风格，方便令牌按前缀授权（如 `order.*`） |
-| `description` | 必填。写清楚工具做什么、什么时候用、会不会修改数据、结果里的 id 接下来传给哪个工具 |
-| `readOnly` | 默认 false。为 true 时可以被令牌范围 `@readonly` 覆盖。它只是提示，不代替服务端授权 |
+| `@McpTool` | `name`：工具名，1–128 位字母、数字或 `_.-`，全局唯一，重复会导致启动失败；建议用 `业务.动作` 或 `业务_动作` 风格，方便令牌按前缀授权（如 `order.*`）。`description`：必填，写清楚做什么、什么时候用、会不会修改数据、结果里的 id 接下来传给哪个工具。`title`：可选展示名。`readOnly`（默认 false）、`destructive`（默认 true，只读工具忽略）、`idempotent`、`openWorld`：映射到协议的 annotations；`readOnly=true` 的工具审计异步写入，可以被令牌范围 `@readonly` 覆盖 |
+| `@McpPermission` | 除 `tool:<name>:invoke` 外还需要的权限，可重复。id 里可以用 `{JSON Pointer}` 引用参数，例如 `@McpPermission("order:{/shopId}:write")`；引用的参数缺失或不是标量时返回 INVALID_ARGUMENT |
+| `@McpAudit` | 写进审计 target 的参数字段（JSON Pointer，例如 `/id`）。只列可以公开展示的标识，不要记录命令原文、文件内容、令牌。未声明时审计不记录任何参数 |
+
+`@McpPermission` 声明的权限和工具权限一样：令牌 scope 必须覆盖、账号必须拥有（RBAC 权限码 `mcp:order:shop-1:write`、`mcp:order:*:write`）。
 
 ### 方法签名
 
@@ -73,7 +77,7 @@ public class OrderTools {
 @McpTool(name = "file.list", description = "列出目录下的文件", readOnly = true)
 public List<FileItem> list(ListRequest request, McpCallContext context) {
     String root = context.attribute("file.root");   // 令牌上的业务属性
-    if (root == null) throw new IllegalArgumentException("该令牌未授权任何目录");
+    if (root == null) throw McpToolException.permissionDenied("该令牌未授权任何目录");
     return files.list(root, request.path());
 }
 ```
@@ -82,13 +86,16 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 
 ### `McpCallContext`
 
+`com.yulinlin.mcp.api.McpCallContext`：
+
 | 方法 | 说明 |
 | --- | --- |
-| `principal()` | 调用方身份：`type`、`credentialId`、`name`、`accountId`、`scope`、`attributes` |
-| `credentialId()` | 令牌 id（或其他认证方式的凭证 id） |
-| `user()` | 令牌所属账号，已经通过 `canUse` 校验 |
+| `subject()` | 调用方：凭证（`Credential`：type、id、name、accountId、scope、attributes、rateLimit）+ 账号权限快照（`Account`） |
+| `credentialId()` / `accountId()` / `account()` | 令牌 id（或其他认证方式的凭证 id）、所属账号 |
 | `attribute(key)` / `attributes()` | 令牌上的业务属性，由管理员签发时设置，框架只透传不解释 |
-| `requestId()` | 本次请求的追踪 id（与 `command_execute` 的幂等 `requestId` 无关） |
+| `applicationId()` / `instanceId()` | 当前应用和实例 |
+| `requestId()` | 本次请求的追踪 id（与写工具的幂等 `requestId` 参数无关） |
+| `tool()` / `readOnly()` | 当前工具名、是否只读 |
 | `McpCallContext.current()` | 静态方法，在工具调用链里的任意位置获取当前上下文；不在工具调用中时返回 null |
 
 `attributes` 适合做数据范围限制，例如租户、目录、项目，用法见[业务属性](tokens.md#业务属性attributes)。约定一个键名，在工具中读取并校验即可。缺少属性时应当拒绝，而不是放开全部数据。
@@ -101,7 +108,7 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 | 嵌套、递归 DTO，`List<Item>`、`Page<Item>`，`Map<String, 明确类型>` | 保留具体泛型，生成嵌套结构或本地 `$defs` / `$ref`；也支持已绑定类型的泛型父类方法 |
 | `@JsonProperty`、`@JsonIgnore` | 沿用 JSON 字段名和忽略规则；命名策略跟随应用的 ObjectMapper |
 | `@Schema` | description、title、example/examples、defaultValue、allowableValues、required/requiredMode、nullable、数值范围、字符串长度、pattern、format、deprecated |
-| Bean Validation | 请求 DTO 自动校验，不需要 `@Validated`；嵌套对象需要 `@Valid` |
+| Bean Validation | 请求 DTO 自动校验，不需要 `@Validated`；嵌套对象需要 `@Valid`。校验失败返回 INVALID_ARGUMENT，`fields` 里是字段路径 |
 
 - `@NotNull`、`@NotBlank`、`@NotEmpty` 会生成必填。`@Size`、`@Min`、`@Max`、`@DecimalMin`、`@DecimalMax` 等会转换成 Schema 约束。只使用 Default 校验组。
 - 引用类型字段默认允许 null，基本类型不允许 null。
@@ -131,25 +138,29 @@ AI 完全依靠 Schema 理解工具，说明写得越清楚，调用越准确：
 
 ## 显式注册
 
-需要手写完整 Schema 时（动态结构、特殊序列化、复杂的 OpenAPI 组合），注册 `McpToolProvider` Bean。同名工具与 `@McpTool` 冲突时启动报错。
+需要手写完整 Schema 时（动态结构、特殊序列化、复杂的组合），注册 `ToolProvider` Bean，用 `ToolDefinition.builder` 构造。同名工具与 `@McpTool` 冲突时启动报错。
 
 ```java
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.yulinlin.mcp.tool.McpToolDefinition;
-import com.yulinlin.mcp.tool.McpToolProvider;
+import com.yulinlin.mcp.api.security.Permission;
+import com.yulinlin.mcp.api.tool.ToolDefinition;
+import com.yulinlin.mcp.api.tool.ToolProvider;
 import java.util.List;
+import java.util.Map;
 import org.springframework.context.annotation.Bean;
 
 @Bean
-McpToolProvider orderTools(ObjectMapper json, OrderService orders) throws Exception {
+ToolProvider orderTools(ObjectMapper json, OrderService orders) throws Exception {
     var input = json.readTree("""
         {
           "type": "object",
           "description": "订单查询参数。",
           "properties": {
+            "shopId": {"type": "string", "description": "店铺编号。"},
             "id": {"type": "string", "description": "业务订单编号。", "minLength": 1, "maxLength": 64}
           },
-          "required": ["id"],
+          "required": ["shopId", "id"],
           "additionalProperties": false
         }
         """);
@@ -170,27 +181,58 @@ McpToolProvider orderTools(ObjectMapper json, OrderService orders) throws Except
           "required": ["data"]
         }
         """);
-    return () -> List.of(new McpToolDefinition(
-        "order_query", "按订单编号查询当前用户可以访问的订单", input, output, true,
-        (context, args) -> orders.findVisible(context.user().getUserId(), args.get("id").asText())
-    ));
+    var tool = ToolDefinition.builder("order_query")
+        .description("按订单编号查询当前用户可以访问的订单")
+        .readOnly(true)
+        .inputSchema(input)
+        .outputSchema(output)
+        // 除 tool:order_query:invoke 外，按参数追加的权限
+        .permissions(args -> List.of(Permission.of("shop", args.path("shopId").asText(), "read")))
+        .auditFields(args -> Map.of("orderId", args.path("id").asText()))
+        // 默认的参数绑定：input 就是参数 JsonNode
+        .handler((context, input1) -> {
+            JsonNode args = (JsonNode) input1;
+            return orders.findVisible(context.accountId(), args.get("id").asText());
+        })
+        .build();
+    return () -> List.of(tool);
 }
 ```
 
-- 参数按 JSON Schema Draft 2020-12 校验，支持嵌套、数组、`$defs` / 本地 `$ref`、组合条件，不加载远程 Schema。
-- 是否拒绝未知字段由 `additionalProperties` 决定。
-- `outputSchema` 描述的是**完整的** `{"data": ..., "warning": ...}` 对象，不只是 data 部分。输出校验发生在业务执行之后，校验失败不代表业务已回滚，客户端不应自动重试写操作。
-- 也可以使用不带 outputSchema 的构造器，但 AI 就无法知道返回字段的含义。
-- 可以覆盖 `instructions(Set<String> visibleTools)`，给连接时的 [instructions](configuration.md#服务说明instructions) 补充一段使用说明。参数是当前令牌能看到的工具名；本 Provider 的工具一个都不可见时返回 null，避免 AI 读到讲自己用不了的工具的说明。mcp-ops、mcp-data 就是这样提供各自说明的。
+- 参数按 JSON Schema Draft 2020-12 校验，支持嵌套、数组、`$defs` / 本地 `$ref`、组合条件，不加载远程 Schema。是否拒绝未知字段由 `additionalProperties` 决定。
+- `permissions(args)` 在参数通过 Schema 校验后、执行前逐条校验；参数无法确定权限时抛 `IllegalArgumentException`，返回 INVALID_ARGUMENT。
+- `outputSchema` 描述的是**完整的** `{"data": ..., "warning": ...}` 对象，不只是 data 部分。输出校验发生在业务执行之后，校验失败时只读工具返回 UNAVAILABLE、写工具返回 OUTCOME_UNKNOWN，不代表业务已回滚。不传 outputSchema 时不校验输出，但 AI 就无法知道返回字段的含义。
+- 可以覆盖 `instructions(Set<String> visibleTools)`，给连接时的 [instructions](configuration.md#服务说明instructions) 补充一段使用说明。参数是当前令牌能看到的工具名；本 Provider 的工具一个都不可见时返回 null，避免 AI 读到讲自己用不了的工具的说明。`mcp-tools-data`、`mcp-tools-ops` 就是这样提供各自说明的。
+- 资源（`resources/list`、`resources/read`）用 `ResourceProvider` 注册，读取权限由 `permissions(uri)` 声明（默认 `resource:<uri>:read`），例如数据工具的表结构资源用 `data:{group}:read`。
 
-## 调用结果
+## 调用结果与错误
 
 | 情况 | 返回 |
 | --- | --- |
-| 成功 | `result.structuredContent.data` 为返回值，`result.content` 同时给出 JSON 文本；审计保存失败时附带 `warning` |
-| 参数不符合 Schema、未知工具 | JSON-RPC error `-32602` |
-| 没有工具权限（scope 或 `canInvoke`） | HTTP 403，error `-32003` |
-| 业务抛异常 | `result.isError: true`。`IllegalArgumentException`、`McpException`、`IOException` 的消息会返回给 AI，其他异常只返回通用提示 |
-| 审计存储不可用 | HTTP 500，工具不会执行 |
+| 成功 | `result.structuredContent.data` 为返回值，`result.content` 同时给出 JSON 文本；审计完成状态保存失败时附带 `warning` |
+| 未知工具、缺少工具名 | JSON-RPC error `-32602` |
+| 没有工具基础权限（`tool:<name>:invoke`） | HTTP 403，error `-32003` |
+| 参数不符合 Schema、按参数追加的权限不满足、业务错误 | `result.isError: true`，`structuredContent.error` 见下 |
 
-给 AI 看的错误信息应该说明原因和下一步怎么做，不要包含内部堆栈或敏感数据。
+工具层错误的格式：
+
+```json
+{"isError": true, "structuredContent": {"error": {
+  "code": "INVALID_ARGUMENT",
+  "message": "参数不符合 inputSchema",
+  "fields": [{"path": "statements[1].sql", "reason": "只允许 INSERT / UPDATE / DELETE / MERGE 和查询"}],
+  "retryable": false,
+  "hint": "按 inputSchema 修正 fields 中列出的参数后再调用"}}}
+```
+
+| code | 含义 | 抛出方式 |
+| --- | --- | --- |
+| `INVALID_ARGUMENT` | 参数不合法，`fields` 给出字段路径 | `McpToolException.invalidArgument(path, reason)`；`IllegalArgumentException` 也会映射到它（不带字段） |
+| `PERMISSION_DENIED` | scope 不覆盖或账号没有按参数追加的权限，或业务拒绝 | `McpToolException.permissionDenied(msg)` |
+| `NOT_FOUND` | 对象不存在 | `McpToolException.notFound(msg)` |
+| `CONFLICT` | 状态冲突、requestId 已用于不同参数、预期影响行数不符（已回滚） | `McpToolException.conflict(msg)` |
+| `RATE_LIMITED` | 并发或频率超限，带 `retryAfterMs` | `McpToolException.rateLimited(msg, ms)` |
+| `UNAVAILABLE` | 操作没有执行，可以稍后重试（例如审计 begin 失败） | `McpToolException.unavailable(msg)` |
+| `OUTCOME_UNKNOWN` | 操作可能已经执行，先查询确认，不要自动重试 | `McpToolException.outcomeUnknown(msg)` |
+
+其他未预期的异常：写工具返回 OUTCOME_UNKNOWN，只读工具返回 UNAVAILABLE，消息不包含异常原文（堆栈写服务端日志）。给 AI 看的错误信息应该说明原因和下一步怎么做，不要包含内部堆栈或敏感数据。

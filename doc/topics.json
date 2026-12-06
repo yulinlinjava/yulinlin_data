@@ -272,6 +272,10 @@
         "title": "MCP 业务工具"
       },
       {
+        "file": "mcp/prompts.md",
+        "title": "MCP 提示词模板"
+      },
+      {
         "file": "mcp/tokens.md",
         "title": "MCP 令牌管理"
       },
@@ -285,7 +289,7 @@
       },
       {
         "file": "mcp/configuration.md",
-        "title": "MCP 配置与系统工具"
+        "title": "MCP 配置与协议"
       },
       {
         "file": "mcp/extension.md",
@@ -434,6 +438,10 @@
       {
         "file": "internal/checklist.md",
         "title": "维护检查清单"
+      },
+      {
+        "file": "mcp/design-v2.md",
+        "title": "MCP v2 架构设计"
       }
     ]
   }

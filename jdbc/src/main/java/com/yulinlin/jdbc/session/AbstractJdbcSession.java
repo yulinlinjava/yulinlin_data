@@ -15,7 +15,6 @@ import com.yulinlin.data.core.session.EntitySession;
 import com.yulinlin.data.core.session.RequestType;
 import com.yulinlin.data.lang.reflection.ReflectionUtil;
 import com.yulinlin.data.lang.util.DateTime;
-import com.yulinlin.jdbc.JdbcProperties;
 import com.yulinlin.jdbc.JdbcSessionProperties;
 import lombok.extern.slf4j.Slf4j;
 
@@ -365,12 +364,6 @@ public abstract class AbstractJdbcSession extends AbstractSession implements Ent
         setExecuteBatchSize(properties.getExecuteBatchSize());
         this.properties = properties;
         setSessionProperties(properties);
-    }
-
-    /** @deprecated Use {@link #setProperties(JdbcSessionProperties)}. */
-    @Deprecated
-    public void setProperties(JdbcProperties properties) {
-        setProperties((JdbcSessionProperties) properties);
     }
 
     public JdbcSessionProperties getProperties() {

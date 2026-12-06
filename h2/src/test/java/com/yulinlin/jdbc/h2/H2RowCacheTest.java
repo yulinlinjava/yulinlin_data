@@ -81,7 +81,7 @@ class H2RowCacheTest {
         route.setWrapperFactory(WrapperFactoryImpl.newInstance(InsertWrapper.class, UpdateWrapper.class,
                 DeleteWrapper.class, SelectWrapper.class, GroupWrapper.class));
         var cache = new CaffeineQueryCache(new QueryCacheProperties(), new CaffeineCacheProperties());
-        session.setCacheManager(cache);
+        session.setQueryCache(cache);
         route.setQueryCache(cache);
         route.setClearOnWrite(true);
         new SessionUtil(route);

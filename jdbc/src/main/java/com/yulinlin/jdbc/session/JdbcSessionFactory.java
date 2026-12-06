@@ -8,7 +8,6 @@ import com.yulinlin.data.core.session.SessionExecutionListener;
 import com.yulinlin.data.core.parse.IParseManager;
 import com.yulinlin.data.core.proxy.EntityProxyService;
 import com.yulinlin.data.core.session.SessionFactory;
-import com.yulinlin.jdbc.JdbcProperties;
 import com.yulinlin.jdbc.JdbcSessionProperties;
 import com.yulinlin.jdbc.coder.JdbcCoderManager;
 import org.springframework.beans.factory.ObjectProvider;
@@ -144,19 +143,6 @@ public class JdbcSessionFactory implements SessionFactory<DataSource> {
                               JdbcSessionProperties properties){
         DataSource dataSource = dataSourceProperties.initializeDataSourceBuilder().build();
         return create(dataSource, group, properties);
-    }
-
-    /** @deprecated Use the JdbcSessionProperties overload. */
-    @Deprecated
-    public JdbcSession create(DataSource dataSource, String group, JdbcProperties properties) {
-        return create(dataSource, group, (JdbcSessionProperties) properties);
-    }
-
-    /** @deprecated Use the JdbcSessionProperties overload. */
-    @Deprecated
-    public JdbcSession create(DataSourceProperties dataSourceProperties, String group,
-                              JdbcProperties properties) {
-        return create(dataSourceProperties, group, (JdbcSessionProperties) properties);
     }
 
 

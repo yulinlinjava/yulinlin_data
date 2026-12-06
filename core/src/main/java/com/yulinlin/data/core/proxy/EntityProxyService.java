@@ -77,24 +77,5 @@ public class EntityProxyService {
         return (List<Object>) (List<?>) factory.getManagedProxyList(SessionUtil.nowSession(), data,
                 EntityProxyFactory.CacheContext.DISABLED);
     }
-
-    /** @deprecated 生命周期由 RouteSession 统一控制。 */
-    @Deprecated
-    public void startTransaction() {
-        factory.startTransaction();
-
-    }
-
-    @Deprecated
-    public void commitTransaction() {
-        factory.commitTransaction();
-    }
-
-    @Deprecated
-    public void rollbackTransaction() {
-        factory.rollbackTransaction();
-    }
-
-    @Deprecated public void afterCompletion() { factory.afterCompletion(); }
 }
 

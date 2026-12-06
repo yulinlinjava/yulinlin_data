@@ -320,30 +320,6 @@ public final class EntityProxyFactory implements IProxyFactory {
         return changes;
     }
 
-    /** 兼容手动调用；正常生命周期由 RouteSession 统一处理。 */
-    @Deprecated
-    public void startTransaction() {
-        changes();
-    }
-
-    @Deprecated
-    public void commitTransaction() {
-        TransactionContext context = TransactionContext.current();
-        if (context != null && context.depth() == 1 && context.proxyChanges() != null) context.proxyChanges().flush();
-    }
-
-    @Deprecated
-    public void rollbackTransaction() {
-        TransactionContext context = TransactionContext.current();
-        if (context != null && context.depth() == 1 && context.proxyChanges() != null) context.proxyChanges().rollback();
-    }
-
-    @Deprecated
-    public void afterCompletion() {
-        TransactionContext context = TransactionContext.current();
-        if (context != null && context.proxyChanges() != null) context.proxyChanges().close();
-    }
-
     private record Group(String source, Class<?> type) { }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

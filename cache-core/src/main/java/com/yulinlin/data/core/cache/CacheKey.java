@@ -108,18 +108,6 @@ public final class CacheKey {
         return current;
     }
 
-    /** @deprecated A 32-bit key is not collision-safe. Use {@link #value()}. */
-    @Deprecated
-    public int getKey() {
-        return hashCode();
-    }
-
-    /** @deprecated Cache invalidation is now TTL-only. */
-    @Deprecated
-    public boolean isSingleEqualsCondition() {
-        return false;
-    }
-
     @Override
     public boolean equals(Object object) {
         return object instanceof CacheKey other && high == other.high && low == other.low;

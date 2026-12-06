@@ -131,10 +131,6 @@ public abstract class AbstractSession extends LoadBalanceSession implements Enti
     /** 仅在请求实际访问后端时运行；是否开启事务由 RouteSession 决定。 */
     protected void beforeExecute(BaseRequest<?> request) { }
 
-    /** @deprecated Execution groups are now bounded by parallelWriteGroupCount(), not a row chunk size. */
-    @Deprecated
-    public static int groupLen = 128;
-
     protected int parallelWriteGroupCount() {
         return 4;
     }
@@ -743,12 +739,6 @@ public abstract class AbstractSession extends LoadBalanceSession implements Enti
     /** 仅由工厂初始化缓存提供者，不属于 EntitySession 的执行协议。 */
     public void setQueryCache(QueryCache cacheManager) {
         this.cacheManager = cacheManager == null ? NoOpQueryCache.INSTANCE : cacheManager;
-    }
-
-    /** @deprecated Use {@link #setQueryCache(QueryCache)}. */
-    @Deprecated
-    public void setCacheManager(QueryCache cacheManager) {
-        setQueryCache(cacheManager);
     }
 
     public QueryCache getCacheManager() {

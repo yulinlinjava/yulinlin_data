@@ -37,22 +37,10 @@ public class H2Properties extends JdbcSessionProperties {
     public void setPassword(String password) { this.password = password; }
     public Mode getMode() { return mode; }
     public void setMode(Mode mode) { this.mode = mode; }
-    /** @deprecated Use parallelConnections / yulinlin.h2.parallel-connections. */
-    @Deprecated
-    public int getMaxConnections() { return getParallelConnections(); }
-    /** @deprecated Use parallelConnections / yulinlin.h2.parallel-connections. */
-    @Deprecated
-    public void setMaxConnections(int maxConnections) { setParallelConnections(maxConnections); }
     public Duration getConnectionTimeout() { return connectionTimeout; }
     public void setConnectionTimeout(Duration connectionTimeout) { this.connectionTimeout = connectionTimeout; }
     public Duration getLockTimeout() { return lockTimeout; }
     public void setLockTimeout(Duration lockTimeout) { this.lockTimeout = lockTimeout; }
-    /** @deprecated Use executeBatchSize / yulinlin.h2.execute-batch-size. */
-    @Deprecated
-    public int getBatchSize() { return getExecuteBatchSize(); }
-    /** @deprecated Use executeBatchSize / yulinlin.h2.execute-batch-size. */
-    @Deprecated
-    public void setBatchSize(int batchSize) { setExecuteBatchSize(batchSize); }
     public boolean isAutoServer() { return autoServer; }
     public void setAutoServer(boolean autoServer) { this.autoServer = autoServer; }
 }

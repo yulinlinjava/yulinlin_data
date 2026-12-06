@@ -79,13 +79,6 @@ public final class SqliteSchemaManager extends AbstractJdbcSchemaManager<SqliteS
         }
     }
 
-    /** @deprecated Use the overload that supplies an explicit schema mode. */
-    @Deprecated
-    public boolean ensureTable(Connection connection, Class<?> entity, boolean underscore,
-                               SchemaSqlExecutor executor) {
-        return ensureTable(connection, entity, underscore, SchemaMode.CREATE, executor);
-    }
-
     /** Returns the exact initial DDL used by SqliteSession without touching the database. */
     public List<String> createTableSql(Class<?> entity, boolean underscore) {
         Table table = table(entity, underscore);

@@ -3,8 +3,10 @@ package com.yulinlin.data.jdbc.postgresql;
 import com.yulinlin.data.core.anno.JoinTable;
 import com.yulinlin.data.core.anno.TextTypeEnum;
 import com.yulinlin.data.core.schema.SchemaMode;
+import com.yulinlin.data.lang.util.Currency;
 import com.yulinlin.data.lang.util.DateTime;
 import com.yulinlin.data.jdbc.schema.AbstractJdbcSchemaManager;
+import com.yulinlin.data.jdbc.schema.DecimalColumnResolver;
 import com.yulinlin.data.jdbc.schema.EntityIndexResolver;
 import com.yulinlin.data.jdbc.schema.SchemaSqlExecutor;
 import com.yulinlin.data.jdbc.schema.SchemaColumnAlter;
@@ -38,16 +40,52 @@ import java.util.HexFormat;
 /** Creates and validates conservative PostgreSQL tables from one schema owner per table. */
 public final class PostgresqlSchemaManager extends AbstractJdbcSchemaManager<PostgresqlSchemaManager.Table> {
     private enum StorageType {
-        BOOLEAN("BOOLEAN"), INTEGER("INTEGER"), BIGINT("BIGINT"), REAL("DOUBLE PRECISION"),
+        BOOLEAN("BOOLEAN"), INTEGER("INTEGER"), BIGINT("BIGINT"), REAL("DOUBLE PRECISION"), DECIMAL("NUMERIC"),
         DATE("DATE"), TIME("TIME WITHOUT TIME ZONE"), DATETIME("TIMESTAMP WITHOUT TIME ZONE"),
         STRING("VARCHAR(255)"), TEXT("TEXT");
         private final String ddl;
         StorageType(String ddl) { this.ddl = ddl; }
     }
 
+    /**
+     * legacyText：BigDecimal、Money/Coin 以前按文本建列，已有的 VARCHAR/TEXT 列仍视为兼容；
+     * 开启 alter-column-type 时才迁移成数值列。
+     */
     private record Column(String name, StorageType type, boolean primary, int textLength,
-                          boolean validateLength, String description, boolean fullText) implements SchemaColumn {
+                          boolean validateLength, String description, boolean fullText,
+                          DecimalColumnResolver.Definition decimal, boolean legacyText) implements SchemaColumn {
+        Column(String name, StorageType type, boolean primary, int textLength,
+               boolean validateLength, String description, boolean fullText) {
+            this(name, type, primary, textLength, validateLength, description, fullText, null, false);
+        }
         @Override public Object storage() { return type; }
+        String ddl() {
+            if (type == StorageType.STRING && textLength > 0) return "VARCHAR(" + textLength + ")";
+            if (type == StorageType.DECIMAL && decimal != null)
+                return "NUMERIC(" + decimal.precision() + "," + decimal.scale() + ")";
+            return type.ddl;
+        }
+        boolean acceptsLegacy(Column found) {
+            return legacyText && found != null && found.primary() == primary
+                    && (found.type() == StorageType.STRING || found.type() == StorageType.TEXT);
+        }
+    }
+
+    /** 实体期望数值列、库里还是旧版文本列时，按兼容处理（只用于校验，不改库）。 */
+    private static Map<String, Column> acceptLegacyText(List<Column> expected, Map<String, Column> actual) {
+        Map<String, Column> result = null;
+        for (Column column : expected) {
+            Column found = actual.get(key(column.name()));
+            if (!column.acceptsLegacy(found)) continue;
+            if (result == null) result = new HashMap<>(actual);
+            result.put(key(column.name()), new Column(found.name(), column.type(), found.primary(),
+                    found.textLength(), false, found.description(), false, column.decimal(), true));
+        }
+        return result == null ? actual : result;
+    }
+
+    private static boolean isCurrency(Class<?> type) {
+        return Currency.class.isAssignableFrom(type);
     }
     record Table(String schema, String name, List<Column> columns,
                  List<EntityIndexResolver.Definition> indexes) { }
@@ -98,7 +136,8 @@ public final class PostgresqlSchemaManager extends AbstractJdbcSchemaManager<Pos
             }
             ensureColumns(connection, actual, table, mode, executor);
             if (alterColumnType && mode == SchemaMode.CREATE) alterColumns(connection, actual, table, executor);
-            validateColumns(displayName(table), table.columns(), readColumns(connection, actual), mode, alterColumnType,
+            validateColumns(displayName(table), table.columns(),
+                    acceptLegacyText(table.columns(), readColumns(connection, actual)), mode, alterColumnType,
                     PostgresqlSchemaManager::diagnosticColumn);
             if (!table.indexes().isEmpty()) {
                 SchemaSqlExecutor ddl = executor;
@@ -142,8 +181,11 @@ public final class PostgresqlSchemaManager extends AbstractJdbcSchemaManager<Pos
                 throw new IllegalArgumentException("PostgreSQL 自动 Schema 不支持大文本主键；请改用有界字符串或数字主键。字段："
                         + table.value() + "." + field.column());
             }
+            DecimalColumnResolver.Definition decimal = DecimalColumnResolver.resolve(field.field(), field.mapping());
+            boolean legacyText = type == StorageType.DECIMAL || isCurrency(field.field().getType());
             columns.add(new Column(field.column(), type, field.primary(), field.textLength(type == StorageType.STRING),
-                    text.explicitLength(), text.description(), fullText));
+                    text.explicitLength(), text.description(), fullText,
+                    type == StorageType.DECIMAL ? decimal : null, legacyText));
         }
         List<EntityIndexResolver.Definition> indexes =
                 EntityIndexResolver.resolve(entity, tableName[1], fields.fieldColumns());
@@ -174,6 +216,9 @@ public final class PostgresqlSchemaManager extends AbstractJdbcSchemaManager<Pos
         if (type == byte.class || type == Byte.class || type == short.class || type == Short.class
                 || type == int.class || type == Integer.class) return StorageType.INTEGER;
         if (type == long.class || type == Long.class) return StorageType.BIGINT;
+        // Money/Coin 编码成整数（分、角），按 BIGINT 存才能做数值比较、排序和求和
+        if (isCurrency(type)) return StorageType.BIGINT;
+        if (type == BigDecimal.class) return StorageType.DECIMAL;
         if (type == float.class || type == Float.class || type == double.class || type == Double.class) {
             return StorageType.REAL;
         }
@@ -183,7 +228,7 @@ public final class PostgresqlSchemaManager extends AbstractJdbcSchemaManager<Pos
             return StorageType.DATETIME;
         }
         if (type == String.class || type == char.class || type == Character.class || type.isEnum()
-                || type == BigDecimal.class || type == BigInteger.class) return StorageType.STRING;
+                || type == BigInteger.class) return StorageType.STRING;
         return StorageType.TEXT;
     }
 
@@ -214,9 +259,7 @@ public final class PostgresqlSchemaManager extends AbstractJdbcSchemaManager<Pos
     }
 
     private static String columnDefinition(Column column) {
-        String ddl = column.type() == StorageType.STRING && column.textLength() > 0
-                ? "VARCHAR(" + column.textLength() + ")" : column.type().ddl;
-        return quote(column.name()) + " " + ddl
+        return quote(column.name()) + " " + column.ddl()
                 + (column.primary() ? " NOT NULL PRIMARY KEY" : "");
     }
 
@@ -269,8 +312,7 @@ public final class PostgresqlSchemaManager extends AbstractJdbcSchemaManager<Pos
                         PostgresqlSchemaManager::diagnosticColumn);
             if (!needsAlter(expected, found)) continue;
             SchemaColumnAlter.check("postgresql", connection, reference.catalog(), reference.schema(), reference.name(), found.name());
-            String type = expected.type() == StorageType.STRING && expected.textLength() > 0
-                    ? "VARCHAR(" + expected.textLength() + ")" : expected.type().ddl;
+            String type = expected.ddl();
             // 使用元数据解析后的 schema，避免 search_path 导致修改另一张同名表。
             String sql = "ALTER TABLE " + quote(reference.schema()) + "." + quote(reference.name())
                     + " ALTER COLUMN " + quote(found.name()) + " TYPE " + type
@@ -433,6 +475,7 @@ public final class PostgresqlSchemaManager extends AbstractJdbcSchemaManager<Pos
             case Types.BOOLEAN, Types.BIT -> StorageType.BOOLEAN;
             case Types.TINYINT, Types.SMALLINT, Types.INTEGER -> StorageType.INTEGER;
             case Types.BIGINT -> StorageType.BIGINT;
+            case Types.NUMERIC, Types.DECIMAL -> StorageType.DECIMAL;
             case Types.REAL, Types.FLOAT, Types.DOUBLE -> StorageType.REAL;
             case Types.DATE -> StorageType.DATE;
             case Types.TIME -> StorageType.TIME;

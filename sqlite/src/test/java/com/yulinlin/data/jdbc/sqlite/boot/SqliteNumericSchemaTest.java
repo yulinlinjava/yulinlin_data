@@ -1,0 +1,140 @@
+package com.yulinlin.data.jdbc.sqlite.boot;
+
+import com.yulinlin.data.cache.CacheCoreAutoConfiguration;
+import com.yulinlin.data.common.CommonAutoConfiguration;
+import com.yulinlin.data.common.model.ModelInsertWrapper;
+import com.yulinlin.data.common.model.ModelSelectWrapper;
+import com.yulinlin.data.core.YulinlinCoreAutoConfig;
+import com.yulinlin.data.core.anno.JoinField;
+import com.yulinlin.data.core.anno.JoinMeta;
+import com.yulinlin.data.core.anno.JoinTable;
+import com.yulinlin.data.jdbc.DataJdbcApplication;
+import com.yulinlin.data.jdbc.sqlite.SqliteAutoConfiguration;
+import com.yulinlin.data.lang.util.Money;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+/**
+ * SQLite 自动建表的数值列：Money/Coin 建 INTEGER；BigDecimal 仍按 TEXT 存（SQLite 没有精确定点数，NUMERIC 会转成浮点丢精度）。
+ * 范围查询和排序按数值进行；以前按文本建的老表照常可用（SQLite 不支持改列类型，不做迁移）。
+ */
+@ResourceLock("SessionUtil.route")
+class SqliteNumericSchemaTest {
+
+    @JoinTable(value = "boot_num_items", autoSchema = true)
+    public static class Item {
+        @JoinMeta(primaryKey = true)
+        private Long id;
+        @JoinField(precision = 12, scale = 2)
+        private BigDecimal amount;
+        private BigDecimal rate;
+        private Money price;
+
+        public Item() { }
+        Item(long id, String amount, String rate, double price) {
+            this.id = id; this.amount = new BigDecimal(amount); this.rate = new BigDecimal(rate); this.price = new Money(price);
+        }
+        public Long getId() { return id; }
+        public void setId(Long id) { this.id = id; }
+        public BigDecimal getAmount() { return amount; }
+        public void setAmount(BigDecimal amount) { this.amount = amount; }
+        public BigDecimal getRate() { return rate; }
+        public void setRate(BigDecimal rate) { this.rate = rate; }
+        public Money getPrice() { return price; }
+        public void setPrice(Money price) { this.price = price; }
+    }
+
+    @org.junit.jupiter.api.io.TempDir
+    static java.nio.file.Path dir;
+
+    static void prepare() { }
+
+    static String file() {
+        return dir.resolve("num.db").toString();
+    }
+
+    static Connection connect() throws Exception {
+        return java.sql.DriverManager.getConnection("jdbc:sqlite:" + file());
+    }
+
+    static Map<String, String> columnTypes() throws Exception {
+        var types = new TreeMap<String, String>();
+        try (var c = connect(); var rows = c.createStatement().executeQuery("PRAGMA table_info(boot_num_items)")) {
+            while (rows.next()) types.put(rows.getString("name"), rows.getString("type").toLowerCase(java.util.Locale.ROOT));
+        }
+        return types;
+    }
+
+    ApplicationContextRunner runner() {
+        return new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(YulinlinCoreAutoConfig.class, CacheCoreAutoConfiguration.class,
+                        CommonAutoConfiguration.class, DataJdbcApplication.class, SqliteAutoConfiguration.class))
+                .withPropertyValues("yulinlin.sqlite.file=" + file(), "yulinlin.sqlite.group=primary",
+                        "yulinlin.sqlite.schema-packages=" + Item.class.getPackageName());
+    }
+
+    static List<Long> ids(List<Item> items) {
+        return items.stream().map(Item::getId).toList();
+    }
+
+    static void sql(String... statements) throws Exception {
+        try (var c = connect(); var s = c.createStatement()) {
+            for (String statement : statements) s.execute(statement);
+        }
+    }
+
+    @Test
+    void newTablesUseNumericColumns() throws Exception {
+        prepare();
+        sql("DROP TABLE IF EXISTS boot_num_items");
+        runner().run(context -> {
+            assertNull(context.getStartupFailure(), () -> String.valueOf(context.getStartupFailure()));
+            Map<String, String> types = columnTypes();
+            assertEquals("text", types.get("amount"));
+            assertEquals("text", types.get("rate"));
+            assertEquals("integer", types.get("price"));
+
+            assertEquals(4, ModelInsertWrapper.newInstance(List.of(
+                    new Item(1, "12.5", "0.0000000123", 0.29),
+                    new Item(2, "0.10", "1", 1.99),
+                    new Item(3, "99999.99", "2", 100),
+                    new Item(4, "7", "3", 0.01))).execute());
+
+            Item first = ModelSelectWrapper.newInstance(Item.class).eq("id", 1L).selectOne();
+            assertEquals(new BigDecimal("12.5"), first.getAmount(), "TEXT 按原样保存，不补零也不丢位");
+            assertEquals(0, new BigDecimal("0.0000000123").compareTo(first.getRate()));
+            assertEquals(0.29, first.getPrice().getValue(), 1e-9);
+
+            assertEquals(List.of(4L, 1L, 2L, 3L), ids(ModelSelectWrapper.newInstance(Item.class).orderByAsc("price").selectList()));
+            assertEquals(List.of(2L, 3L), ids(ModelSelectWrapper.newInstance(Item.class)
+                    .gte("price", new Money(1.99)).orderByAsc("id").selectList()));
+        });
+    }
+
+    @Test
+    void legacyTextColumnsStayUsable() throws Exception {
+        prepare();
+        sql("DROP TABLE IF EXISTS boot_num_items",
+                "CREATE TABLE boot_num_items (id BIGINT NOT NULL PRIMARY KEY, amount VARCHAR(255), rate VARCHAR(255), price TEXT)",
+                "INSERT INTO boot_num_items VALUES (1, '12.50', '0.5', '1234'), (2, '7', '1', '29')");
+        runner().run(context -> {
+            assertNull(context.getStartupFailure(), () -> String.valueOf(context.getStartupFailure()));
+            Item old = ModelSelectWrapper.newInstance(Item.class).eq("id", 1L).selectOne();
+            assertEquals(0, new BigDecimal("12.50").compareTo(old.getAmount()));
+            assertEquals(12.34, old.getPrice().getValue(), 1e-9);
+            assertEquals(1, ModelInsertWrapper.newInstance(new Item(3, "3.30", "1", 0.29)).execute());
+        });
+
+    }
+}

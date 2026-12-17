@@ -17,9 +17,28 @@ import java.util.*;
 public final class SqliteSchemaManager extends AbstractJdbcSchemaManager<SqliteSchemaManager.Table> {
     /** SQLite 只比较类型亲和性（affinity），不校验声明长度。 */
     private record Column(String name, String type, String ddl, boolean primary,
-                          boolean largeText, int textLength) implements SchemaColumn {
+                          boolean largeText, int textLength, boolean legacyText) implements SchemaColumn {
+        Column(String name, String type, String ddl, boolean primary, boolean largeText, int textLength) {
+            this(name, type, ddl, primary, largeText, textLength, false);
+        }
         @Override public Object storage() { return type; }
         @Override public boolean validateLength() { return false; }
+        /** Money/Coin 以前按 TEXT 建列；SQLite 不能改列类型，已有 TEXT 列继续兼容。 */
+        boolean acceptsLegacy(Column found) {
+            return legacyText && found != null && found.primary() == primary && "TEXT".equals(found.type());
+        }
+    }
+
+    private static Map<String, Column> acceptLegacyText(List<Column> expected, Map<String, Column> actual) {
+        Map<String, Column> result = null;
+        for (Column column : expected) {
+            Column found = actual.get(column.name().toLowerCase(Locale.ROOT));
+            if (!column.acceptsLegacy(found)) continue;
+            if (result == null) result = new java.util.HashMap<>(actual);
+            result.put(column.name().toLowerCase(Locale.ROOT), new Column(found.name(), column.type(), found.ddl(),
+                    found.primary(), found.largeText(), found.textLength(), true));
+        }
+        return result == null ? actual : result;
     }
     record Table(String name, List<Column> columns, List<EntityIndexResolver.Definition> indexes) { }
 
@@ -57,14 +76,14 @@ public final class SqliteSchemaManager extends AbstractJdbcSchemaManager<SqliteS
             if (alterColumnType && mode == SchemaMode.CREATE) {
                 for (Column expected : table.columns()) {
                     Column found = actual.get(expected.name().toLowerCase(Locale.ROOT));
-                    if (found != null && !found.type().equals(expected.type())) {
+                    if (found != null && !found.type().equals(expected.type()) && !expected.acceptsLegacy(found)) {
                         throw incompatibleColumn(table.name(), expected, found, mode, true,
                                 SqliteSchemaManager::diagnosticColumn);
                     }
                 }
             }
             actual = ensureColumns(connection, table, actual, mode, executor);
-            validateColumns(table.name(), table.columns(), actual, mode, alterColumnType,
+            validateColumns(table.name(), table.columns(), acceptLegacyText(table.columns(), actual), mode, alterColumnType,
                     SqliteSchemaManager::diagnosticColumn);
             if (!table.indexes().isEmpty()) {
                 SchemaSqlExecutor ddl = executor;
@@ -126,8 +145,11 @@ public final class SqliteSchemaManager extends AbstractJdbcSchemaManager<SqliteS
             int textLength = field.textLength("TEXT".equals(type));
             String ddl = "TEXT".equals(type) && textLength > 0 && text.type() != TextTypeEnum.text
                     ? "VARCHAR(" + textLength + ")" : type;
+            // precision/scale 在 SQLite 不生效（BigDecimal 仍按 TEXT 存），但配置错误同样在启动时报出来
+            com.yulinlin.data.jdbc.schema.DecimalColumnResolver.resolve(field.field(), field.mapping());
+            boolean currency = com.yulinlin.data.lang.util.Currency.class.isAssignableFrom(field.field().getType());
             columns.add(new Column(field.column(), type, ddl, field.primary(),
-                    text.type() == TextTypeEnum.text, textLength));
+                    text.type() == TextTypeEnum.text, textLength, currency));
         }
         List<EntityIndexResolver.Definition> indexes =
                 EntityIndexResolver.resolve(entity, table.value(), fields.fieldColumns());
@@ -143,6 +165,9 @@ public final class SqliteSchemaManager extends AbstractJdbcSchemaManager<SqliteS
                 || type == short.class || type == Short.class || type == int.class || type == Integer.class
                 || type == long.class || type == Long.class) return "INTEGER";
         if (type == float.class || type == Float.class || type == double.class || type == Double.class) return "REAL";
+        // Money/Coin 编码成整数（分、角），按 INTEGER 存才能做数值比较、排序和求和
+        if (com.yulinlin.data.lang.util.Currency.class.isAssignableFrom(type)) return "INTEGER";
+        // BigDecimal 保持 TEXT：SQLite 没有精确定点数，NUMERIC 亲和会转成 8 字节浮点，丢精度也丢小数位。
         // Dates, enums, BigDecimal/BigInteger, strings and JSON values retain their existing codecs.
         return "TEXT";
     }

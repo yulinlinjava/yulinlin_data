@@ -29,7 +29,8 @@ public @interface JoinField {
 	int textLength() default 0;
 
 	/**
-	 * BigDecimal 字段自动建表时的总位数（MySQL 为 DECIMAL(precision, scale)），1~65。
+	 * BigDecimal 字段自动建表时的总位数（MySQL 建 DECIMAL(precision, scale)，PostgreSQL/H2 建 NUMERIC(precision, scale)），1~65。
+	 * SQLite 没有精确定点数，BigDecimal 仍按 TEXT 存，此属性不生效。
 	 * 0 表示使用默认值 38。只影响新建列和 alter-column-type 迁移，已有 DECIMAL 列不按精度校验。
 	 */
 	int precision() default 0;

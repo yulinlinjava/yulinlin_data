@@ -17,6 +17,12 @@
             <artifactId>security</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- RBAC 示例使用轻量 JWT 登录（配置见 application.yml 的 yulinlin.security.jwt） -->
+        <dependency>
+            <groupId>com.yulinlin</groupId>
+            <artifactId>security-jwt</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>repository</artifactId>

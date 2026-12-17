@@ -22,7 +22,7 @@ spring:
   autoconfigure:
     # H2 模块管理自己的连接池，本地开发不创建额外的 Druid 数据源。
     exclude:
-      - com.alibaba.druid.spring.boot3.autoconfigure.DruidDataSourceAutoConfigure
+      - com.alibaba.druid.spring.boot4.autoconfigure.DruidDataSourceAutoConfigure
 yulinlin:
   datasource:
     default-group: h2

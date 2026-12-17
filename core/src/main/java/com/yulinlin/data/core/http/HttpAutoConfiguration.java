@@ -5,15 +5,15 @@ import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration;
-import org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
 
 /** HTTP 执行器、客户端和静态入口的统一装配；不依赖 ORM Session 的初始化。 */
-@AutoConfiguration(after = {JacksonAutoConfiguration.class, RestClientAutoConfiguration.class})
+// 两个 Boot 模块都是可选依赖，用类名字符串声明顺序，缺少时不会触发 TypeNotPresentException。
+@AutoConfiguration(afterName = {"org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration",
+        "org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration"})
 @EnableConfigurationProperties(HttpRequestProperties.class)
 public class HttpAutoConfiguration {
 

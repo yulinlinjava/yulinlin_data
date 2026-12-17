@@ -1,6 +1,6 @@
 package com.yulinlin.admin.benchmark;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.common.model.ModelInsertWrapper;
 import com.yulinlin.common.model.ModelSelectWrapper;
 import com.yulinlin.data.core.anno.JoinField;

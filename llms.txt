@@ -22,6 +22,7 @@ JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上，暂不支持 Boot 4）、制
 - 业务开发：[公共实体/PagePo/R](doc/practice/models.md)、[通用 Service](doc/practice/service.md)、[完整 CRUD](doc/practice/crud-example.md)、[Admin RBAC](doc/practice/rbac.md)、[规范](doc/practice/conventions.md)。
 - 运维：[日志](doc/operations/sql-log.md)、[慢操作监控](doc/operations/monitor.md)、[本地库性能报告](doc/operations/local-benchmark.md)。
 - 框架维护先读：[组件职责](doc/internal/architecture.md)、[执行链](doc/internal/execution.md)、[事务连接资源](doc/internal/transactions.md)、[维护约定](doc/internal/maintenance.md)；新增数据源再读[扩展流程](doc/internal/extension.md)与[JDBC 示例](doc/internal/jdbc.md)。
+- Boot 4 适配见[4.0 迁移规划](doc/internal/boot4-plan.md)（待实施），当前支持范围查[模块选择与版本](doc/start/modules.md)。
 
 ## 写代码前必读
 

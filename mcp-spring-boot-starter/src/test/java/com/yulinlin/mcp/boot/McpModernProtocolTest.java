@@ -1,6 +1,11 @@
 package com.yulinlin.mcp.boot;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.yulinlin.mcp.api.resource.*;
+import com.yulinlin.mcp.api.security.Subject;
+import com.yulinlin.mcp.server.McpExchange;
+import com.yulinlin.mcp.server.McpServer;
+import com.yulinlin.mcp.server.method.MethodHandler;
 import org.junit.jupiter.api.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import java.util.*;
@@ -51,10 +56,11 @@ class McpModernProtocolTest extends StarterTestSupport {
         assertEquals(0, f.calls.get());
     }
 
-    @Test void discoveryAndToolListsIncludePrivateImmediatelyStaleCacheHints() throws Exception {
+    @Test void discoveryAndListsIncludePrivateCacheHintsEvenWhenFilteredEmpty() throws Exception {
+        f.prompts.register(McpPromptTest.provider());
         for (String scope : List.of("*", "other.*")) {
             f.scope(List.of(scope));
-            for (String method : List.of("server/discover", "tools/list")) {
+            for (String method : List.of("server/discover", "tools/list", "prompts/list")) {
                 var response = f.mvc.perform(request(body(method))).andExpect(status().isOk())
                     .andExpect(header().string("Cache-Control", "no-store"))
                     .andExpect(jsonPath("$.result.resultType").value("complete"))
@@ -63,11 +69,68 @@ class McpModernProtocolTest extends StarterTestSupport {
                 var result = JSON.readTree(response.getContentAsByteArray()).path("result");
                 assertTrue(result.path("ttlMs").isIntegralNumber(), "ttlMs must be an integer");
                 if (method.equals("tools/list")) assertEquals(scope.equals("*") ? 2 : 0, result.path("tools").size());
+                if (method.equals("prompts/list")) assertEquals(scope.equals("*") ? 2 : 0, result.path("prompts").size());
             }
         }
     }
 
-    @Test void callsPingAndErrorsDoNotGetListCacheHints() throws Exception {
+    @Test void resourceProvidersAndCustomTemplateHandlersOnlySupplyBusinessData() throws Exception {
+        String uri = "demo://status";
+        var resources = new ResourceProvider() {
+            public List<ResourceDescriptor> list(Subject subject) {
+                return List.of(new ResourceDescriptor(uri, "status", null, "text/plain"));
+            }
+            public boolean handles(String requested) { return uri.equals(requested); }
+            public List<ResourceContent> read(Subject subject, String requested) {
+                return List.of(new ResourceContent(requested, "text/plain", "ok"));
+            }
+        };
+        var templates = new MethodHandler() {
+            public Set<String> methods() { return Set.of("resources/templates/list"); }
+            public ObjectNode handle(McpExchange exchange) {
+                var result = JSON.createObjectNode();
+                result.putArray("resourceTemplates");
+                return result;
+            }
+        };
+        f.mvc.perform(request(body("resources/templates/list"))).andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.error.code").value(-32601)).andExpect(jsonPath("$.result").doesNotExist());
+        var server = McpServer.builder(JSON, f.properties).subjectResolver(f.authentication).authorizer(f.authorizer)
+            .resourceProviders(List.of(resources)).methods(List.of(templates)).build();
+        for (String method : List.of("resources/list", "resources/templates/list", "resources/read")) {
+            var message = body(method);
+            var modern = request(f.token).header("MCP-Protocol-Version", VERSION).header("Mcp-Method", method);
+            var params = (ObjectNode) message.path("params");
+            if (method.equals("resources/read")) {
+                params.put("uri", uri);
+                modern.header("Mcp-Name", uri);
+            }
+            var response = server.handle(modern.body(message.toString()));
+            var result = response.resultObject();
+            assertNotNull(result, () -> String.valueOf(response.body()));
+            assertEquals("complete", result.path("resultType").asText());
+            assertTrue(result.path("ttlMs").isIntegralNumber());
+            assertEquals(0, result.path("ttlMs").longValue());
+            assertEquals("private", result.path("cacheScope").asText());
+            if (method.equals("resources/list")) assertEquals(uri, result.at("/resources/0/uri").asText());
+            if (method.equals("resources/templates/list")) assertTrue(result.path("resourceTemplates").isArray());
+            if (method.equals("resources/read")) assertEquals("ok", result.at("/contents/0/text").asText());
+
+            params.remove("_meta");
+            var legacy = server.handle(request(f.token).header("MCP-Protocol-Version", "2025-11-25").body(message.toString()));
+            assertNotNull(legacy.resultObject(), () -> String.valueOf(legacy.body()));
+            assertFalse(legacy.resultObject().has("ttlMs"));
+            assertFalse(legacy.resultObject().has("cacheScope"));
+        }
+    }
+
+    @Test void callsPromptGetPingAndErrorsDoNotGetCacheHints() throws Exception {
+        f.prompts.register(McpPromptTest.provider());
+        var get = body("prompts/get");
+        ((ObjectNode) get.path("params")).put("name", "read").putObject("arguments").put("q", "test");
+        f.mvc.perform(request(get)).andExpect(status().isOk()).andExpect(jsonPath("$.result.messages[0]").exists())
+            .andExpect(jsonPath("$.result.ttlMs").doesNotExist())
+            .andExpect(jsonPath("$.result.cacheScope").doesNotExist());
         for (String method : List.of("tools/call", "ping")) {
             f.mvc.perform(request(body(method))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.ttlMs").doesNotExist())

@@ -1774,13 +1774,17 @@ Mcp-Method: server/discover
 
 `server/discover` 返回支持版本、工具能力和当前令牌适用的 instructions。新版成功结果增加 `resultType: "complete"` 和 `_meta["io.modelcontextprotocol/serverInfo"]`。未实现的方法返回 HTTP 404 / `-32601`；未知版本返回 HTTP 400 / `-32022`，附 `error.data.requested`、`error.data.supported`，供客户端选择兼容版本重试。
 
-新版 `server/discover` 和 `tools/list` 的 `result` 还必须携带缓存提示，包含空工具列表的情况：
+在 `2026-07-28` 协议下，框架为 `server/discover`、`tools/list`、`prompts/list`、`resources/list`、`resources/read` 的完整成功结果统一补充缓存提示，空列表也包含这两个字段。业务通过 `MethodHandler` 注册 `resources/templates/list` 时同样生效。框架默认不注册该方法。
+
+业务方只需通过 `PromptProvider`、`ResourceProvider` 或自定义处理器返回业务数据。协议层在 `result` 中写入以下字段。
 
 ```json
 {"ttlMs":0,"cacheScope":"private"}
 ```
 
-`ttlMs: 0` 表示响应立即过期，客户端再次需要时可重新获取；`cacheScope: "private"` 表示只能在相同授权上下文内复用，不能跨令牌共享，因为工具列表和 instructions 都按当前权限生成。HTTP 响应仍保留 `Cache-Control: no-store`，但它不能替代这两个协议字段。旧协议响应不添加这些字段；工具执行结果、ping 和 JSON-RPC 错误也不添加。这里的缓存提示与服务端 `auth.token.cache-seconds` 令牌认证缓存是两回事。
+`ttlMs: 0` 表示响应立即过期，客户端再次需要时可重新获取。`cacheScope: "private"` 表示只能在相同授权上下文内复用，不能跨令牌共享。HTTP 响应保留 `Cache-Control: no-store`。这些提示不创建服务端数据缓存，也不影响 `auth.token.cache-seconds` 令牌认证缓存。
+
+`2025` 系列协议响应、`tools/call`、`prompts/get`、`ping` 和 JSON-RPC 错误均不添加这两个字段。
 
 如果新版 Python MCP SDK 自动模式在 `tools/list` 报缺少 `ttlMs` / `cacheScope`，说明部署的服务端不是当前版本；更新服务端依赖并重新构建、部署。临时使用客户端 `mode="legacy"` 可走旧协议。字段要求见[缓存规范](https://modelcontextprotocol.io/specification/2026-07-28/server/utilities/caching)。
 

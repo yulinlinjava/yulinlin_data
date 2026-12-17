@@ -404,6 +404,10 @@
     "ai": false,
     "pages": [
       {
+        "file": "internal/boot4-plan.md",
+        "title": "yulinlin-data 4.0 迁移规划"
+      },
+      {
         "file": "internal/extension.md",
         "title": "新增数据源流程"
       },

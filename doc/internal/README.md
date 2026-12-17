@@ -8,6 +8,7 @@
 
 | 小专题 | 解决什么问题 |
 | --- | --- |
+| [yulinlin-data 4.0 迁移规划](boot4-plan.md) | Boot 4 分支基线、实施顺序、兼容性验收与回退方案（规划中）。 |
 | [新增数据源流程](extension.md) | 先核对组件边界，再实现解析器、Session 与工厂。 |
 | [JDBC 模块接入](jdbc.md) | 解析器、Session、自动配置、注册和时间编解码。 |
 | [非 JDBC 与资源扩展](non-jdbc.md) | 非 JDBC 协议、负载均衡和资源生命周期。 |

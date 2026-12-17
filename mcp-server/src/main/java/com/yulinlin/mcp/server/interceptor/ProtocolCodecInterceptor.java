@@ -13,10 +13,15 @@ import com.yulinlin.mcp.server.McpResponse;
 import com.yulinlin.mcp.server.protocol.McpProtocol;
 import java.io.IOException;
 import java.util.Map;
+import java.util.Set;
 
 /** JSON-RPC 解码、信封校验、版本协商；新协议的成功结果补充 resultType / 缓存提示 / serverInfo。 */
 @McpInternal
 public final class ProtocolCodecInterceptor implements McpInterceptor {
+    private static final Set<String> CACHEABLE_METHODS = Set.of(
+            "server/discover", "tools/list", "prompts/list",
+            "resources/list", "resources/templates/list", "resources/read");
+
     private final ObjectMapper json;
     private final Map<String, Object> serverInfo;
 
@@ -50,8 +55,8 @@ public final class ProtocolCodecInterceptor implements McpInterceptor {
         var result = response.resultObject();
         if (exchange.modern() && result != null) {
             result.put("resultType", "complete");
-            if ("server/discover".equals(method) || "tools/list".equals(method)) {
-                // 两者都取决于当前凭证的权限，不能跨授权上下文缓存
+            if (CACHEABLE_METHODS.contains(method)) {
+                // 结果可能随当前凭证和业务数据变化，默认立即过期且仅限同一授权上下文。
                 result.put("ttlMs", 0);
                 result.put("cacheScope", "private");
             }

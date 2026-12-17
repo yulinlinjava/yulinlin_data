@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.yulinlin</groupId>
         <artifactId>yulinlin-data</artifactId>
-        <version>4.0</version>
+        <version>${revision}</version>
     </parent>
     <artifactId>yulinlin-mcp-server</artifactId>
     <description>MCP v2 服务端：JSON-RPC 编解码、版本协商、请求级 / 工具级拦截器链、Schema 生成与校验。与 Servlet 无关。</description>

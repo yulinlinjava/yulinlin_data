@@ -6,7 +6,7 @@
     <parent>
         <groupId>com.yulinlin</groupId>
         <artifactId>yulinlin-data</artifactId>
-        <version>4.0</version>
+        <version>${revision}</version>
     </parent>
 
     <artifactId>yulinlin-cache-redis</artifactId>

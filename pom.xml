@@ -47,7 +47,8 @@
 
     <groupId>com.yulinlin</groupId>
     <artifactId>yulinlin-data</artifactId>
-    <version>4.0</version>
+    <!-- 版本号统一由 .mvn/maven.config 中的 -Drevision 提供，发布时 flatten 插件写回实际版本 -->
+    <version>${revision}</version>
     <name>data</name>
 
     <parent>
@@ -156,6 +157,27 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>flatten-maven-plugin</artifactId>
+                <version>1.10.1</version>
+                <configuration>
+                    <flattenMode>resolveCiFriendliesOnly</flattenMode>
+                    <updatePomFile>true</updatePomFile>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>flatten</id>
+                        <phase>process-resources</phase>
+                        <goals><goal>flatten</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>flatten-clean</id>
+                        <phase>clean</phase>
+                        <goals><goal>clean</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

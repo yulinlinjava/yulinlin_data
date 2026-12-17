@@ -6,7 +6,7 @@
     <parent>
         <groupId>com.yulinlin</groupId>
         <artifactId>yulinlin-data</artifactId>
-        <version>4.0</version>
+        <version>${revision}</version>
     </parent>
     <artifactId>yulinlin-data-sync</artifactId>
     <description>提交后请求增量同步，以及 MySQL/PostgreSQL 主键检查点全量续传。</description>

@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.yulinlin</groupId>
         <artifactId>yulinlin-data</artifactId>
-        <version>4.0</version>
+        <version>${revision}</version>
     </parent>
     <artifactId>yulinlin-mcp-tools-ops</artifactId>
     <description>MCP v2 运维工具：command_execute / task_* 后台命令、process_list / process_stop、server_info。

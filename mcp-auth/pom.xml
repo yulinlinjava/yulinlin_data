@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.yulinlin</groupId>
         <artifactId>yulinlin-data</artifactId>
-        <version>4.0</version>
+        <version>${revision}</version>
     </parent>
     <artifactId>yulinlin-mcp-auth</artifactId>
     <description>MCP v2 认证：令牌签发 / 轮换 / 撤销、认证器链、scope 解析、IP 规则、本地限流与失效广播。</description>

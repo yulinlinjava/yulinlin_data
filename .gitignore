@@ -13,7 +13,8 @@
 /data/
 ### IntelliJ IDEA ###
 .idea
-.mvn
+.mvn/*
+!.mvn/maven.config
 *.iws
 *.iml
 *.iml
@@ -51,3 +52,4 @@
 /.nb-gradle/
 /build/
 
+.flattened-pom.xml

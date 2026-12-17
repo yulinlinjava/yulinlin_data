@@ -1,7 +1,7 @@
 package com.yulinlin.admin.rbac.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
-import com.yulinlin.common.domain.SuperEntity;
+import com.yulinlin.data.common.domain.SuperEntity;
 import com.yulinlin.data.core.anno.JoinField;
 import com.yulinlin.data.core.anno.JoinIndex;
 import com.yulinlin.data.core.anno.JoinQuery;

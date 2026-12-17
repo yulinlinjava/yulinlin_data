@@ -272,11 +272,11 @@ DateTime crtTime = DateTime.date(local);
 
 读取 DATETIME 到 Date 时，仍按 JVM 默认时区将本地数字还原为时间点；应用各实例应使用一致的 JVM 时区。这里“保持数字不变”针对 DATETIME，手工建立的 TIMESTAMP 列仍受数据库会话时区规则影响，见 [MySQL 时间语义](https://dev.mysql.com/doc/connector-j/en/connector-j-time-instants.html)。历史已写入的偏移数据不会自动修正。
 
-回归测试见 [MysqlDateCoderTest](../../mysql/src/test/java/com/yulinlin/jdbc/mysql/coder/MysqlDateCoderTest.java)：覆盖不同 JVM 时区、Date/DateTime 一致性、字段与条件参数，以及 GMT/UTC/东京连接时区下驱动的文本和二进制编码。测试使用真实 Connector/J 编码器，无需连接业务数据库；完整注册和解码规则见 [JDBC 编解码](../internal/jdbc.md#codec)。
+回归测试见 [MysqlDateCoderTest](../../mysql/src/test/java/com/yulinlin/data/jdbc/mysql/coder/MysqlDateCoderTest.java)：覆盖不同 JVM 时区、Date/DateTime 一致性、字段与条件参数，以及 GMT/UTC/东京连接时区下驱动的文本和二进制编码。测试使用真实 Connector/J 编码器，无需连接业务数据库；完整注册和解码规则见 [JDBC 编解码](../internal/jdbc.md#codec)。
 
 纯日期和纯时间与 H2、PG 统一采用 JDBC 4.2 的 `LocalDate` / `LocalTime`，字段和查询条件都不会先转成 `java.sql.Date` / `java.sql.Time`。例如 `LocalTime.parse("13:14:15.123456")` 可向 `TIME(6)` 列传递完整微秒；普通 `TIME` 默认不保留小数秒。编码器保留 Java 值中的纳秒，MySQL 驱动和列最多处理六位小数秒，最终舍入由驱动配置和列精度决定；若显式设置 `sendFractionalSeconds=false`，驱动仍会去掉小数秒。框架不覆盖这些原生选项，不自动修改列精度，也不修复已丢失的小数秒。
 
-`LocalTime` 表示一天中的时间，不用于映射 MySQL TIME 的负数或超过 24 小时的时长。解码同样接受 `java.sql.Date` / `Time` 值；自定义扩展应接受 `LocalDate` / `LocalTime`，不要把编码值强制转成 `java.sql.Date` / `Time`。[纯日期与时间测试](../../mysql/src/test/java/com/yulinlin/jdbc/mysql/coder/MysqlLocalTemporalCoderTest.java) 覆盖字段、条件、`java.sql` 值读取、闰日及驱动文本/二进制编码。
+`LocalTime` 表示一天中的时间，不用于映射 MySQL TIME 的负数或超过 24 小时的时长。解码同样接受 `java.sql.Date` / `Time` 值；自定义扩展应接受 `LocalDate` / `LocalTime`，不要把编码值强制转成 `java.sql.Date` / `Time`。[纯日期与时间测试](../../mysql/src/test/java/com/yulinlin/data/jdbc/mysql/coder/MysqlLocalTemporalCoderTest.java) 覆盖字段、条件、`java.sql` 值读取、闰日及驱动文本/二进制编码。
 
 <a id="ai-datasources-mysql-索引选择与-useindex"></a>
 ### 索引选择与 useIndex
@@ -685,9 +685,9 @@ H2 的事务外 batch 默认最多拆成 4 个独立自动提交任务，每 256
 
 `Date` 和框架 `DateTime` 的字段值、条件参数都统一编码为 `LocalDateTime`，通过 JDBC `setObject` 绑定无时区 `TIMESTAMP`。读取后，Date 按 JVM 默认时区还原，DateTime 直接保留本地日期时间。不同应用实例仍需统一 JVM 时区；手工创建的 `TIMESTAMP WITH TIME ZONE` 列不适用这套数字保留规则。Date 保留毫秒，DateTime 的小数秒由列精度决定；历史偏移数据不会自动修改。
 
-[H2 日期回归测试](../../h2/src/test/java/com/yulinlin/jdbc/h2/coder/H2DateCoderTest.java) 在三个 JVM 时区与三个数据库时区的组合下，执行批量写入、切换数据库时区后按 Date/DateTime 条件查询并解码，同时验证 `TIMESTAMP(6)` 小数秒。测试使用独立 H2 内存库。
+[H2 日期回归测试](../../h2/src/test/java/com/yulinlin/data/jdbc/h2/coder/H2DateCoderTest.java) 在三个 JVM 时区与三个数据库时区的组合下，执行批量写入、切换数据库时区后按 Date/DateTime 条件查询并解码，同时验证 `TIMESTAMP(6)` 小数秒。测试使用独立 H2 内存库。
 
-纯日期 `LocalDate` 和纯时间 `LocalTime` 也直接通过 JDBC 4.2 绑定 DATE / TIME，与 MySQL、PG 采用相同 Java 参数类型。LocalTime 在编码阶段保留小数秒，最终精度由列定义决定：`TIME(6)` 可保留微秒，`TIME(9)` 可保留纳秒，默认 TIME 的精度为秒，详见 [H2 TIME 类型](https://h2database.github.io/html/datatypes.html#time_type)。解码同样接受 `java.sql.Date` / `Time` 值；框架不自动修改列精度；自定义扩展应接受 `LocalDate` / `LocalTime` 参数。[纯日期与时间回归](../../h2/src/test/java/com/yulinlin/jdbc/h2/coder/H2LocalTemporalCoderTest.java) 覆盖默认/MYSQL 模式下的写入、更新、条件查询、闰日、小数秒、舍入和 NULL。
+纯日期 `LocalDate` 和纯时间 `LocalTime` 也直接通过 JDBC 4.2 绑定 DATE / TIME，与 MySQL、PG 采用相同 Java 参数类型。LocalTime 在编码阶段保留小数秒，最终精度由列定义决定：`TIME(6)` 可保留微秒，`TIME(9)` 可保留纳秒，默认 TIME 的精度为秒，详见 [H2 TIME 类型](https://h2database.github.io/html/datatypes.html#time_type)。解码同样接受 `java.sql.Date` / `Time` 值；框架不自动修改列精度；自定义扩展应接受 `LocalDate` / `LocalTime` 参数。[纯日期与时间回归](../../h2/src/test/java/com/yulinlin/data/jdbc/h2/coder/H2LocalTemporalCoderTest.java) 覆盖默认/MYSQL 模式下的写入、更新、条件查询、闰日、小数秒、舍入和 NULL。
 
 <a id="ai-datasources-h2-文件损坏与版本迁移"></a>
 ### 文件损坏与版本迁移
@@ -761,7 +761,7 @@ public class MetricMinuteSum {
 ```
 
 ```java
-import com.yulinlin.common.model.ModelGroupWrapper;
+import com.yulinlin.data.common.model.ModelGroupWrapper;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -802,7 +802,7 @@ WHERE "project_code" = ? AND "minute_at" >= ? AND "minute_at" < ?
 
 H2 的 `USE INDEX` 限制候选索引，**不是保证一定使用索引，也不是 MySQL 的 FORCE INDEX**；优化器仍可能选择全表扫描，见 [H2 官方说明](https://h2database.com/html/performance.html)。应在代表性数据上比较参数化 `EXPLAIN ANALYZE` 的实际索引、扫描量和结果一致性，而非承诺固定耗时或提速倍数。该命令会实际执行查询，不应对业务库运行造数或改统计信息的测试脚本。
 
-回归测试：[不可变提示、复制与缓存键](../../core/src/test/java/com/yulinlin/data/core/request/QueryIndexHintTest.java)、[H2 实际查询、分组、分页、count、过滤器与日志](../../h2/src/test/java/com/yulinlin/jdbc/h2/H2UseIndexTest.java)。测试使用独立内存数据库，不读取或修改业务数据库；模拟数据不能保证重现业务库的坏执行计划。
+回归测试：[不可变提示、复制与缓存键](../../core/src/test/java/com/yulinlin/data/core/request/QueryIndexHintTest.java)、[H2 实际查询、分组、分页、count、过滤器与日志](../../h2/src/test/java/com/yulinlin/data/jdbc/h2/H2UseIndexTest.java)。测试使用独立内存数据库，不读取或修改业务数据库；模拟数据不能保证重现业务库的坏执行计划。
 
 计数结果还统一处理 H2 默认大写标识符模式下的 `TOTAL` 标签；它与小写模式都返回框架的 `total` 协议，不改其他查询列名或生成 SQL。在 H2 2.3.232 的独立内存库运行 518,400 行模拟脚本：默认计划扫描 518,401 次，指定项目＋时间索引后扫描 2,929 次，实际匹配 2,880 行；空时间窗分别扫描 518,401 / 1 次。这是该模拟数据的独立观测，不是对业务库的复测或固定性能承诺。自动化回归另外使用 38,400 行模拟数据，核对模型生成 SQL 的指定索引计划、扫描范围及聚合结果一致性，不要求默认优化器一定选错索引。
 
@@ -933,7 +933,7 @@ JSON 数据可存储在 `jsonb`、`json` 或文本列中。Map、List、对象�
 ```java
 package demo.domain;
 
-import com.yulinlin.common.domain.IdEntity;
+import com.yulinlin.data.common.domain.IdEntity;
 import com.yulinlin.data.core.anno.JoinField;
 import com.yulinlin.data.core.anno.JoinTable;
 import java.util.Map;
@@ -962,8 +962,8 @@ INSERT INTO pg_document_demo VALUES
 整字段替换和读取：
 
 ```java
-import com.yulinlin.common.model.ModelUpdateWrapper;
-import com.yulinlin.common.model.ModelSelectWrapper;
+import com.yulinlin.data.common.model.ModelUpdateWrapper;
+import com.yulinlin.data.common.model.ModelSelectWrapper;
 import demo.domain.PgDocument;
 import java.util.Map;
 
@@ -988,9 +988,9 @@ PgDocument document = ModelSelectWrapper.newInstance("postgresql", PgDocument.cl
 
 `Date` 按 JVM 默认时区转换为当地 `LocalDateTime`；框架 `DateTime` 直接取内部 `LocalDateTime`，`LocalDateTime` 本身原值传递。实体字段和条件参数统一编码为 `LocalDateTime`，经 JDBC `setObject` 绑定。搭配 `timestamp without time zone` 列时保持年月日时分秒及列精度允许的小数秒，不因数据库会话时区改变而额外转换。读取为 Date 时仍按 JVM 默认时区还原，读取为 DateTime 时直接保留本地数字。JVM 时区应保持明确且一致；这不是 `timestamptz` / 跨时区瞬时时间的统一策略，也不会修正历史偏移数据。
 
-[日期编码器测试](../../postgresql/src/test/java/com/yulinlin/jdbc/postgresql/coder/PostgresqlDateCoderTest.java) 检查字段与条件参数类型、解码及小数秒；[真实 JDBC 测试](../../postgresql/src/test/java/com/yulinlin/jdbc/postgresql/PostgresqlJdbcIntegrationTest.java) 覆盖三个 JVM 时区与三个数据库会话时区的组合，写入后再次切换数据库时区，验证条件查询和读回数字一致，并验证 DateTime 在 `timestamp(6)` 列的微秒更新与查询。
+[日期编码器测试](../../postgresql/src/test/java/com/yulinlin/data/jdbc/postgresql/coder/PostgresqlDateCoderTest.java) 检查字段与条件参数类型、解码及小数秒；[真实 JDBC 测试](../../postgresql/src/test/java/com/yulinlin/data/jdbc/postgresql/PostgresqlJdbcIntegrationTest.java) 覆盖三个 JVM 时区与三个数据库会话时区的组合，写入后再次切换数据库时区，验证条件查询和读回数字一致，并验证 DateTime 在 `timestamp(6)` 列的微秒更新与查询。
 
-`LocalDate` / `LocalTime` 与 MySQL、H2 统一，直接作为 JDBC 4.2 原生参数传给驱动，分别绑定 DATE / TIME，不先转成 `java.sql.Date` / `java.sql.Time`；例如闰日 `2000-02-29` 保持日期数字，`13:14:15.123456` 可在 `time(6)` 列往返。最终舍入由驱动和目标列精度决定，不承诺纳秒全部入库。自定义扩展应接受 `LocalDate` / `LocalTime` 编码结果。读取也接受 `java.sql.Date`、`Time`、字符串和 NULL。[纯日期测试](../../postgresql/src/test/java/com/yulinlin/jdbc/postgresql/coder/PostgresqlLocalDateCoderTest.java) 验证原生字段和条件值、`java.sql` 值解码；上面的真实 JDBC 用例同时覆盖纯日期/时间条件查询。驱动类型映射见 [pgJDBC 日期时间支持](https://jdbc.postgresql.org/documentation/query/#using-java-8-date-and-time-classes)。
+`LocalDate` / `LocalTime` 与 MySQL、H2 统一，直接作为 JDBC 4.2 原生参数传给驱动，分别绑定 DATE / TIME，不先转成 `java.sql.Date` / `java.sql.Time`；例如闰日 `2000-02-29` 保持日期数字，`13:14:15.123456` 可在 `time(6)` 列往返。最终舍入由驱动和目标列精度决定，不承诺纳秒全部入库。自定义扩展应接受 `LocalDate` / `LocalTime` 编码结果。读取也接受 `java.sql.Date`、`Time`、字符串和 NULL。[纯日期测试](../../postgresql/src/test/java/com/yulinlin/data/jdbc/postgresql/coder/PostgresqlLocalDateCoderTest.java) 验证原生字段和条件值、`java.sql` 值解码；上面的真实 JDBC 用例同时覆盖纯日期/时间条件查询。驱动类型映射见 [pgJDBC 日期时间支持](https://jdbc.postgresql.org/documentation/query/#using-java-8-date-and-time-classes)。
 
 数字区间使用 `numeric` 精确取余计算上界，避免 `FLOOR(x / step)` 在高精度边界前先舍入。例如步长为 3，`2.99999999999999999999 → 3`、`3 → 6`、`-3.00000000000000000001 → -3`。步长必须为正整数，NULL 保留；浮点数据自身已有的精度损失不会被修复。日期维度、季度格式、HAVING 和完整边界说明见[统计分析](orm.md#ai-orm-analytics)。
 
@@ -1007,7 +1007,7 @@ mvn -pl postgresql -am test "-Dtest=Postgresql*Test" "-Dsurefire.failIfNoSpecifi
 
 密码由环境变量 `PG_TEST_PASSWORD` 提供，不写入测试代码或命令参数。账号需有连接和创建临时表权限；用例仅创建连接级临时表，读写使用 `pg_temp` 限定名，连接关闭后清理，不创建或删除业务表。完整 CRUD 沿用上文 URL 的字符串类型推断配置。
 
-覆盖入口：[JDBC API 边界](../../jdbc/src/test/java/com/yulinlin/jdbc/sql/JdbcJsonBoundaryTest.java)、[整字段编解码](../../jdbc/src/test/java/com/yulinlin/jdbc/coder/JdbcJsonColumnCoderTest.java)、[真实 JSON 整字段/原生 SQL](../../postgresql/src/test/java/com/yulinlin/jdbc/postgresql/PostgresqlJsonStorageIntegrationTest.java)、[真实聚合与高精度边界](../../postgresql/src/test/java/com/yulinlin/jdbc/postgresql/PostgresqlAggregationIntegrationTest.java)、[日期、布尔值与 JDBC CRUD/回滚](../../postgresql/src/test/java/com/yulinlin/jdbc/postgresql/PostgresqlJdbcIntegrationTest.java)。最后一项通过 JDBC 连接验证事务回滚，不代替 Spring 事务传播/多数据源事务专项测试。
+覆盖入口：[JDBC API 边界](../../jdbc/src/test/java/com/yulinlin/data/jdbc/sql/JdbcJsonBoundaryTest.java)、[整字段编解码](../../jdbc/src/test/java/com/yulinlin/data/jdbc/coder/JdbcJsonColumnCoderTest.java)、[真实 JSON 整字段/原生 SQL](../../postgresql/src/test/java/com/yulinlin/data/jdbc/postgresql/PostgresqlJsonStorageIntegrationTest.java)、[真实聚合与高精度边界](../../postgresql/src/test/java/com/yulinlin/data/jdbc/postgresql/PostgresqlAggregationIntegrationTest.java)、[日期、布尔值与 JDBC CRUD/回滚](../../postgresql/src/test/java/com/yulinlin/data/jdbc/postgresql/PostgresqlJdbcIntegrationTest.java)。最后一项通过 JDBC 连接验证事务回滚，不代替 Spring 事务传播/多数据源事务专项测试。
 
 <a id="ai-datasources-postgresql-postgresql-中文全文检索"></a>
 #### PostgreSQL 中文全文检索
@@ -1100,7 +1100,7 @@ var page = request.selectPage();   // 内部自行调用 count，再按原查询
 
 **不支持分组计数。** `GroupWrapper` 的 count（包括依赖该计数的分组分页入口）明确抛出不支持异常：文档总数、当前返回的桶数都不能代替完整分组数，尤其不能忽略 HAVING。分组列表查询、普通 select、投影、排序和高亮正常支持。复杂分组总数请使用原生聚合并由业务明确精度和分页语义。
 
-[ES 计数回归测试](../../elasticsearch/src/test/java/com/yulinlin/elasticsearch/EsCountTest.java)使用真实 Java Client 和内存模拟传输层，覆盖请求解析、公开 Session count/page、计数边界、分片失败、异常传播、缓存、监听和原查询保持；不连接外部 ES，不能替代真实集群与权限配置的集成验证。
+[ES 计数回归测试](../../elasticsearch/src/test/java/com/yulinlin/data/elasticsearch/EsCountTest.java)使用真实 Java Client 和内存模拟传输层，覆盖请求解析、公开 Session count/page、计数边界、分片失败、异常传播、缓存、监听和原查询保持；不连接外部 ES，不能替代真实集群与权限配置的集成验证。
 
 <a id="ai-datasources-elasticsearch-查询能力边界"></a>
 ### 查询能力边界
@@ -1151,7 +1151,7 @@ List<Map> rows = request.selectList();
 - 请求体通过 `elasticsearch-java` 的 `withJson` 解析成类型化请求。字段写错、查询类型不存在时，在发送前报 `ParseException`。
 - `QueryRequest.count()` 不支持原生命令，需要计数请使用 `count` 操作键。原生命令不会自动补分页，需要时在请求体里写 `from`、`size`。
 
-[ES 原生命令测试](../../elasticsearch/src/test/java/com/yulinlin/elasticsearch/EsCommandTest.java)同样使用内存模拟传输层，覆盖解析、参数替换、注入防护、三种操作和错误输入。
+[ES 原生命令测试](../../elasticsearch/src/test/java/com/yulinlin/data/elasticsearch/EsCommandTest.java)同样使用内存模拟传输层，覆盖解析、参数替换、注入防护、三种操作和错误输入。
 
 ---
 
@@ -1197,8 +1197,8 @@ List<Map> rows = request.selectList();
 ```java
 package demo.config;
 
-import com.yulinlin.jdbc.session.JdbcSession;
-import com.yulinlin.jdbc.session.JdbcSessionFactory;
+import com.yulinlin.data.jdbc.session.JdbcSession;
+import com.yulinlin.data.jdbc.session.JdbcSessionFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -1249,8 +1249,8 @@ Boot 可能因为额外的 DataSource Bean 不再创建原默认源，因此例�
 ```java
 package demo.config;
 
-import com.yulinlin.jdbc.session.JdbcSession;
-import com.yulinlin.jdbc.session.JdbcSessionFactory;
+import com.yulinlin.data.jdbc.session.JdbcSession;
+import com.yulinlin.data.jdbc.session.JdbcSessionFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

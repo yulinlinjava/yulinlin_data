@@ -11,7 +11,7 @@ ApiLogin、ApiRole、ApiPerm、ApiPublic 和默认匿名行为。
 
 ## 鉴权声明注解
 
-`com.yulinlin.security.annotation` 提供以下四个公共注解，与 ApiCrypto、ApiLimit 命名统一。权限判断以 ISecurityManager 提供的当前用户、角色和权限为准；注解不负责登录、查询账号表或刷新用户资料。
+`com.yulinlin.data.security.annotation` 提供以下四个公共注解，与 ApiCrypto、ApiLimit 命名统一。权限判断以 ISecurityManager 提供的当前用户、角色和权限为准；注解不负责登录、查询账号表或刷新用户资料。
 
 | 注解 | 声明含义 | 参数 |
 | --- | --- | --- |
@@ -25,10 +25,10 @@ ApiLogin、ApiRole、ApiPerm、ApiPublic 和默认匿名行为。
 通过容器管理的 Bean 调用时生效，例如：
 
 ```java
-import com.yulinlin.security.annotation.ApiLogin;
-import com.yulinlin.security.annotation.ApiPerm;
-import com.yulinlin.security.annotation.ApiPublic;
-import com.yulinlin.security.annotation.ApiRole;
+import com.yulinlin.data.security.annotation.ApiLogin;
+import com.yulinlin.data.security.annotation.ApiPerm;
+import com.yulinlin.data.security.annotation.ApiPublic;
+import com.yulinlin.data.security.annotation.ApiRole;
 
 @ApiLogin
 public class UserApi {

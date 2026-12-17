@@ -210,7 +210,7 @@ SELECT COUNT(1) AS total FROM (
 下面沿用 [DemoUser 模型](entity.md)；把组名改为 `h2` 或 `postgresql` 即可查看对应数据源的计划：
 
 ```java
-import com.yulinlin.common.model.ModelSelectWrapper;
+import com.yulinlin.data.common.model.ModelSelectWrapper;
 import demo.domain.DemoUser;
 import java.util.List;
 import java.util.Map;

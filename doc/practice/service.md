@@ -26,7 +26,7 @@
 package com.example.app.user.service;
 
 import com.example.app.user.domain.UserEntity;
-import com.yulinlin.common.service.ISuperService;
+import com.yulinlin.data.common.service.ISuperService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -74,7 +74,7 @@ Service 接口默认方法不会注册 Spring Bean，也不会自动开启事务
 package com.example.app.menu.service;
 
 import com.example.app.menu.domain.MenuEntity;
-import com.yulinlin.common.service.ITreeService;
+import com.yulinlin.data.common.service.ITreeService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

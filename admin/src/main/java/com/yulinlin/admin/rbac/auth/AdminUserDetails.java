@@ -3,7 +3,7 @@ package com.yulinlin.admin.rbac.auth;
 import com.yulinlin.admin.rbac.domain.RoleEntity;
 import com.yulinlin.admin.rbac.domain.UserEntity;
 import com.yulinlin.admin.rbac.domain.UserStatus;
-import com.yulinlin.security.auth.IUserDetails;
+import com.yulinlin.data.security.auth.IUserDetails;
 import lombok.Getter;
 
 import java.util.LinkedHashSet;

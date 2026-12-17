@@ -3,11 +3,11 @@ package com.yulinlin.admin.rbac.auth;
 import com.yulinlin.admin.rbac.domain.UserEntity;
 import com.yulinlin.admin.rbac.domain.UserStatus;
 import com.yulinlin.admin.rbac.repository.UserRepository;
-import com.yulinlin.security.auth.LoginException;
-import com.yulinlin.security.auth.LoginAuthenticator;
-import com.yulinlin.security.auth.PasswordLogin;
-import com.yulinlin.security.auth.SecurityContext;
-import com.yulinlin.security.auth.UserStore;
+import com.yulinlin.data.security.auth.LoginException;
+import com.yulinlin.data.security.auth.LoginAuthenticator;
+import com.yulinlin.data.security.auth.PasswordLogin;
+import com.yulinlin.data.security.auth.SecurityContext;
+import com.yulinlin.data.security.auth.UserStore;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;

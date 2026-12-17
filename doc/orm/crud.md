@@ -22,10 +22,10 @@
 package demo.service;
 
 import demo.domain.DemoUser;
-import com.yulinlin.common.model.ModelSelectWrapper;
-import com.yulinlin.common.model.ModelInsertWrapper;
-import com.yulinlin.common.model.ModelUpdateWrapper;
-import com.yulinlin.common.model.ModelDeleteWrapper;
+import com.yulinlin.data.common.model.ModelSelectWrapper;
+import com.yulinlin.data.common.model.ModelInsertWrapper;
+import com.yulinlin.data.common.model.ModelUpdateWrapper;
+import com.yulinlin.data.common.model.ModelDeleteWrapper;
 import com.yulinlin.data.lang.util.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

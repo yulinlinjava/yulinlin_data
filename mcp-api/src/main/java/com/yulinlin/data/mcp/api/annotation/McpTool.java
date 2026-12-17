@@ -1,0 +1,36 @@
+package com.yulinlin.data.mcp.api.annotation;
+
+import com.yulinlin.data.mcp.api.McpSpi;
+
+import java.lang.annotation.*;
+
+/**
+ * 把 Spring Bean 的 public 方法暴露为 MCP 工具。方法参数：至多一个请求 DTO，另可声明一个
+ * {@link com.yulinlin.data.mcp.api.McpCallContext}。调用权限固定包含 {@code tool:<name>:invoke}，
+ * 按参数追加的权限用 {@link McpPermission} 声明，审计记录的参数字段用 {@link McpAudit} 声明。
+ */
+@Target(ElementType.METHOD)
+@Retention(RetentionPolicy.RUNTIME)
+@Documented
+@McpSpi
+public @interface McpTool {
+    /** 工具名，1–128 位字母、数字或 {@code _.-}。 */
+    String name();
+
+    String description();
+
+    /** 可选的展示名称。 */
+    String title() default "";
+
+    /** 只读工具：审计异步写入、可被 {@code @readonly} scope 覆盖。 */
+    boolean readOnly() default false;
+
+    /** 是否可能破坏性修改；只读工具忽略此值。 */
+    boolean destructive() default true;
+
+    /** 相同参数重复调用是否没有额外影响。 */
+    boolean idempotent() default false;
+
+    /** 是否与外部世界交互（网络、外部系统）。 */
+    boolean openWorld() default false;
+}

@@ -15,7 +15,7 @@
 ```java
 package demo.domain;
 
-import com.yulinlin.common.domain.IdEntity;
+import com.yulinlin.data.common.domain.IdEntity;
 import com.yulinlin.data.core.anno.JoinField;
 import com.yulinlin.data.core.anno.JoinTable;
 import com.yulinlin.data.core.anno.JoinWhere;

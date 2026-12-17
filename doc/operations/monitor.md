@@ -111,8 +111,8 @@ Druid 会使用自身的 SQL 参数化归并逻辑生成检测缓存键，归并
 业务方声明一个 `SqlRiskDetector` Bean 即替换内置实现。接口只接收 SQL 模板；实现需要线程安全，返回非空结果。`allowed=true` 时原因列表必须为空，拒绝时必须提供原因。自定义实现仍然只接入 MySQL，且遵循上面的模式配置。
 
 ```java
-import com.yulinlin.monitor.DruidSqlRiskDetector;
-import com.yulinlin.monitor.SqlRiskDetector;
+import com.yulinlin.data.monitor.DruidSqlRiskDetector;
+import com.yulinlin.data.monitor.SqlRiskDetector;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

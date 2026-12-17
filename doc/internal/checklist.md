@@ -28,8 +28,8 @@
 
 | 后端 | 类 | 直接调用方 |
 | --- | --- | --- |
-| JDBC | [JdbcExecutionLog](../../jdbc/src/main/java/com/yulinlin/jdbc/log/JdbcExecutionLog.java) | JdbcSession，MySQL/PostgreSQL/H2/SQLite 复用 |
-| Elasticsearch | [EsExecutionLog](../../elasticsearch/src/main/java/com/yulinlin/elasticsearch/log/EsExecutionLog.java) | ElasticsearchSession |
+| JDBC | [JdbcExecutionLog](../../jdbc/src/main/java/com/yulinlin/data/jdbc/log/JdbcExecutionLog.java) | JdbcSession，MySQL/PostgreSQL/H2/SQLite 复用 |
+| Elasticsearch | [EsExecutionLog](../../elasticsearch/src/main/java/com/yulinlin/data/elasticsearch/log/EsExecutionLog.java) | ElasticsearchSession |
 
 这些类都不是 Bean，没有管理器和自动分发。Lombok 生成的 logger 名称就是类名，可按完整类名或包名配置日志级别。事务日志由 TransactionLog 输出。
 

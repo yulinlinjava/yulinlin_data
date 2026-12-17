@@ -2,7 +2,7 @@ package com.yulinlin.admin.rbac.repository;
 
 import com.yulinlin.admin.rbac.domain.RoleEntity;
 import com.yulinlin.data.core.anno.JoinRepository;
-import com.yulinlin.repository.dao.BaseRepository;
+import com.yulinlin.data.repository.dao.BaseRepository;
 
 import java.util.Collection;
 import java.util.List;

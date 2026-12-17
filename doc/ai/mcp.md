@@ -287,7 +287,7 @@ http.authorizeHttpRequests(a -> a.requestMatchers("/mcp").permitAll())
 给 Spring Bean 的方法加 `@McpTool`：
 
 ```java
-import com.yulinlin.mcp.api.annotation.McpTool;
+import com.yulinlin.data.mcp.api.annotation.McpTool;
 
 @Component
 public class OrderTools {
@@ -388,9 +388,9 @@ Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 给 Spring 单例 Bean 的 public 方法加 `@McpTool`，用 Java DTO 定义参数和返回值，用 `@Schema` 写字段说明：
 
 ```java
-import com.yulinlin.mcp.api.annotation.McpAudit;
-import com.yulinlin.mcp.api.annotation.McpTool;
-import com.yulinlin.security.auth.SecurityContext;
+import com.yulinlin.data.mcp.api.annotation.McpAudit;
+import com.yulinlin.data.mcp.api.annotation.McpTool;
+import com.yulinlin.data.security.auth.SecurityContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.stereotype.Component;
@@ -466,7 +466,7 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 <a id="ai-mcp-tools-mcpcallcontext"></a>
 #### `McpCallContext`
 
-`com.yulinlin.mcp.api.McpCallContext`：
+`com.yulinlin.data.mcp.api.McpCallContext`：
 
 | 方法 | 说明 |
 | --- | --- |
@@ -527,9 +527,9 @@ AI 完全依靠 Schema 理解工具，说明写得越清楚，调用越准确：
 ```java
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.yulinlin.mcp.api.security.Permission;
-import com.yulinlin.mcp.api.tool.ToolDefinition;
-import com.yulinlin.mcp.api.tool.ToolProvider;
+import com.yulinlin.data.mcp.api.security.Permission;
+import com.yulinlin.data.mcp.api.tool.ToolDefinition;
+import com.yulinlin.data.mcp.api.tool.ToolProvider;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.annotation.Bean;
@@ -641,8 +641,8 @@ ToolProvider orderTools(ObjectMapper json, OrderService orders) throws Exception
 给 Spring Bean 的方法加 `@McpPrompt`，starter 会自动注册（与 `@McpTool` 使用同一个扫描器）：
 
 ```java
-import com.yulinlin.mcp.api.annotation.McpPrompt;
-import com.yulinlin.mcp.api.annotation.McpPromptArgument;
+import com.yulinlin.data.mcp.api.annotation.McpPrompt;
+import com.yulinlin.data.mcp.api.annotation.McpPromptArgument;
 
 @Component
 public class OrderPrompts {
@@ -914,7 +914,7 @@ PATCH /api/mcp/credentials/{id}
 
 错误分两类：
 
-- `com.yulinlin.mcp.api.error.McpException`（401、403、404、409、429）：**由管理接口自己处理**，返回对应的 HTTP 状态码，`R.code` 与状态码一致，`msg` 是可以直接展示给用户的原因。
+- `com.yulinlin.data.mcp.api.error.McpException`（401、403、404、409、429）：**由管理接口自己处理**，返回对应的 HTTP 状态码，`R.code` 与状态码一致，`msg` 是可以直接展示给用户的原因。
 - `IllegalArgumentException`（参数不合法）：交给业务的全局异常处理，框架不注册全局拦截器，报错格式和业务其他接口保持一致。需要在已有的 `@RestControllerAdvice` 里映射成 400：
 
 ```java

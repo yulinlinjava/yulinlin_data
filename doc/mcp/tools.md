@@ -11,9 +11,9 @@
 给 Spring 单例 Bean 的 public 方法加 `@McpTool`，用 Java DTO 定义参数和返回值，用 `@Schema` 写字段说明：
 
 ```java
-import com.yulinlin.mcp.api.annotation.McpAudit;
-import com.yulinlin.mcp.api.annotation.McpTool;
-import com.yulinlin.security.auth.SecurityContext;
+import com.yulinlin.data.mcp.api.annotation.McpAudit;
+import com.yulinlin.data.mcp.api.annotation.McpTool;
+import com.yulinlin.data.security.auth.SecurityContext;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.stereotype.Component;
@@ -86,7 +86,7 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 
 ### `McpCallContext`
 
-`com.yulinlin.mcp.api.McpCallContext`：
+`com.yulinlin.data.mcp.api.McpCallContext`：
 
 | 方法 | 说明 |
 | --- | --- |
@@ -143,9 +143,9 @@ AI 完全依靠 Schema 理解工具，说明写得越清楚，调用越准确：
 ```java
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.yulinlin.mcp.api.security.Permission;
-import com.yulinlin.mcp.api.tool.ToolDefinition;
-import com.yulinlin.mcp.api.tool.ToolProvider;
+import com.yulinlin.data.mcp.api.security.Permission;
+import com.yulinlin.data.mcp.api.tool.ToolDefinition;
+import com.yulinlin.data.mcp.api.tool.ToolProvider;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.annotation.Bean;

@@ -1,1 +1,1 @@
-com.yulinlin.jdbc.postgresql.PostgresqlAutoConfiguration
+com.yulinlin.data.jdbc.postgresql.PostgresqlAutoConfiguration

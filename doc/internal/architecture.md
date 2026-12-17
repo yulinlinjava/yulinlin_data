@@ -81,7 +81,7 @@ core 是统一的数据访问与执行协调层。业务入口是 `RouteSession`
 - 抽象执行协议中尚未完善的方法不等于无用方法。例如 ES `executeCount` 属于会话协议，通过 CountWrapper 解析器和原生 Count API 提供普通文档计数；分组计数明确不支持，见 [ES 普通查询计数与分页](../datasources/elasticsearch.md#普通查询计数与分页)。
 - 删除公开类型后，构建时清理对应的 class 文件，避免被重新打包。
 
-回归覆盖：[core API 与扩展保留](../../core/src/test/java/com/yulinlin/data/core/wrapper/CoreApiCleanupTest.java)、[ES 入口边界](../../elasticsearch/src/test/java/com/yulinlin/elasticsearch/EsQueryBoundaryTest.java)。
+回归覆盖：[core API 与扩展保留](../../core/src/test/java/com/yulinlin/data/core/wrapper/CoreApiCleanupTest.java)、[ES 入口边界](../../elasticsearch/src/test/java/com/yulinlin/data/elasticsearch/EsQueryBoundaryTest.java)。
 
 ---
 

@@ -69,7 +69,7 @@ CREATE TABLE sta_metrics (
 ### 分组求和与日期筛选
 
 ```java
-import com.yulinlin.common.model.ModelGroupWrapper;
+import com.yulinlin.data.common.model.ModelGroupWrapper;
 import demo.statistics.MetricsTable;
 
 var totals = ModelGroupWrapper.newInstance("mysql", MetricsTable.class)
@@ -188,7 +188,7 @@ private BigDecimal bucketEnd;
 配置好所选注解后，查询入口相同：
 
 ```java
-import com.yulinlin.common.model.ModelGroupWrapper;
+import com.yulinlin.data.common.model.ModelGroupWrapper;
 import demo.statistics.AggregationRow;
 
 // "postgresql" 是已配置的数据源名称；请替换为自己的数据源名称。
@@ -206,7 +206,7 @@ var rows = ModelGroupWrapper.newInstance("postgresql", AggregationRow.class)
 下面每条查询分别演示一种类型，按需选择执行。`name` / `dateStr` / `bucketEnd` 是模型属性名，框架通过 `JoinField` 映射到实际列；第二个参数是结果别名，应对应接收结果的 Java 属性。不要把这八种分组同时追加到同一查询。
 
 ```java
-import com.yulinlin.common.model.ModelGroupWrapper;
+import com.yulinlin.data.common.model.ModelGroupWrapper;
 import demo.statistics.AggregationRow;
 
 // field：按 name 原值分组，metrics 为每组 SUM(metrics)。
@@ -307,7 +307,7 @@ H2 2.3.232 对计算型分组键直接用于 HAVING 的处理存在兼容问题�
 
 以上转换只针对 H2 自动生成的别名条件，不修改实体属性或源数据，也不改变 MySQL / PostgreSQL / SQLite 的别名策略。手写 `expression(...)` 是目标数据库的原生 SQL，不会自动重写其中的别名。
 
-[H2 HAVING 回归测试](../../h2/src/test/java/com/yulinlin/jdbc/h2/parse/group/H2HavingAliasTest.java)在 H2 内存库执行生成的 SQL，覆盖注解与链式入口、全部日期维度、数值区间、原值分组、全部指标类型、原列同名别名、多个分组维度、WHERE / HAVING 区分、嵌套条件、NULL、排序分页、分组计数、参数绑定及请求间隔离。
+[H2 HAVING 回归测试](../../h2/src/test/java/com/yulinlin/data/jdbc/h2/parse/group/H2HavingAliasTest.java)在 H2 内存库执行生成的 SQL，覆盖注解与链式入口、全部日期维度、数值区间、原值分组、全部指标类型、原列同名别名、多个分组维度、WHERE / HAVING 区分、嵌套条件、NULL、排序分页、分组计数、参数绑定及请求间隔离。
 
 ### 数据库差异与当前限制
 
@@ -343,15 +343,15 @@ upper = v - r + CASE WHEN r < 0 THEN 0 ELSE step END
 
 PostgreSQL 采用同一余数公式，但 `v = CAST(column AS numeric)`、`r = MOD(v, step)`，不用除法，避免边界附近的商被舍入：步长 `3` 时，`2.99999999999999999999` 返回 `3`，恰好 `3` 返回 `6`。高精度负数、极大整数和 NULL 遵循同样的数学规则。
 
-[PostgreSQL 集成测试](../../postgresql/src/test/java/com/yulinlin/jdbc/postgresql/PostgresqlAggregationIntegrationTest.java)在真实 PostgreSQL 18 上覆盖正负边界、高精度小数、极大整数、600 组固定种子随机数值/步长、六种日期分组、HAVING 别名与源列同名、分页排序及分组计数。运行方式见 [PostgreSQL 回归测试](../datasources/postgresql.md#运行-postgresql-回归测试)；未提供测试库 URL 时会跳过集成用例。
+[PostgreSQL 集成测试](../../postgresql/src/test/java/com/yulinlin/data/jdbc/postgresql/PostgresqlAggregationIntegrationTest.java)在真实 PostgreSQL 18 上覆盖正负边界、高精度小数、极大整数、600 组固定种子随机数值/步长、六种日期分组、HAVING 别名与源列同名、分页排序及分组计数。运行方式见 [PostgreSQL 回归测试](../datasources/postgresql.md#运行-postgresql-回归测试)；未提供测试库 URL 时会跳过集成用例。
 
-回归覆盖：[MySQL 季度测试](../../mysql/src/test/java/com/yulinlin/jdbc/mysql/parse/group/MysqlQuarterAggregationTest.java)覆盖全部月份、季度切换、跨年和闰日，并比较注解与链式查询；日期边界 SQL 在 H2 MySQL 兼容模式运行，不等同于真实 MySQL 服务集成验证。[H2 区间测试](../../h2/src/test/java/com/yulinlin/jdbc/h2/parse/group/H2IntervalAggregationTest.java)在 H2 内存库执行实际生成 SQL，覆盖正负整边界、小数、高精度数值、大整数、不同步长、无效步长、`NULL`、组合查询、分组键排序与指标 HAVING。
+回归覆盖：[MySQL 季度测试](../../mysql/src/test/java/com/yulinlin/data/jdbc/mysql/parse/group/MysqlQuarterAggregationTest.java)覆盖全部月份、季度切换、跨年和闰日，并比较注解与链式查询；日期边界 SQL 在 H2 MySQL 兼容模式运行，不等同于真实 MySQL 服务集成验证。[H2 区间测试](../../h2/src/test/java/com/yulinlin/data/jdbc/h2/parse/group/H2IntervalAggregationTest.java)在 H2 内存库执行实际生成 SQL，覆盖正负整边界、小数、高精度数值、大整数、不同步长、无效步长、`NULL`、组合查询、分组键排序与指标 HAVING。
 
 H2 分组键在 HAVING 中的写法、生成规则与回归测试见上面的 [H2 的 HAVING 别名处理](#h2-的-having-别名处理)。
 
 以上示例假定日期值已经处于期望的统计时区。日期分组 API 没有统一的时区参数，不负责替所有数据库统一时区；带时区类型、数据库会话时区与存储方式需按具体模块验证。TEXT 日期须统一格式与时区，H2 / PostgreSQL 的当前解析器会转为 `TIMESTAMP`；TEXT 数字的比较、排序和聚合不能直接当作原生数值列。自定义函数和表达式始终按目标库语法编写。
 
-实现核对入口：[注解默认值](../../core/src/main/java/com/yulinlin/data/core/anno/JoinAggregations.java)、[链式接口](../../core/src/main/java/com/yulinlin/data/core/wrapper/IAggregationsWrapper.java)、[MySQL 日期](../../mysql/src/main/java/com/yulinlin/jdbc/mysql/parse/group/DateParse.java)、[MySQL 区间](../../mysql/src/main/java/com/yulinlin/jdbc/mysql/parse/group/IntervalParse.java)、[PostgreSQL 日期](../../postgresql/src/main/java/com/yulinlin/jdbc/postgresql/parse/group/DateParse.java)、[PostgreSQL 区间](../../postgresql/src/main/java/com/yulinlin/jdbc/postgresql/parse/group/IntervalParse.java)、[H2 日期](../../h2/src/main/java/com/yulinlin/jdbc/h2/parse/group/DateParse.java)、[H2 区间](../../h2/src/main/java/com/yulinlin/jdbc/h2/parse/group/IntervalParse.java)、[SQLite 支持边界](../../sqlite/src/main/java/com/yulinlin/jdbc/sqlite/SqliteParseManager.java)、[Elasticsearch 日期](../../elasticsearch/src/main/java/com/yulinlin/elasticsearch/parse/group/DateParse.java)、[Elasticsearch 区间](../../elasticsearch/src/main/java/com/yulinlin/elasticsearch/parse/group/IntervalParse.java)、[Elasticsearch 结果转换](../../elasticsearch/src/main/java/com/yulinlin/elasticsearch/util/AggregationUtil.java)。
+实现核对入口：[注解默认值](../../core/src/main/java/com/yulinlin/data/core/anno/JoinAggregations.java)、[链式接口](../../core/src/main/java/com/yulinlin/data/core/wrapper/IAggregationsWrapper.java)、[MySQL 日期](../../mysql/src/main/java/com/yulinlin/data/jdbc/mysql/parse/group/DateParse.java)、[MySQL 区间](../../mysql/src/main/java/com/yulinlin/data/jdbc/mysql/parse/group/IntervalParse.java)、[PostgreSQL 日期](../../postgresql/src/main/java/com/yulinlin/data/jdbc/postgresql/parse/group/DateParse.java)、[PostgreSQL 区间](../../postgresql/src/main/java/com/yulinlin/data/jdbc/postgresql/parse/group/IntervalParse.java)、[H2 日期](../../h2/src/main/java/com/yulinlin/data/jdbc/h2/parse/group/DateParse.java)、[H2 区间](../../h2/src/main/java/com/yulinlin/data/jdbc/h2/parse/group/IntervalParse.java)、[SQLite 支持边界](../../sqlite/src/main/java/com/yulinlin/data/jdbc/sqlite/SqliteParseManager.java)、[Elasticsearch 日期](../../elasticsearch/src/main/java/com/yulinlin/data/elasticsearch/parse/group/DateParse.java)、[Elasticsearch 区间](../../elasticsearch/src/main/java/com/yulinlin/data/elasticsearch/parse/group/IntervalParse.java)、[Elasticsearch 结果转换](../../elasticsearch/src/main/java/com/yulinlin/data/elasticsearch/util/AggregationUtil.java)。
 
 ---
 

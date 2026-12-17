@@ -263,7 +263,7 @@ yulinlin:
 <a id="ai-write-sync-incremental-状态与人工恢复"></a>
 #### 状态与人工恢复
 
-通过注入 `com.yulinlin.sync.SyncManager` 查看状态，不提供管理页面或 HTTP 管理端点：
+通过注入 `com.yulinlin.data.sync.SyncManager` 查看状态，不提供管理页面或 HTTP 管理端点：
 
 ```java
 // 方法体片段，syncManager 由 Spring 注入。
@@ -298,7 +298,7 @@ syncManager.resumeAfterRepair("video-search", true);  // 丢弃该失败头任�
 - 不做双向冲突处理，也不做级联转发：A→B 的重放不会触发 B→C。需要多个目标时直接配置 A→B、A→C。
 - 全量是按实体主键复制/覆盖，不删除目标额外记录，不是完整数据库备份；只提供人工 API，不提供启动自动全量、创建时间筛选、在线一致性快照或自动对账。全量检查点不等于增量队列具备持久化可靠性。
 
-模块回归位于 data-sync/src/test/java；[事务范围测试](../../data-sync/src/test/java/com/yulinlin/sync/SyncTransactionScopeTest.java)覆盖嵌套回滚、提交后入队、独立写入及查询/写入拦截分离。内存回归不等于真实 MySQL/PostgreSQL 服务端组合验证。
+模块回归位于 data-sync/src/test/java；[事务范围测试](../../data-sync/src/test/java/com/yulinlin/data/sync/SyncTransactionScopeTest.java)覆盖嵌套回滚、提交后入队、独立写入及查询/写入拦截分离。内存回归不等于真实 MySQL/PostgreSQL 服务端组合验证。
 
 ---
 
@@ -326,11 +326,11 @@ syncManager.resumeAfterRepair("video-search", true);  // 丢弃该失败头任�
 <a id="ai-write-sync-full-全量-api自动读取主键进度"></a>
 ### 全量 API：自动读取主键进度
 
-完成下面的停写、排空步骤后，注入 `com.yulinlin.sync.DataSyncClient` 调用；无需自己查询最后一条记录或记录主键。人工 API 不要求实体命中增量 `entities`，调用方显式传入实体类，并自行确认权限和迁移范围：
+完成下面的停写、排空步骤后，注入 `com.yulinlin.data.sync.DataSyncClient` 调用；无需自己查询最后一条记录或记录主键。人工 API 不要求实体命中增量 `entities`，调用方显式传入实体类，并自行确认权限和迁移范围：
 
 ```java
-import com.yulinlin.sync.DataSyncClient;
-import com.yulinlin.sync.SyncResult;
+import com.yulinlin.data.sync.DataSyncClient;
+import com.yulinlin.data.sync.SyncResult;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -515,7 +515,7 @@ SessionUtil.route().transaction(() -> {
 `common` 的 `EntityCounter` 面向播放量、点击量、热度等数值累加。`update(...)` 表示按主键更新已有记录，`insert(entity)` 表示按维度聚合插入新记录；`execute()` 立即执行，`submit()` 交给后台聚合。一次更新 Builder 只描述一行，但同一行可以同时修改多个字段：
 
 ```java
-import com.yulinlin.common.model.EntityCounter;
+import com.yulinlin.data.common.model.EntityCounter;
 
 EntityCounter.update("mysql", VideoEntity.class, videoId)
         .inc(VideoEntity::getViewCount, 1)
@@ -625,8 +625,8 @@ EntityCounter.update("mysql", delta).submit();
 `EntityCounter.insert(entity)` 不要求数据库中已有记录。它读取提交对象：全部非空数字字段分别求和，全部非空非数字字段的 `toString()` 作为维度；时间也作为维度，不截断为分钟。`null` 忽略，`0` 仍是有效数字，`false` 是维度。`@JoinWhere` 只影响查询条件，不控制这里的分组。
 
 ```java
-import com.yulinlin.common.domain.SuperEntity;
-import com.yulinlin.common.model.EntityCounter;
+import com.yulinlin.data.common.domain.SuperEntity;
+import com.yulinlin.data.common.model.EntityCounter;
 import com.yulinlin.data.core.anno.JoinTable;
 import lombok.Data;
 import java.util.concurrent.atomic.DoubleAdder;

@@ -47,10 +47,10 @@ beforeQuery/afterRow、beforeWrite/afterWrite 过滤器、编解码与 SQL 日�
 
 回归入口：
 
-- [H2 事务集成](../../h2/src/test/java/com/yulinlin/jdbc/h2/H2TransactionFailureTest.java)：真实 JDBC 保存点、异常规则、代理恢复、回调、缓存、普通及并行批次。
-- [资源错误与保存点](../../jdbc/src/test/java/com/yulinlin/jdbc/session/JdbcTransactionResourcesTest.java)：PG 范围恢复、MySQL/H2 分类、致命错误、连接线程及栈顺序。
+- [H2 事务集成](../../h2/src/test/java/com/yulinlin/data/jdbc/h2/H2TransactionFailureTest.java)：真实 JDBC 保存点、异常规则、代理恢复、回调、缓存、普通及并行批次。
+- [资源错误与保存点](../../jdbc/src/test/java/com/yulinlin/data/jdbc/session/JdbcTransactionResourcesTest.java)：PG 范围恢复、MySQL/H2 分类、致命错误、连接线程及栈顺序。
 - [注解兼容](../../core/src/test/java/com/yulinlin/data/core/aop/JoinTransactionAopTest.java)：单次代理、接口/组合注解、规则覆盖、超时、被忽略的选项和原生拦截器冲突。
-- [多数据源事务](../../h2/src/test/java/com/yulinlin/jdbc/h2/H2MultiSourceTransactionTest.java)：多组提交、整体回滚、跨组嵌套保存点、提交中途失败、非事务数据源直接执行。
-- [事务超时](../../h2/src/test/java/com/yulinlin/jdbc/h2/H2TransactionTimeoutTest.java)：剩余时间设置、嵌套取最早截止时间、超时回滚。
+- [多数据源事务](../../h2/src/test/java/com/yulinlin/data/jdbc/h2/H2MultiSourceTransactionTest.java)：多组提交、整体回滚、跨组嵌套保存点、提交中途失败、非事务数据源直接执行。
+- [事务超时](../../h2/src/test/java/com/yulinlin/data/jdbc/h2/H2TransactionTimeoutTest.java)：剩余时间设置、嵌套取最早截止时间、超时回滚。
 
 这些测试不代替真实 MySQL/PG 服务端及生产连接池验证。事务只保护事务型业务 DML，不保护数据库隐式提交的 DDL、外部请求或业务自行取得的连接。

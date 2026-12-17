@@ -31,6 +31,31 @@
 
 `security-jwt` 依赖的 `jjwt-jackson` 仍使用 Jackson 2，只在签发和解析令牌时使用，不影响应用的 JsonMapper。
 
+### 框架模块坐标与包名
+
+4.0 起所有模块的 artifactId 加 `yulinlin-` 前缀（如 `starter` → `yulinlin-starter`、`mysql` → `yulinlin-mysql`），groupId 仍为 `com.yulinlin`。建议导入 `com.yulinlin:yulinlin-bom:4.0` 统一版本，用法见[模块选择与版本](../start/modules.md#统一版本bom)。
+
+包名统一收敛到 `com.yulinlin.data.*`，业务代码需要批量替换 import：
+
+| 3.x 包名 | 4.0 包名 |
+| --- | --- |
+| `com.yulinlin.jdbc`（含 `.h2`、`.mysql`、`.postgresql`、`.sqlite`） | `com.yulinlin.data.jdbc` |
+| `com.yulinlin.elasticsearch` | `com.yulinlin.data.elasticsearch` |
+| `com.yulinlin.sync` | `com.yulinlin.data.sync` |
+| `com.yulinlin.repository` | `com.yulinlin.data.repository` |
+| `com.yulinlin.common` | `com.yulinlin.data.common` |
+| `com.yulinlin.starter` | `com.yulinlin.data.starter` |
+| `com.yulinlin.monitor` | `com.yulinlin.data.monitor`（页面相关类在 `.web`） |
+| `com.yulinlin.security`（含 `.jwt`、`.risk`） | `com.yulinlin.data.security` |
+| `com.yulinlin.mcp` | `com.yulinlin.data.mcp` |
+| `com.yulinlin.data.core.http` | `com.yulinlin.data.http`（新模块 `yulinlin-http-client`） |
+| `com.yulinlin.data.core.cache` 中 cache-core 的类（`Cache`、`CacheClient`、`QueryCache` 等） | `com.yulinlin.data.cache` |
+
+`com.yulinlin.data.core`、`com.yulinlin.data.lang` 不变。同时检查：
+- 日志配置中按包名设置的级别，例如 `logging.level.com.yulinlin.jdbc` 改为 `logging.level.com.yulinlin.data.jdbc`。
+- 按包名排除的自动配置、`@ComponentScan` 或切面表达式。
+- Redis、Ehcache 等外部缓存中如果存有框架类型的序列化数据，升级后清空一次。
+
 <a id="code"></a>
 ## 需要重新编译的扩展点
 

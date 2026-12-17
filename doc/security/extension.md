@@ -50,8 +50,8 @@
 下面示例用于 security-jwt，或完全使用 SecurityContext 管理请求身份的自定义安全实现：展示完整的凭证读取与验证流程，客户端通过 X-Token 发送原始凭证。该示例自行读取请求头，不使用 auth 配置；仅需 X-Token 时使用配置即可。
 
 ```java
-import com.yulinlin.security.auth.*;
-import com.yulinlin.security.web.LoginInterceptor;
+import com.yulinlin.data.security.auth.*;
+import com.yulinlin.data.security.web.LoginInterceptor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;

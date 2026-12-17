@@ -1,1 +1,1 @@
-org.springframework.boot.autoconfigure.AutoConfigurationImportFilter=com.yulinlin.jdbc.sqlite.SqliteOnlyAutoConfigurationFilter
+org.springframework.boot.autoconfigure.AutoConfigurationImportFilter=com.yulinlin.data.jdbc.sqlite.SqliteOnlyAutoConfigurationFilter

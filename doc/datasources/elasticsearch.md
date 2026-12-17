@@ -62,7 +62,7 @@ var page = request.selectPage();   // 内部自行调用 count，再按原查询
 
 **不支持分组计数。** `GroupWrapper` 的 count（包括依赖该计数的分组分页入口）明确抛出不支持异常：文档总数、当前返回的桶数都不能代替完整分组数，尤其不能忽略 HAVING。分组列表查询、普通 select、投影、排序和高亮正常支持。复杂分组总数请使用原生聚合并由业务明确精度和分页语义。
 
-[ES 计数回归测试](../../elasticsearch/src/test/java/com/yulinlin/elasticsearch/EsCountTest.java)使用真实 Java Client 和内存模拟传输层，覆盖请求解析、公开 Session count/page、计数边界、分片失败、异常传播、缓存、监听和原查询保持；不连接外部 ES，不能替代真实集群与权限配置的集成验证。
+[ES 计数回归测试](../../elasticsearch/src/test/java/com/yulinlin/data/elasticsearch/EsCountTest.java)使用真实 Java Client 和内存模拟传输层，覆盖请求解析、公开 Session count/page、计数边界、分片失败、异常传播、缓存、监听和原查询保持；不连接外部 ES，不能替代真实集群与权限配置的集成验证。
 
 ## 查询能力边界
 
@@ -111,7 +111,7 @@ List<Map> rows = request.selectList();
 - 请求体通过 `elasticsearch-java` 的 `withJson` 解析成类型化请求。字段写错、查询类型不存在时，在发送前报 `ParseException`。
 - `QueryRequest.count()` 不支持原生命令，需要计数请使用 `count` 操作键。原生命令不会自动补分页，需要时在请求体里写 `from`、`size`。
 
-[ES 原生命令测试](../../elasticsearch/src/test/java/com/yulinlin/elasticsearch/EsCommandTest.java)同样使用内存模拟传输层，覆盖解析、参数替换、注入防护、三种操作和错误输入。
+[ES 原生命令测试](../../elasticsearch/src/test/java/com/yulinlin/data/elasticsearch/EsCommandTest.java)同样使用内存模拟传输层，覆盖解析、参数替换、注入防护、三种操作和错误输入。
 
 ---
 

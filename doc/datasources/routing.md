@@ -30,8 +30,8 @@
 ```java
 package demo.config;
 
-import com.yulinlin.jdbc.session.JdbcSession;
-import com.yulinlin.jdbc.session.JdbcSessionFactory;
+import com.yulinlin.data.jdbc.session.JdbcSession;
+import com.yulinlin.data.jdbc.session.JdbcSessionFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -81,8 +81,8 @@ Boot 可能因为额外的 DataSource Bean 不再创建原默认源，因此例�
 ```java
 package demo.config;
 
-import com.yulinlin.jdbc.session.JdbcSession;
-import com.yulinlin.jdbc.session.JdbcSessionFactory;
+import com.yulinlin.data.jdbc.session.JdbcSession;
+import com.yulinlin.data.jdbc.session.JdbcSessionFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

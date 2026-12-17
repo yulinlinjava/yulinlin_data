@@ -103,7 +103,7 @@ http.authorizeHttpRequests(a -> a.requestMatchers("/mcp").permitAll())
 给 Spring Bean 的方法加 `@McpTool`：
 
 ```java
-import com.yulinlin.mcp.api.annotation.McpTool;
+import com.yulinlin.data.mcp.api.annotation.McpTool;
 
 @Component
 public class OrderTools {

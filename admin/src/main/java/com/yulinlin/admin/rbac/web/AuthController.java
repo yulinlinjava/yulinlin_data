@@ -1,15 +1,15 @@
 package com.yulinlin.admin.rbac.web;
 
 import com.yulinlin.admin.rbac.auth.AdminAuthenticationService;
-import com.yulinlin.security.annotation.ApiCrypto;
-import com.yulinlin.security.annotation.ApiLimit;
-import com.yulinlin.security.annotation.ApiLogin;
-import com.yulinlin.security.annotation.ApiPublic;
-import com.yulinlin.security.auth.LoginResult;
-import com.yulinlin.security.auth.PasswordLogin;
-import com.yulinlin.security.auth.ISecurityManager;
-import com.yulinlin.security.auth.IUserDetails;
-import com.yulinlin.starter.domain.R;
+import com.yulinlin.data.security.annotation.ApiCrypto;
+import com.yulinlin.data.security.annotation.ApiLimit;
+import com.yulinlin.data.security.annotation.ApiLogin;
+import com.yulinlin.data.security.annotation.ApiPublic;
+import com.yulinlin.data.security.auth.LoginResult;
+import com.yulinlin.data.security.auth.PasswordLogin;
+import com.yulinlin.data.security.auth.ISecurityManager;
+import com.yulinlin.data.security.auth.IUserDetails;
+import com.yulinlin.data.starter.domain.R;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;

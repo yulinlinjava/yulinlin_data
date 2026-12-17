@@ -17,7 +17,7 @@ MCP 等已完成独立认证的服务端入口可通过 `SecurityContext.callAs(
 ## 登录上下文与请求生命周期
 
 ```java
-import com.yulinlin.security.auth.*;
+import com.yulinlin.data.security.auth.*;
 
 LoginResult result = SecurityUtil.login(new PasswordLogin(username, password, "web"));
 // HTTP 登录接口可返回 R<LoginResult>，包含 token、expiresAt、user、authType。

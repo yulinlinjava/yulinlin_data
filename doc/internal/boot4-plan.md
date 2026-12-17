@@ -85,7 +85,7 @@
 静态盘点覆盖根 POM 的 32 个常规模块，其中 16 个模块、78 个生产源码文件直接引用 Jackson 2 核心、数据绑定或扩展包。统计不含测试、基准 profile 和仅引用注解的文件。
 
 - 依据 [Spring Boot 4 迁移指南](https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide)，迁移数据绑定和核心类型到 `tools.jackson.*`，保留 `com.fasterxml.jackson.annotation` 注解包。检查构建器、异常处理及模块注册，避免全局替换包名前缀。
-- [Starter 配置](../../starter/src/main/java/com/yulinlin/starter/YulinlinStarterConfig.java) 当前直接创建 `@Primary ObjectMapper`。目标是由 [Boot 管理默认 JsonMapper](https://docs.spring.io/spring-boot/4.0/reference/features/json.html)，框架提供日期、金额和计数类型的编解码模块。业务自建 mapper 时保留其配置，并提供显式注册框架模块的接入示例。
+- [Starter 配置](../../starter/src/main/java/com/yulinlin/data/starter/YulinlinStarterConfig.java) 当前直接创建 `@Primary ObjectMapper`。目标是由 [Boot 管理默认 JsonMapper](https://docs.spring.io/spring-boot/4.0/reference/features/json.html)，框架提供日期、金额和计数类型的编解码模块。业务自建 mapper 时保留其配置，并提供显式注册框架模块的接入示例。
 - [JsonUtil](../../lang/src/main/java/com/yulinlin/data/lang/json/JsonUtil.java) 保留常用调用方式和无 Spring 环境的默认实现。接入 Boot 后核对 HTTP、ORM 与工具类使用的配置。用自定义日期格式和命名策略验证业务覆盖生效，同时检查持久化字段名称是否发生变化。
 - 逐项核实 ES 客户端、Smile、Blackbird 的依赖版本。第三方内部仍使用 Jackson 2 时，记录依赖路径并隔离其 mapper，避免把两代 `JsonNode` 混用于同一接口。
 
@@ -95,14 +95,14 @@ Boot 4 的 [DataSourceAutoConfiguration](https://docs.spring.io/spring-boot/4.0/
 
 | 检查入口 | 失效后可能出现的现象 | 要验证的行为 |
 | --- | --- | --- |
-| [ORM 事务过滤器](../../jdbc/src/main/java/com/yulinlin/jdbc/OrmTransactionAutoConfigurationFilter.java) | Boot 额外注册 JDBC 事务管理器，重复拦截 `@Transactional` | 默认场景由 ORM 切面接管一次，方法退出后释放事务上下文 |
-| [H2 过滤器](../../h2/src/main/java/com/yulinlin/jdbc/h2/H2OnlyAutoConfigurationFilter.java)、[SQLite 过滤器](../../sqlite/src/main/java/com/yulinlin/jdbc/sqlite/SqliteOnlyAutoConfigurationFilter.java) | 仅使用本地文件库时多出默认数据源 | 本地模式不额外建池，显式指定外部数据源时保留业务配置 |
+| [ORM 事务过滤器](../../jdbc/src/main/java/com/yulinlin/data/jdbc/OrmTransactionAutoConfigurationFilter.java) | Boot 额外注册 JDBC 事务管理器，重复拦截 `@Transactional` | 默认场景由 ORM 切面接管一次，方法退出后释放事务上下文 |
+| [H2 过滤器](../../h2/src/main/java/com/yulinlin/data/jdbc/h2/H2OnlyAutoConfigurationFilter.java)、[SQLite 过滤器](../../sqlite/src/main/java/com/yulinlin/data/jdbc/sqlite/SqliteOnlyAutoConfigurationFilter.java) | 仅使用本地文件库时多出默认数据源 | 本地模式不额外建池，显式指定外部数据源时保留业务配置 |
 
 同时核对 `AutoConfiguration.imports`、`spring.factories`、`@AutoConfiguration` 的先后顺序、条件注解和 YAML 排除项。沿用现有[组件职责](architecture.md)及[事务边界](transactions.md)。
 
 ### MCP 保留协议与扩展边界
 
-[ToolDefinition](../../mcp-api/src/main/java/com/yulinlin/mcp/api/tool/ToolDefinition.java)、`ArgumentBinder` 和 `MethodHandler` 对外使用 `JsonNode`。迁移这类接口时提供最小自定义工具和处理器的编译示例。同步调整 [mcp-api 依赖白名单](../../mcp-api/pom.xml)，保留无 Spring 运行时依赖的约束。[Schema 校验器](../../mcp-server/src/main/java/com/yulinlin/mcp/server/schema/SchemaValidator.java) 按 [networknt 升级说明](https://github.com/networknt/json-schema-validator/blob/master/doc/upgrading.md) 评估 3.x，核对字段路径和错误码。
+[ToolDefinition](../../mcp-api/src/main/java/com/yulinlin/data/mcp/api/tool/ToolDefinition.java)、`ArgumentBinder` 和 `MethodHandler` 对外使用 `JsonNode`。迁移这类接口时提供最小自定义工具和处理器的编译示例。同步调整 [mcp-api 依赖白名单](../../mcp-api/pom.xml)，保留无 Spring 运行时依赖的约束。[Schema 校验器](../../mcp-server/src/main/java/com/yulinlin/data/mcp/server/schema/SchemaValidator.java) 按 [networknt 升级说明](https://github.com/networknt/json-schema-validator/blob/master/doc/upgrading.md) 评估 3.x，核对字段路径和错误码。
 
 依照[现有协议约定](../mcp/configuration.md)，由框架统一补充响应元数据，提示词、资源、工具及存储继续由业务扩展提供。未注册的能力保持不可用。
 
@@ -115,13 +115,13 @@ Boot 4 的 [DataSourceAutoConfiguration](https://docs.spring.io/spring-boot/4.0/
 | --- | --- | --- |
 | 业务工程接入 | 最小工程只引入所需模块，沿用原实体、Wrapper 和配置完成 CRUD。业务自定义 Bean 可替换默认实现 | 补独立消费工程，分别使用 Boot 4.0.x、4.1.x 管理依赖 |
 | 金额与时间 | `Money`、`Coin` 仍为数字，日期时间的显示值、精度与基线一致。泛型集合、空值和历史 JSON 可读。对比 HTTP 输出和数据库读回值 | 补双向样本，覆盖 `serverTimezone=GMT` 与应用时区不同的 MySQL 场景 |
-| 事务与数据源 | 事务深度为 1，嵌套失败可回滚到保存点，外层失败全部回滚。H2、SQLite 分别验证本地模式和外部 URL 共存 | [OrmTransactionAutoConfigurationTest](../../jdbc/src/test/java/com/yulinlin/jdbc/OrmTransactionAutoConfigurationTest.java)、`H2TransactionFailureTest`，补真实自动发现用例 |
+| 事务与数据源 | 事务深度为 1，嵌套失败可回滚到保存点，外层失败全部回滚。H2、SQLite 分别验证本地模式和外部 URL 共存 | [OrmTransactionAutoConfigurationTest](../../jdbc/src/test/java/com/yulinlin/data/jdbc/OrmTransactionAutoConfigurationTest.java)、`H2TransactionFailureTest`，补真实自动发现用例 |
 | ORM 和数据库 | H2、MySQL、PG 核对建表、补列、参数绑定、分页、`selectEach`、代理更新和计数器。SQLite、Oracle、ES 按实际支持能力回归 | PG 覆盖保存点恢复。没有实测环境的后端单列为未验证 |
 | 缓存与同步 | Redis、Ehcache 分别做 3.x 写 4.x 读及反向读取，检查 JSON、Smile、Kryo 的格式标识和 TTL。核对提交后失效、回滚及同步任务 | `RedisRowCacheTest`、`EhcacheRowCacheTest`、`SyncTransactionScopeTest`，补跨版本样本 |
 | 安全协议与业务适配 | 单独引入 `security` 不带 JJWT 或 Sa-Token。业务实现能独立完成登录、拒绝访问、注销、请求身份清理与可选会话操作 | 补协议契约测试和业务适配样例，覆盖缺少实现、重复实现、无权限及未接入注解执行链 |
-| 可选 JWT | 无会话库也能登录和恢复身份。过期、签名错误及用户停用时拒绝认证。自定义管理器生效时不要求 JWT 配置 | 补充 [JWT 配置测试](../../security-jwt/src/test/java/com/yulinlin/security/jwt/NativeConfigurationTest.java)，覆盖自定义 Codec、自动配置退让、会话开关冲突与注销边界 |
+| 可选 JWT | 无会话库也能登录和恢复身份。过期、签名错误及用户停用时拒绝认证。自定义管理器生效时不要求 JWT 配置 | 补充 [JWT 配置测试](../../security-jwt/src/test/java/com/yulinlin/data/security/jwt/NativeConfigurationTest.java)，覆盖自定义 Codec、自动配置退让、会话开关冲突与注销边界 |
 | 管理入口与监控 | 未接入业务鉴权时，Admin 受保护接口与 MCP 管理接口不可访问。业务 SQL 风险检测和框架 DDL 豁免保持一致 | 补有无业务鉴权的集成用例，保留 `SqlRiskAutoConfigurationTest` |
-| MCP | 自定义工具和资源能注册，令牌可见范围、Schema、错误码保持一致。现代协议检查缓存提示，旧协议无新增字段 | `SpiStabilityTest`、[McpModernProtocolTest](../../mcp-spring-boot-starter/src/test/java/com/yulinlin/mcp/boot/McpModernProtocolTest.java)，补客户端自动与 legacy 模式联调 |
+| MCP | 自定义工具和资源能注册，令牌可见范围、Schema、错误码保持一致。现代协议检查缓存提示，旧协议无新增字段 | `SpiStabilityTest`、[McpModernProtocolTest](../../mcp-spring-boot-starter/src/test/java/com/yulinlin/data/mcp/boot/McpModernProtocolTest.java)，补客户端自动与 legacy 模式联调 |
 
 <a id="release"></a>
 ## 发布与回退

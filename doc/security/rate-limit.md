@@ -16,8 +16,8 @@
 `@ApiLimit` 可以放在 Controller 类或方法上，方法配置覆盖类配置。默认同一客户端对同一接口每分钟最多调用 60 次，并按 IP 隔离：
 
 ```java
-import com.yulinlin.security.annotation.ApiLimit;
-import com.yulinlin.security.limit.LimitBy;
+import com.yulinlin.data.security.annotation.ApiLimit;
+import com.yulinlin.data.security.limit.LimitBy;
 
 @RestController
 public class VideoController {
@@ -42,7 +42,7 @@ public class VideoController {
 
 interval 支持 `500ms`、`10s`、`1m`、`1h` 等带单位的时长。没有 `@ApiLimit` 的接口不参与限流；`OPTIONS` 请求跳过限流计数，但仍先检查 IP 黑名单。
 
-超限时拦截器抛出 `com.yulinlin.security.limit.ApiLimitException`，不写响应体、不提交响应，Controller 不会执行。异常继承 ResponseStatusException，默认 HTTP 429，携带 Retry-After 响应头。业务方可通过 @ExceptionHandler 自己决定提示文案、返回结构和状态码。异常提供 getCount()、getInterval()、getBy() 和 getRetryAfterSeconds()；重试时间为距离本窗口结束的秒数，向上取整且至少为 1。
+超限时拦截器抛出 `com.yulinlin.data.security.limit.ApiLimitException`，不写响应体、不提交响应，Controller 不会执行。异常继承 ResponseStatusException，默认 HTTP 429，携带 Retry-After 响应头。业务方可通过 @ExceptionHandler 自己决定提示文案、返回结构和状态码。异常提供 getCount()、getInterval()、getBy() 和 getRetryAfterSeconds()；重试时间为距离本窗口结束的秒数，向上取整且至少为 1。
 
 引入 starter 且没有自定义处理器时，StarterExceptionHandler 保留 Retry-After 并返回默认 JSON：
 
@@ -60,9 +60,9 @@ interval 支持 `500ms`、`10s`、`1m`、`1h` 等带单位的时长。没有 `@A
 业务自定义示例（优先于 starter 的默认处理器）：
 
 ```java
-import com.yulinlin.security.annotation.ApiCrypto;
-import com.yulinlin.security.limit.ApiLimitException;
-import com.yulinlin.security.limit.IpBlockedException;
+import com.yulinlin.data.security.annotation.ApiCrypto;
+import com.yulinlin.data.security.limit.ApiLimitException;
+import com.yulinlin.data.security.limit.IpBlockedException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
@@ -103,7 +103,7 @@ public class BusinessExceptionHandler {
 IP 黑名单由业务实现 `IpBlacklist` 接口，自行选择数据存储。接口接收 `IpResolver` 解析的完整客户端地址（默认只在连接来自可信代理时才采用转发头，见下文）：
 
 ```java
-import com.yulinlin.security.limit.IpBlacklist;
+import com.yulinlin.data.security.limit.IpBlacklist;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -143,7 +143,7 @@ public class IpBlacklistService {
 }
 ```
 
-没有业务 Bean 时，框架注册默认空实现并放行所有 IP。命中黑名单时拦截器抛出 `com.yulinlin.security.limit.IpBlockedException`，不写响应体、不设置状态码、不提交响应，也不进入 Controller 或消耗限流额度。异常继承 `ResponseStatusException`，默认 HTTP `403`，通过 `getIp()` 提供本次被拒绝的地址。黑名单检查对所有 Controller 生效，不要求存在 `@ApiLimit`，并且先于 `OPTIONS` 放行判断。
+没有业务 Bean 时，框架注册默认空实现并放行所有 IP。命中黑名单时拦截器抛出 `com.yulinlin.data.security.limit.IpBlockedException`，不写响应体、不设置状态码、不提交响应，也不进入 Controller 或消耗限流额度。异常继承 `ResponseStatusException`，默认 HTTP `403`，通过 `getIp()` 提供本次被拒绝的地址。黑名单检查对所有 Controller 生效，不要求存在 `@ApiLimit`，并且先于 `OPTIONS` 放行判断。
 
 业务方使用上面的 `@ExceptionHandler(IpBlockedException.class)` 自定义状态码、返回结构及提示文案；是否明文响应也由业务处理器及加密配置决定。未自定义时由已有的 starter 异常处理器或 Spring MVC 默认异常处理机制处理 `403`，拦截器不返回固定 JSON；需要固定错误结构时由业务异常处理器提供。
 
@@ -152,7 +152,7 @@ public class IpBlacklistService {
 <a id="client-ip"></a>
 ### 自定义 IP 获取
 
-`com.yulinlin.security.limit.IpResolver` 是可替换的函数接口，方法为 `String resolve(HttpServletRequest request)`。安全模块默认注册 `TrustedProxyIpResolver`；业务方声明同类型 Bean 后默认实现自动退让。`@ApiLimit` 和 `IpBlacklist` 共用该接口，同一请求内复用解析结果；设备标识缺失或无效时也使用此结果。
+`com.yulinlin.data.security.limit.IpResolver` 是可替换的函数接口，方法为 `String resolve(HttpServletRequest request)`。安全模块默认注册 `TrustedProxyIpResolver`；业务方声明同类型 Bean 后默认实现自动退让。`@ApiLimit` 和 `IpBlacklist` 共用该接口，同一请求内复用解析结果；设备标识缺失或无效时也使用此结果。
 
 默认实现的规则：
 
@@ -172,7 +172,7 @@ public class IpBlacklistService {
 例如直接按连接地址限流：
 
 ```java
-import com.yulinlin.security.limit.IpResolver;
+import com.yulinlin.data.security.limit.IpResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 

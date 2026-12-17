@@ -15,7 +15,7 @@
 `common` 的 `EntityCounter` 面向播放量、点击量、热度等数值累加。`update(...)` 表示按主键更新已有记录，`insert(entity)` 表示按维度聚合插入新记录；`execute()` 立即执行，`submit()` 交给后台聚合。一次更新 Builder 只描述一行，但同一行可以同时修改多个字段：
 
 ```java
-import com.yulinlin.common.model.EntityCounter;
+import com.yulinlin.data.common.model.EntityCounter;
 
 EntityCounter.update("mysql", VideoEntity.class, videoId)
         .inc(VideoEntity::getViewCount, 1)
@@ -123,8 +123,8 @@ EntityCounter.update("mysql", delta).submit();
 `EntityCounter.insert(entity)` 不要求数据库中已有记录。它读取提交对象：全部非空数字字段分别求和，全部非空非数字字段的 `toString()` 作为维度；时间也作为维度，不截断为分钟。`null` 忽略，`0` 仍是有效数字，`false` 是维度。`@JoinWhere` 只影响查询条件，不控制这里的分组。
 
 ```java
-import com.yulinlin.common.domain.SuperEntity;
-import com.yulinlin.common.model.EntityCounter;
+import com.yulinlin.data.common.domain.SuperEntity;
+import com.yulinlin.data.common.model.EntityCounter;
 import com.yulinlin.data.core.anno.JoinTable;
 import lombok.Data;
 import java.util.concurrent.atomic.DoubleAdder;

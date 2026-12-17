@@ -1,6 +1,6 @@
 package com.yulinlin.admin.rbac.service;
 
-import com.yulinlin.common.domain.po.PagePo;
+import com.yulinlin.data.common.domain.po.PagePo;
 
 import java.util.List;
 import java.util.Objects;

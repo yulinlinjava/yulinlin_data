@@ -1,8 +1,8 @@
 package com.yulinlin.admin.benchmark;
 
 import tools.jackson.databind.ObjectMapper;
-import com.yulinlin.common.model.ModelInsertWrapper;
-import com.yulinlin.common.model.ModelSelectWrapper;
+import com.yulinlin.data.common.model.ModelInsertWrapper;
+import com.yulinlin.data.common.model.ModelSelectWrapper;
 import com.yulinlin.data.core.anno.JoinField;
 import com.yulinlin.data.core.anno.JoinIndex;
 import com.yulinlin.data.core.anno.JoinMeta;

@@ -1,9 +1,9 @@
 package com.yulinlin.admin.rbac.repository;
 
 import com.yulinlin.admin.rbac.domain.UserEntity;
-import com.yulinlin.common.model.ModelSelectWrapper;
+import com.yulinlin.data.common.model.ModelSelectWrapper;
 import com.yulinlin.data.core.anno.JoinRepository;
-import com.yulinlin.repository.dao.BaseRepository;
+import com.yulinlin.data.repository.dao.BaseRepository;
 
 /** 认证信息直接查库；这里不对密码和账号状态使用查询缓存。 */
 @JoinRepository("rbacUserRepository")

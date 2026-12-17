@@ -115,7 +115,7 @@ private List<RoleEntity> roles;
 | `security-jwt` / 公开扩展接口 `JwtTokenCodec` | 提供无状态 Token 登录；需要定制生成与解析时替换 JwtTokenCodec，注销不撤销旧凭证 |
 | 框架登录拦截器 / 权限 AOP | Bearer Token 恢复当前用户，请求结束清理；检查登录、角色和权限 |
 
-Controller 中的核心代码（PasswordLogin 从 com.yulinlin.security.auth 导入）：
+Controller 中的核心代码（PasswordLogin 从 com.yulinlin.data.security.auth 导入）：
 
 ```java
 authentication.validateCode(request.code());

@@ -31,16 +31,16 @@ SqlParseManager 复用 CRUD/条件/JOIN/聚合；它不是天然兼容所有数�
 当前 PostgreSQL 的注册方式：
 
 ```java
-package com.yulinlin.jdbc.postgresql;
+package com.yulinlin.data.jdbc.postgresql;
 
-import com.yulinlin.jdbc.postgresql.parse.NameParse;
-import com.yulinlin.jdbc.postgresql.parse.PageParse;
-import com.yulinlin.jdbc.postgresql.parse.group.DateParse;
-import com.yulinlin.jdbc.postgresql.parse.group.IntervalParse;
-import com.yulinlin.jdbc.postgresql.parse.base.MatchParse;
-import com.yulinlin.jdbc.postgresql.parse.select.AsFieldParse;
-import com.yulinlin.jdbc.postgresql.parse.statement.SqlSelectWrapperParse;
-import com.yulinlin.jdbc.sql.SqlParseManager;
+import com.yulinlin.data.jdbc.postgresql.parse.NameParse;
+import com.yulinlin.data.jdbc.postgresql.parse.PageParse;
+import com.yulinlin.data.jdbc.postgresql.parse.group.DateParse;
+import com.yulinlin.data.jdbc.postgresql.parse.group.IntervalParse;
+import com.yulinlin.data.jdbc.postgresql.parse.base.MatchParse;
+import com.yulinlin.data.jdbc.postgresql.parse.select.AsFieldParse;
+import com.yulinlin.data.jdbc.postgresql.parse.statement.SqlSelectWrapperParse;
+import com.yulinlin.data.jdbc.sql.SqlParseManager;
 
 public class PostgresqlParseManager extends SqlParseManager {
     public PostgresqlParseManager(PostgresqlFullTextOptions options) {
@@ -136,13 +136,13 @@ SyncManager.ManualGuard 按目标 group 保护本进程所有相关增量规则�
 mydb、MydbParseManager、MydbCoderManager 和驱动前缀是待实现/替换的占位名称；MydbCoderManager 应继承 JdbcCoderManager，在内部注册本模块的时间编码器，结构参考下方“编解码”，不引入其他数据库模块的编码器：
 
 ```java
-package com.yulinlin.jdbc.mydb;
+package com.yulinlin.data.jdbc.mydb;
 
-import com.yulinlin.jdbc.DataJdbcApplication;
-import com.yulinlin.jdbc.JdbcSessionProperties;
-import com.yulinlin.jdbc.mydb.coder.MydbCoderManager;
-import com.yulinlin.jdbc.session.JdbcSession;
-import com.yulinlin.jdbc.session.JdbcSessionFactory;
+import com.yulinlin.data.jdbc.DataJdbcApplication;
+import com.yulinlin.data.jdbc.JdbcSessionProperties;
+import com.yulinlin.data.jdbc.mydb.coder.MydbCoderManager;
+import com.yulinlin.data.jdbc.session.JdbcSession;
+import com.yulinlin.data.jdbc.session.JdbcSessionFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -184,7 +184,7 @@ public class MydbAutoConfiguration {
 资源声明文件 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` 写入：
 
 ```text
-com.yulinlin.jdbc.mydb.MydbAutoConfiguration
+com.yulinlin.data.jdbc.mydb.MydbAutoConfiguration
 ```
 
 仅添加 AutoConfiguration 类不能保证被发现。新模块声明自己在 Spring 数据源及公共 JDBC 配置之后，不让公共 jdbc 按模块名维护选择工厂的清单。
@@ -213,10 +213,10 @@ CacheRegistry 不是 QueryCache，不能作为 Provider 注册，否则会重复
 
 | 模块 | 管理器 | 具体时间编码器 | Date / DateTime / LocalDateTime 编码结果 |
 | --- | --- | --- | --- |
-| MySQL | [MysqlCoderManager](../../mysql/src/main/java/com/yulinlin/jdbc/mysql/coder/MysqlCoderManager.java) | [MysqlTemporalCoders](../../mysql/src/main/java/com/yulinlin/jdbc/mysql/coder/MysqlTemporalCoders.java) | `LocalDateTime`，绑定 DATETIME 语义 |
-| PostgreSQL | [PostgresqlCoderManager](../../postgresql/src/main/java/com/yulinlin/jdbc/postgresql/coder/PostgresqlCoderManager.java) | [PostgresqlTemporalCoders](../../postgresql/src/main/java/com/yulinlin/jdbc/postgresql/coder/PostgresqlTemporalCoders.java) | `LocalDateTime`，对应无时区 TIMESTAMP |
-| H2 | [H2CoderManager](../../h2/src/main/java/com/yulinlin/jdbc/h2/coder/H2CoderManager.java) | [H2TemporalCoders](../../h2/src/main/java/com/yulinlin/jdbc/h2/coder/H2TemporalCoders.java) | `LocalDateTime`，对应无时区 TIMESTAMP |
-| SQLite | [SqliteCoderManager](../../sqlite/src/main/java/com/yulinlin/jdbc/sqlite/coder/SqliteCoderManager.java) | [SqliteTemporalCoders](../../sqlite/src/main/java/com/yulinlin/jdbc/sqlite/coder/SqliteTemporalCoders.java) | `yyyy-MM-dd HH:mm:ss` 字符串 |
+| MySQL | [MysqlCoderManager](../../mysql/src/main/java/com/yulinlin/data/jdbc/mysql/coder/MysqlCoderManager.java) | [MysqlTemporalCoders](../../mysql/src/main/java/com/yulinlin/data/jdbc/mysql/coder/MysqlTemporalCoders.java) | `LocalDateTime`，绑定 DATETIME 语义 |
+| PostgreSQL | [PostgresqlCoderManager](../../postgresql/src/main/java/com/yulinlin/data/jdbc/postgresql/coder/PostgresqlCoderManager.java) | [PostgresqlTemporalCoders](../../postgresql/src/main/java/com/yulinlin/data/jdbc/postgresql/coder/PostgresqlTemporalCoders.java) | `LocalDateTime`，对应无时区 TIMESTAMP |
+| H2 | [H2CoderManager](../../h2/src/main/java/com/yulinlin/data/jdbc/h2/coder/H2CoderManager.java) | [H2TemporalCoders](../../h2/src/main/java/com/yulinlin/data/jdbc/h2/coder/H2TemporalCoders.java) | `LocalDateTime`，对应无时区 TIMESTAMP |
+| SQLite | [SqliteCoderManager](../../sqlite/src/main/java/com/yulinlin/data/jdbc/sqlite/coder/SqliteCoderManager.java) | [SqliteTemporalCoders](../../sqlite/src/main/java/com/yulinlin/data/jdbc/sqlite/coder/SqliteTemporalCoders.java) | `yyyy-MM-dd HH:mm:ss` 字符串 |
 
 H2 的管理器内部完成注册：
 
@@ -266,7 +266,7 @@ SQLite 保留自身固定文本存储适配：日期时间 `yyyy-MM-dd HH:mm:ss`
 
 共享转换支持本地时间对象、旧驱动 Timestamp，以及空格/T 分隔、带 0～9 位小数秒的日期时间文本；Field/Class 两个 decode 入口一致，也允许直接传入 null。本地时间文本直接解析为 LocalDateTime，不绕经 JVM 默认时区；只有还原为 Date 时才按 JVM 默认时区转成时间点。多实例应统一 JVM 时区，不带时区列不能保存夏令时回拨的原始偏移。core 的 DateTimeCoder、非 JDBC 后端、JSON 日期展示和自动 Schema 类型不受这些规则影响，也不修正已经写偏的数据。手工建成 MySQL TIMESTAMP 或其他带时区列仍受数据库时区规则影响，不在“数字不变”的保证范围内。core、jdbc 与所用数据库模块保持同一版本，JDBC 注册依赖 core 的 replaceCoder；特殊类型要把编码值、驱动参数类型、目标列和读回格式一起验证。
 
-MySQL 的 Date/DateTime 一致性由 [MysqlDateCoderTest](../../mysql/src/test/java/com/yulinlin/jdbc/mysql/coder/MysqlDateCoderTest.java) 覆盖，包含 GMT 连接时区与 `preserveInstants` 开关组合。修改编码器时应保留这些回归断言，确保实体字段和条件参数都输出 LocalDateTime；使用示例及 DATETIME/TIMESTAMP 边界见 [MySQL 日期时间编码](../datasources/mysql.md#日期时间编码)。
+MySQL 的 Date/DateTime 一致性由 [MysqlDateCoderTest](../../mysql/src/test/java/com/yulinlin/data/jdbc/mysql/coder/MysqlDateCoderTest.java) 覆盖，包含 GMT 连接时区与 `preserveInstants` 开关组合。修改编码器时应保留这些回归断言，确保实体字段和条件参数都输出 LocalDateTime；使用示例及 DATETIME/TIMESTAMP 边界见 [MySQL 日期时间编码](../datasources/mysql.md#日期时间编码)。
 
 驱动接口依据：[MySQL 时间语义](https://dev.mysql.com/doc/connector-j/en/connector-j-time-instants.html)、[PostgreSQL JDBC 4.2 时间映射](https://jdbc.postgresql.org/documentation/query/#using-java-8-date-and-time-classes)、[H2 PreparedStatement 参数绑定](https://h2database.com/javadoc/org/h2/jdbc/JdbcPreparedStatement.html)。原生类型支持不代替业务项目的列类型、时区和往返验证。
 

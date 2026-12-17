@@ -1,6 +1,6 @@
 package com.yulinlin.admin.rbac.domain;
 
-import com.yulinlin.common.domain.SuperEntity;
+import com.yulinlin.data.common.domain.SuperEntity;
 import com.yulinlin.data.core.anno.JoinTable;
 import lombok.Data;
 import lombok.EqualsAndHashCode;

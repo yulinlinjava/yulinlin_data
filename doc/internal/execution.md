@@ -54,7 +54,7 @@ CacheClient 不提供 ORM 表/实体清理入口，不依赖 ORM 注解解析或
 | 动态表名、请求替换、数据源改路由、返回值过滤 | [RouteSession](../../core/src/main/java/com/yulinlin/data/core/session/RouteSession.java)、filter |
 | 默认组、主从标签、节点选择 | [RegisterSession](../../core/src/main/java/com/yulinlin/data/core/session/RegisterSession.java)、loadbalan |
 | 嵌套、提交、回滚、成功回调 | [RouteSession](../../core/src/main/java/com/yulinlin/data/core/session/RouteSession.java)、TransactionContext |
-| JDBC 连接借还、保存点、物理提交与释放 | [JdbcTransactionResources](../../jdbc/src/main/java/com/yulinlin/jdbc/session/JdbcTransactionResources.java)、AbstractJdbcSession |
+| JDBC 连接借还、保存点、物理提交与释放 | [JdbcTransactionResources](../../jdbc/src/main/java/com/yulinlin/data/jdbc/session/JdbcTransactionResources.java)、AbstractJdbcSession |
 | 查询缓存读取、公共批量、解码与结果增强顺序 | [AbstractSession](../../core/src/main/java/com/yulinlin/data/core/session/AbstractSession.java) |
 | 关联查询、懒加载、自动更新字段跟踪 | [EntityProxyFactory](../../core/src/main/java/com/yulinlin/data/core/proxy/EntityProxyFactory.java) |
 | 延迟写分组、刷新、重试 | [WriteQueueManager](../../core/src/main/java/com/yulinlin/data/core/queue/WriteQueueManager.java) |

@@ -15,7 +15,7 @@
 | mcp-tools-script | data.analyze（GraalJS 沙箱） | mcp-tools-data | mcp-script（已删除） |
 | mcp-tools-ops | 运维工具：command_execute / task_* / process_* / server_info，命令任务（TaskProvider 类型 command） | mcp-api | mcp-ops（已删除） |
 
-包名 `com.yulinlin.mcp.<模块>`（api/server/auth/store/cluster/boot/tools.data/tools.script/tools.ops），不跨 jar 共用包。
+包名 `com.yulinlin.data.mcp.<模块>`（api/server/auth/store/cluster/boot/tools.data/tools.script/tools.ops），不跨 jar 共用包。
 
 ## 请求管线
 请求级 McpInterceptor（@Order）：FrameGuard(大小/Content-Type/Accept/HTTPS/Origin，不查库，最先) → ProtocolCodec → Authentication(产出 Subject=凭证+账号+权限快照；按凭证缓存；全局开关也缓存) → RateLimit(RateLimiter SPI) → Router(MethodHandler)。

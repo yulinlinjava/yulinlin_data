@@ -2,7 +2,7 @@ package com.yulinlin.admin.rbac.domain;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
-import com.yulinlin.common.domain.enums.SuperEnum;
+import com.yulinlin.data.common.domain.enums.SuperEnum;
 
 /** 数据库和接口都使用稳定编码，不依赖枚举顺序。 */
 public enum UserStatus implements SuperEnum<String> {

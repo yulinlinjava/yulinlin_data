@@ -173,8 +173,8 @@ yulinlin:
 ```java
 package demo.api;
 
-import com.yulinlin.security.annotation.ApiCrypto;
-import com.yulinlin.starter.domain.R;
+import com.yulinlin.data.security.annotation.ApiCrypto;
+import com.yulinlin.data.starter.domain.R;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -407,8 +407,8 @@ GCM 使用以下 UTF-8 内容作为 AAD，客户端必须完全一致：
 存在默认或自定义加密实现时，统一注入公开的 `CryptoCodec`，与接口加解密使用同一个 Bean：
 
 ```java
-import com.yulinlin.security.crypto.CryptoCodec;
-import com.yulinlin.security.crypto.CryptoContext;
+import com.yulinlin.data.security.crypto.CryptoCodec;
+import com.yulinlin.data.security.crypto.CryptoContext;
 
 public class SecureValueService {
     private final CryptoCodec cryptoCodec;

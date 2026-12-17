@@ -15,9 +15,9 @@
 ```java
 package com.example.security;
 
-import com.yulinlin.security.auth.IUserDetails;
-import com.yulinlin.security.jwt.JwtTokenCodec;
-import com.yulinlin.security.jwt.TokenInfo;
+import com.yulinlin.data.security.auth.IUserDetails;
+import com.yulinlin.data.security.jwt.JwtTokenCodec;
+import com.yulinlin.data.security.jwt.TokenInfo;
 
 // 在业务配置中将此实现注册成唯一 JwtTokenCodec Bean。
 public class BusinessTokenCodec implements JwtTokenCodec {

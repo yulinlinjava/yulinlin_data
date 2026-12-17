@@ -80,7 +80,7 @@ group 仅供默认 OrmBehaviorStore 选择数据源。自定义 BehaviorStore �
 使用 ApiRisk 时，身份来自 ISecurityManager，不读取前端提交的 userId。参数方式的顺序为登录恢复 → 风控 → 现有 ApiLimit → Controller/业务事务。JSON 方式先校验登录，待请求体完成解密和反序列化后执行风控，仍在 Controller 方法和业务事务执行前；ApiLimit 在请求体读取前执行。匿名调用受保护接口返回 401，业务返回有效限制时抛出默认 HTTP 429 的异常；具体规则和统计只供服务端查询。
 
 ```java
-import com.yulinlin.security.risk.ApiRisk;
+import com.yulinlin.data.security.risk.ApiRisk;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -125,10 +125,10 @@ public String playUrl(@RequestBody PlayRequest request) {
 需要自定义资源提取、明确分开续签/预加载或复用已验证身份时，采用 Java 接口：
 
 ```java
-import com.yulinlin.security.auth.ISecurityManager;
-import com.yulinlin.security.risk.RiskService;
-import com.yulinlin.security.risk.ApiRiskException;
-import com.yulinlin.security.risk.RiskModels.BehaviorEvent;
+import com.yulinlin.data.security.auth.ISecurityManager;
+import com.yulinlin.data.security.risk.RiskService;
+import com.yulinlin.data.security.risk.ApiRiskException;
+import com.yulinlin.data.security.risk.RiskModels.BehaviorEvent;
 
 // 在不带业务事务的入口中：
 String userId = securityManager.requireUser().getUserId();
@@ -166,15 +166,15 @@ public interface RiskControl {
 - 方法在本机同一主体锁内调用，应快速返回，优先接入已有缓存／业务服务。框架不会替业务保证跨节点幂等；多实例同时命中、网络失败后重试必须由业务正确处理。
 - 同一稳定 eventId 在本机缓存未淘汰时，onRisk 失败后重试不重复计算组件；没有 eventId、进程重启或跨节点重试，仍由业务保证处置幂等。
 
-可直接运行 [AdminRiskControlTest](../../security-risk/src/test/java/com/yulinlin/admin/risk/AdminRiskControlTest.java)：示例业务自行限制十分钟，验证到期、永久限制及人工解除。里面的内存 Map 只用于测试，生产替换为业务 DAO／缓存。业务注册该接口的 Bean 即可，框架不提供默认处罚实现。
+可直接运行 [AdminRiskControlTest](../../security-risk/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskControlTest.java)：示例业务自行限制十分钟，验证到期、永久限制及人工解除。里面的内存 Map 只用于测试，生产替换为业务 DAO／缓存。业务注册该接口的 Bean 即可，框架不提供默认处罚实现。
 
 ## 自定义组件
 
 RiskDetector 的同一 Subject 调用由服务串行化，不同主体可以并发。业务以 Bean 注册后，在 components 中选择其 id；仅注册而未选择的组件不会执行。使用自己的 ID 代替某个内置 ID 即可替换判断；同 ID 重复注册启动报错。
 
 ```java
-import com.yulinlin.security.risk.RiskDetector;
-import com.yulinlin.security.risk.RiskModels.*;
+import com.yulinlin.data.security.risk.RiskDetector;
+import com.yulinlin.data.security.risk.RiskModels.*;
 import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Map;
@@ -243,9 +243,9 @@ var customReplay = new RiskReplay(riskProperties,
 
 自定义工厂必须返回新的隔离实例；框架不能阻止用户组件自行访问线上 Redis，因此应使用独立状态空间或测试实现。重复调用 replay 会重置观察窗口，不能把一段连续历史分批 replay 后拼成同一次统计。一次回放持有输入、排序副本和逐条结果，适合受控规模的样本。
 
-Date / DateTime 用 getTime()；LocalDateTime 或无时区字符串按来源时区转换为 epoch 毫秒。不要依赖运行机器默认时区。可直接运行 [AdminRiskReplayTest](../../security-risk/src/test/java/com/yulinlin/admin/risk/AdminRiskReplayTest.java)，包含极速、普通、六小时、间歇访问、自定义组件及真实 JSON 导入，格式见 [security-risk 测试说明](../../security-risk/src/test/README.md#行为风控历史回放)。
+Date / DateTime 用 getTime()；LocalDateTime 或无时区字符串按来源时区转换为 epoch 毫秒。不要依赖运行机器默认时区。可直接运行 [AdminRiskReplayTest](../../security-risk/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskReplayTest.java)，包含极速、普通、六小时、间歇访问、自定义组件及真实 JSON 导入，格式见 [security-risk 测试说明](../../security-risk/src/test/README.md#行为风控历史回放)。
 
-直接连接历史库验证时，创建并填写 `security-risk/src/test/resources/application-risk-local.yml`，运行 [AdminRiskDatabaseReplayTest](../../security-risk/src/test/java/com/yulinlin/admin/risk/AdminRiskDatabaseReplayTest.java)。[本地数据源回放说明](../../security-risk/src/test/README.md#从本地配置的数据源读取历史)提供可复制的 YAML 示例，包含 MySQL／PG／H2 连接、字段映射、规则阈值及完整操作步骤；实际本地文件忽略 Git。默认读取配置时区下今天零点至运行时间的全部用户，也可指定用户及历史时间范围。ORM 在同一只读快照中分页读取全部记录，逐用户独立回放，输出 Markdown／JSON 用户报告及首次命中依据，不建表、不写库。大量数据的内存边界也见上述说明。
+直接连接历史库验证时，创建并填写 `security-risk/src/test/resources/application-risk-local.yml`，运行 [AdminRiskDatabaseReplayTest](../../security-risk/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskDatabaseReplayTest.java)。[本地数据源回放说明](../../security-risk/src/test/README.md#从本地配置的数据源读取历史)提供可复制的 YAML 示例，包含 MySQL／PG／H2 连接、字段映射、规则阈值及完整操作步骤；实际本地文件忽略 Git。默认读取配置时区下今天零点至运行时间的全部用户，也可指定用户及历史时间范围。ORM 在同一只读快照中分页读取全部记录，逐用户独立回放，输出 Markdown／JSON 用户报告及首次命中依据，不建表、不写库。大量数据的内存边界也见上述说明。
 
 ## 返回给管理页面的分析报告
 
@@ -263,9 +263,9 @@ RiskReport report = new RiskReplay(riskProperties).report(
 业务 HTTP 接口示例（路径、权限码和历史查询实现由业务定义，框架不会自动注册此 URL）：
 
 ```java
-import com.yulinlin.security.annotation.ApiPerm;
-import com.yulinlin.security.risk.*;
-import com.yulinlin.security.risk.RiskModels.*;
+import com.yulinlin.data.security.annotation.ApiPerm;
+import com.yulinlin.data.security.risk.*;
+import com.yulinlin.data.security.risk.RiskModels.*;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.*;
 import org.springframework.web.bind.annotation.*;
@@ -331,7 +331,7 @@ class RiskReportController {
 
 全天候按完整六小时里的十分钟桶覆盖计算，不表示六小时内每分钟都在访问。`activeAccess` 同时返回 activeBuckets / totalBuckets、实际 activeMinutes、含窗口边界的最长无请求间隔、包含零计数的 buckets，供人工复核。`complete` 仅说明检测器的观察时间足够，不能证明来源数据库没有漏记。`hits[].endInclusive` 在快切为 true、全天候为 false；自定义组件为 null，保留其 reason / statistics 而不猜测窗口语义。
 
-现有本地名单可运行 [AdminRiskReportTest](../../security-risk/src/test/java/com/yulinlin/admin/risk/AdminRiskReportTest.java) 导出单用户 JSON、多人 JSON 与详细依据，步骤见 [security-risk 测试说明](../../security-risk/src/test/README.md#导出给页面使用的详细报告)。
+现有本地名单可运行 [AdminRiskReportTest](../../security-risk/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskReportTest.java) 导出单用户 JSON、多人 JSON 与详细依据，步骤见 [security-risk 测试说明](../../security-risk/src/test/README.md#导出给页面使用的详细报告)。
 
 ## 存储与性能边界
 

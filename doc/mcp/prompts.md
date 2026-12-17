@@ -11,8 +11,8 @@
 给 Spring Bean 的方法加 `@McpPrompt`，starter 会自动注册（与 `@McpTool` 使用同一个扫描器）：
 
 ```java
-import com.yulinlin.mcp.api.annotation.McpPrompt;
-import com.yulinlin.mcp.api.annotation.McpPromptArgument;
+import com.yulinlin.data.mcp.api.annotation.McpPrompt;
+import com.yulinlin.data.mcp.api.annotation.McpPromptArgument;
 
 @Component
 public class OrderPrompts {

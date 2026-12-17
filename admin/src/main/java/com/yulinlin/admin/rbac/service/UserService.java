@@ -1,7 +1,7 @@
 package com.yulinlin.admin.rbac.service;
 
-import com.yulinlin.security.auth.ISecurityManager;
-import com.yulinlin.security.auth.IUserDetails;
+import com.yulinlin.data.security.auth.ISecurityManager;
+import com.yulinlin.data.security.auth.IUserDetails;
 import com.yulinlin.admin.rbac.auth.PasswordHash;
 import com.yulinlin.admin.rbac.domain.RoleEntity;
 import com.yulinlin.admin.rbac.domain.UserEntity;
@@ -10,8 +10,8 @@ import com.yulinlin.admin.rbac.repository.RoleRepository;
 import com.yulinlin.admin.rbac.repository.UserRepository;
 import com.yulinlin.admin.rbac.web.RbacRequests;
 import com.yulinlin.admin.rbac.web.UserResponse;
-import com.yulinlin.common.model.ModelSelectWrapper;
-import com.yulinlin.common.service.ISuperService;
+import com.yulinlin.data.common.model.ModelSelectWrapper;
+import com.yulinlin.data.common.service.ISuperService;
 import com.yulinlin.data.core.anno.JoinSync;
 import com.yulinlin.data.core.transaction.TransactionUtil;
 import com.yulinlin.data.lang.util.DateTime;

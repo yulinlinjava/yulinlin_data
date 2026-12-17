@@ -19,7 +19,7 @@
 
 ## 登录用户模型
 
-`com.yulinlin.security.auth.IUserDetails` 由业务安全 DTO 实现：
+`com.yulinlin.data.security.auth.IUserDetails` 由业务安全 DTO 实现：
 
 ```java
 public interface IUserDetails {
@@ -39,7 +39,7 @@ public interface IUserDetails {
 ## 安全管理器
 
 ```java
-import com.yulinlin.security.auth.*;
+import com.yulinlin.data.security.auth.*;
 
 // 以下是不同场景的替代写法，不需连续登录。
 LoginResult result = SecurityUtil.login(new PasswordLogin(username, password, "web"));
@@ -86,7 +86,7 @@ public interface LoginAuthenticator<T extends LoginRequest> {
 密码认证示例（AccountService 是业务服务，不是框架类）：
 
 ```java
-import com.yulinlin.security.auth.*;
+import com.yulinlin.data.security.auth.*;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -126,9 +126,9 @@ PartnerService 是业务服务，负责验证密钥摘要、有效期、停用�
 HTTP 使用明确参数类，不允许客户端指定任意 Java 类型。两个接口共用统一入口：
 
 ```java
-import com.yulinlin.security.annotation.*;
-import com.yulinlin.security.auth.*;
-import com.yulinlin.starter.domain.R;
+import com.yulinlin.data.security.annotation.*;
+import com.yulinlin.data.security.auth.*;
+import com.yulinlin.data.starter.domain.R;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -220,7 +220,7 @@ String type = SecurityContext.getAuthType(); // sms
 | 整体安全实现 | ISecurityManager | 实现 login(LoginRequest)、恢复、注销等；可适配外部上下文 |
 | 会话查询与踢人 | LoginSessionManager | 自定义 Bean 替换所选模块的默认管理器；操作真实会话 |
 
-登录公共协议位于 com.yulinlin.security.auth，JwtTokenCodec 位于 com.yulinlin.security.jwt，LoginInterceptor 位于 com.yulinlin.security.web。认证名称来自验证流程，不因 HTTP URL、类名或 Bean 名变化而变化。authType 不代替角色权限，也不自动实现多因素认证。
+登录公共协议位于 com.yulinlin.data.security.auth，JwtTokenCodec 位于 com.yulinlin.data.security.jwt，LoginInterceptor 位于 com.yulinlin.data.security.web。认证名称来自验证流程，不因 HTTP URL、类名或 Bean 名变化而变化。authType 不代替角色权限，也不自动实现多因素认证。
 
 ## 加载用户信息
 
@@ -263,7 +263,7 @@ yulinlin:
 ```
 
 ```java
-import com.yulinlin.security.session.*;
+import com.yulinlin.data.security.session.*;
 
 LoginSessionManager sessions = SecurityUtil.sessions(); // 也可直接注入
 SessionPage mine = sessions.listSessions(SessionQuery.user(userId));

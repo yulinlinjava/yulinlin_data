@@ -470,7 +470,7 @@ PagePo、JoinWhere、R、IdEntity、SuperEntity 和 TreeEntity。
 ```java
 package com.example.app.pay.api;
 
-import com.yulinlin.common.domain.po.PagePo;
+import com.yulinlin.data.common.domain.po.PagePo;
 import com.yulinlin.data.core.anno.ConditionEnum;
 import com.yulinlin.data.core.anno.JoinWhere;
 import com.yulinlin.data.lang.util.DateTime;
@@ -711,7 +711,7 @@ public abstract class TenantEntity<E extends TenantEntity<E>> extends SuperEntit
 package com.example.app.user.service;
 
 import com.example.app.user.domain.UserEntity;
-import com.yulinlin.common.service.ISuperService;
+import com.yulinlin.data.common.service.ISuperService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -760,7 +760,7 @@ Service 接口默认方法不会注册 Spring Bean，也不会自动开启事务
 package com.example.app.menu.service;
 
 import com.example.app.menu.domain.MenuEntity;
-import com.yulinlin.common.service.ITreeService;
+import com.yulinlin.data.common.service.ITreeService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -839,7 +839,7 @@ public class MenuService implements ITreeService<MenuEntity> {
 ```java
 package com.example.app.user.domain;
 
-import com.yulinlin.common.domain.IdEntity;
+import com.yulinlin.data.common.domain.IdEntity;
 import com.yulinlin.data.core.anno.JoinField;
 import com.yulinlin.data.core.anno.JoinIndex;
 import com.yulinlin.data.core.anno.JoinTable;
@@ -891,7 +891,7 @@ package com.example.app.user.repository;
 import com.example.app.user.domain.UserEntity;
 import com.yulinlin.data.core.anno.JoinCache;
 import com.yulinlin.data.core.anno.JoinRepository;
-import com.yulinlin.repository.dao.BaseRepository;
+import com.yulinlin.data.repository.dao.BaseRepository;
 
 @JoinRepository
 public interface UserRepository extends BaseRepository<UserEntity> {
@@ -988,9 +988,9 @@ public class UserService {
 package com.example.app.user.api;
 
 import com.example.app.user.service.UserService;
-import com.yulinlin.security.annotation.ApiCrypto;
-import com.yulinlin.starter.domain.IdPo;
-import com.yulinlin.starter.domain.R;
+import com.yulinlin.data.security.annotation.ApiCrypto;
+import com.yulinlin.data.starter.domain.IdPo;
+import com.yulinlin.data.starter.domain.R;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -1169,7 +1169,7 @@ private List<RoleEntity> roles;
 | `security-jwt` / 公开扩展接口 `JwtTokenCodec` | 提供无状态 Token 登录；需要定制生成与解析时替换 JwtTokenCodec，注销不撤销旧凭证 |
 | 框架登录拦截器 / 权限 AOP | Bearer Token 恢复当前用户，请求结束清理；检查登录、角色和权限 |
 
-Controller 中的核心代码（PasswordLogin 从 com.yulinlin.security.auth 导入）：
+Controller 中的核心代码（PasswordLogin 从 com.yulinlin.data.security.auth 导入）：
 
 ```java
 authentication.validateCode(request.code());

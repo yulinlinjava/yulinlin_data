@@ -7,7 +7,7 @@
 ## 公开接口
 
 ```java
-package com.yulinlin.security.crypto;
+package com.yulinlin.data.security.crypto;
 
 public interface CryptoCodec {
     String encrypt(CryptoContext context, String plaintext);
@@ -24,8 +24,8 @@ CryptoContext 提供框架规范化后的 `deviceType()` 和原请求头的只�
 放在业务配置类中，下面 BusinessCryptoService 是业务自己的加解密服务，不是框架类：
 
 ```java
-import com.yulinlin.security.crypto.CryptoCodec;
-import com.yulinlin.security.crypto.CryptoContext;
+import com.yulinlin.data.security.crypto.CryptoCodec;
+import com.yulinlin.data.security.crypto.CryptoContext;
 import org.springframework.context.annotation.Bean;
 
 @Bean

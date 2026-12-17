@@ -22,7 +22,7 @@
 ```java
 package com.example.app.user.domain;
 
-import com.yulinlin.common.domain.IdEntity;
+import com.yulinlin.data.common.domain.IdEntity;
 import com.yulinlin.data.core.anno.JoinField;
 import com.yulinlin.data.core.anno.JoinIndex;
 import com.yulinlin.data.core.anno.JoinTable;
@@ -73,7 +73,7 @@ package com.example.app.user.repository;
 import com.example.app.user.domain.UserEntity;
 import com.yulinlin.data.core.anno.JoinCache;
 import com.yulinlin.data.core.anno.JoinRepository;
-import com.yulinlin.repository.dao.BaseRepository;
+import com.yulinlin.data.repository.dao.BaseRepository;
 
 @JoinRepository
 public interface UserRepository extends BaseRepository<UserEntity> {
@@ -167,9 +167,9 @@ public class UserService {
 package com.example.app.user.api;
 
 import com.example.app.user.service.UserService;
-import com.yulinlin.security.annotation.ApiCrypto;
-import com.yulinlin.starter.domain.IdPo;
-import com.yulinlin.starter.domain.R;
+import com.yulinlin.data.security.annotation.ApiCrypto;
+import com.yulinlin.data.starter.domain.IdPo;
+import com.yulinlin.data.starter.domain.R;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

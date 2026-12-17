@@ -4,7 +4,7 @@ security-risk 在 4.0 暂不参与构建（根 pom 中已注释）。恢复该�
 
 ## 行为风控历史回放
 
-直接运行 [AdminRiskReplayTest](java/com/yulinlin/admin/risk/AdminRiskReplayTest.java)，无需启动 Spring 或数据库，也不需要开启线上 risk.enabled。
+直接运行 [AdminRiskReplayTest](java/com/yulinlin/data/security/risk/replay/AdminRiskReplayTest.java)，无需启动 Spring 或数据库，也不需要开启线上 risk.enabled。
 
 | 编号 | 场景 | 预期 |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ id 可省略；存在时用于事件去重，不要用相同 id 表示不同请�
 
 以上两条仅展示格式，样本不足以命中默认阈值。OBSERVING 表示观察不足，CAPACITY 表示容量不足，都不能解释为“已验证正常”。
 
-另可运行 [AdminRiskControlTest](java/com/yulinlin/admin/risk/AdminRiskControlTest.java)，验证业务自己决定限制十分钟、有效限制拦截重试、到期重新观察、永久限制及人工解除。该示例使用独立内存控制器和审计存储，不加载生产 Bean 或生产数据库；生产实现需替换存储并保证多实例处置幂等。
+另可运行 [AdminRiskControlTest](java/com/yulinlin/data/security/risk/replay/AdminRiskControlTest.java)，验证业务自己决定限制十分钟、有效限制拦截重试、到期重新观察、永久限制及人工解除。该示例使用独立内存控制器和审计存储，不加载生产 Bean 或生产数据库；生产实现需替换存储并保证多实例处置幂等。
 
 ```shell
 mvn -pl security-risk -am -Dtest=AdminRisk*Test -Dsurefire.failIfNoSpecifiedTests=false test
@@ -48,7 +48,7 @@ mvn -pl security-risk -am -Dtest=AdminRisk*Test -Dsurefire.failIfNoSpecifiedTest
 ## 从本地配置的数据源读取历史
 
 填写 `security-risk/src/test/resources/application-risk-local.yml`，然后在 IDEA 直接运行
-[AdminRiskDatabaseReplayTest](java/com/yulinlin/admin/risk/AdminRiskDatabaseReplayTest.java)。
+[AdminRiskDatabaseReplayTest](java/com/yulinlin/data/security/risk/replay/AdminRiskDatabaseReplayTest.java)。
 本地配置已忽略 Git；首次使用时创建目录和文件，将下面的示例保存到该路径并填写实际连接信息。
 这是独立的历史回放数据源，不需要启动 admin 或激活 Spring profile，也不读取 application-dev.yml。
 
@@ -133,7 +133,7 @@ mvn -pl security-risk -am -Dtest=AdminRiskDatabaseReplayTest -Dsurefire.failIfNo
 
 ## 导出给页面使用的详细报告
 
-[AdminRiskReportTest](java/com/yulinlin/admin/risk/AdminRiskReportTest.java) 读取已保存的 `risk-analysis.json`，仅重新查询名单中“命中且请求次数 >300”的用户，固定使用原报告时间范围、时区及规则，避免复核时换成新的“现在”。它调用公开的 `RiskReplay.report`，产出可直接给管理页面使用的 `RiskReport`，不修改限制状态。
+[AdminRiskReportTest](java/com/yulinlin/data/security/risk/replay/AdminRiskReportTest.java) 读取已保存的 `risk-analysis.json`，仅重新查询名单中“命中且请求次数 >300”的用户，固定使用原报告时间范围、时区及规则，避免复核时换成新的“现在”。它调用公开的 `RiskReplay.report`，产出可直接给管理页面使用的 `RiskReport`，不修改限制状态。
 
 在 IDEA VM options 同时填写（替换为自己的绝对路径）：
 

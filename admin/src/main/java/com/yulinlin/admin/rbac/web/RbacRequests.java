@@ -1,7 +1,7 @@
 package com.yulinlin.admin.rbac.web;
 
 import com.yulinlin.admin.rbac.domain.UserStatus;
-import com.yulinlin.common.domain.po.PagePo;
+import com.yulinlin.data.common.domain.po.PagePo;
 import com.yulinlin.data.core.anno.ConditionEnum;
 import com.yulinlin.data.core.anno.JoinWhere;
 import jakarta.validation.Valid;

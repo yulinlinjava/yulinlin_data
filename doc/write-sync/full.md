@@ -13,11 +13,11 @@
 
 ## 全量 API：自动读取主键进度
 
-完成下面的停写、排空步骤后，注入 `com.yulinlin.sync.DataSyncClient` 调用；无需自己查询最后一条记录或记录主键。人工 API 不要求实体命中增量 `entities`，调用方显式传入实体类，并自行确认权限和迁移范围：
+完成下面的停写、排空步骤后，注入 `com.yulinlin.data.sync.DataSyncClient` 调用；无需自己查询最后一条记录或记录主键。人工 API 不要求实体命中增量 `entities`，调用方显式传入实体类，并自行确认权限和迁移范围：
 
 ```java
-import com.yulinlin.sync.DataSyncClient;
-import com.yulinlin.sync.SyncResult;
+import com.yulinlin.data.sync.DataSyncClient;
+import com.yulinlin.data.sync.SyncResult;
 import org.springframework.stereotype.Service;
 
 @Service

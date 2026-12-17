@@ -90,11 +90,11 @@ DateTime crtTime = DateTime.date(local);
 
 读取 DATETIME 到 Date 时，仍按 JVM 默认时区将本地数字还原为时间点；应用各实例应使用一致的 JVM 时区。这里“保持数字不变”针对 DATETIME，手工建立的 TIMESTAMP 列仍受数据库会话时区规则影响，见 [MySQL 时间语义](https://dev.mysql.com/doc/connector-j/en/connector-j-time-instants.html)。历史已写入的偏移数据不会自动修正。
 
-回归测试见 [MysqlDateCoderTest](../../mysql/src/test/java/com/yulinlin/jdbc/mysql/coder/MysqlDateCoderTest.java)：覆盖不同 JVM 时区、Date/DateTime 一致性、字段与条件参数，以及 GMT/UTC/东京连接时区下驱动的文本和二进制编码。测试使用真实 Connector/J 编码器，无需连接业务数据库；完整注册和解码规则见 [JDBC 编解码](../internal/jdbc.md#codec)。
+回归测试见 [MysqlDateCoderTest](../../mysql/src/test/java/com/yulinlin/data/jdbc/mysql/coder/MysqlDateCoderTest.java)：覆盖不同 JVM 时区、Date/DateTime 一致性、字段与条件参数，以及 GMT/UTC/东京连接时区下驱动的文本和二进制编码。测试使用真实 Connector/J 编码器，无需连接业务数据库；完整注册和解码规则见 [JDBC 编解码](../internal/jdbc.md#codec)。
 
 纯日期和纯时间与 H2、PG 统一采用 JDBC 4.2 的 `LocalDate` / `LocalTime`，字段和查询条件都不会先转成 `java.sql.Date` / `java.sql.Time`。例如 `LocalTime.parse("13:14:15.123456")` 可向 `TIME(6)` 列传递完整微秒；普通 `TIME` 默认不保留小数秒。编码器保留 Java 值中的纳秒，MySQL 驱动和列最多处理六位小数秒，最终舍入由驱动配置和列精度决定；若显式设置 `sendFractionalSeconds=false`，驱动仍会去掉小数秒。框架不覆盖这些原生选项，不自动修改列精度，也不修复已丢失的小数秒。
 
-`LocalTime` 表示一天中的时间，不用于映射 MySQL TIME 的负数或超过 24 小时的时长。解码同样接受 `java.sql.Date` / `Time` 值；自定义扩展应接受 `LocalDate` / `LocalTime`，不要把编码值强制转成 `java.sql.Date` / `Time`。[纯日期与时间测试](../../mysql/src/test/java/com/yulinlin/jdbc/mysql/coder/MysqlLocalTemporalCoderTest.java) 覆盖字段、条件、`java.sql` 值读取、闰日及驱动文本/二进制编码。
+`LocalTime` 表示一天中的时间，不用于映射 MySQL TIME 的负数或超过 24 小时的时长。解码同样接受 `java.sql.Date` / `Time` 值；自定义扩展应接受 `LocalDate` / `LocalTime`，不要把编码值强制转成 `java.sql.Date` / `Time`。[纯日期与时间测试](../../mysql/src/test/java/com/yulinlin/data/jdbc/mysql/coder/MysqlLocalTemporalCoderTest.java) 覆盖字段、条件、`java.sql` 值读取、闰日及驱动文本/二进制编码。
 
 ## 索引选择与 useIndex
 

@@ -502,8 +502,8 @@ yulinlin:
 ```java
 package demo.api;
 
-import com.yulinlin.security.annotation.ApiCrypto;
-import com.yulinlin.starter.domain.R;
+import com.yulinlin.data.security.annotation.ApiCrypto;
+import com.yulinlin.data.starter.domain.R;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -742,8 +742,8 @@ GCM 使用以下 UTF-8 内容作为 AAD，客户端必须完全一致：
 存在默认或自定义加密实现时，统一注入公开的 `CryptoCodec`，与接口加解密使用同一个 Bean：
 
 ```java
-import com.yulinlin.security.crypto.CryptoCodec;
-import com.yulinlin.security.crypto.CryptoContext;
+import com.yulinlin.data.security.crypto.CryptoCodec;
+import com.yulinlin.data.security.crypto.CryptoContext;
 
 public class SecureValueService {
     private final CryptoCodec cryptoCodec;
@@ -799,7 +799,7 @@ public class SecureValueService {
 ### 公开接口
 
 ```java
-package com.yulinlin.security.crypto;
+package com.yulinlin.data.security.crypto;
 
 public interface CryptoCodec {
     String encrypt(CryptoContext context, String plaintext);
@@ -817,8 +817,8 @@ CryptoContext 提供框架规范化后的 `deviceType()` 和原请求头的只�
 放在业务配置类中，下面 BusinessCryptoService 是业务自己的加解密服务，不是框架类：
 
 ```java
-import com.yulinlin.security.crypto.CryptoCodec;
-import com.yulinlin.security.crypto.CryptoContext;
+import com.yulinlin.data.security.crypto.CryptoCodec;
+import com.yulinlin.data.security.crypto.CryptoContext;
 import org.springframework.context.annotation.Bean;
 
 @Bean
@@ -925,8 +925,8 @@ String decrypted = cryptoCodec.decrypt(context, encrypted);
 `@ApiLimit` 可以放在 Controller 类或方法上，方法配置覆盖类配置。默认同一客户端对同一接口每分钟最多调用 60 次，并按 IP 隔离：
 
 ```java
-import com.yulinlin.security.annotation.ApiLimit;
-import com.yulinlin.security.limit.LimitBy;
+import com.yulinlin.data.security.annotation.ApiLimit;
+import com.yulinlin.data.security.limit.LimitBy;
 
 @RestController
 public class VideoController {
@@ -951,7 +951,7 @@ public class VideoController {
 
 interval 支持 `500ms`、`10s`、`1m`、`1h` 等带单位的时长。没有 `@ApiLimit` 的接口不参与限流；`OPTIONS` 请求跳过限流计数，但仍先检查 IP 黑名单。
 
-超限时拦截器抛出 `com.yulinlin.security.limit.ApiLimitException`，不写响应体、不提交响应，Controller 不会执行。异常继承 ResponseStatusException，默认 HTTP 429，携带 Retry-After 响应头。业务方可通过 @ExceptionHandler 自己决定提示文案、返回结构和状态码。异常提供 getCount()、getInterval()、getBy() 和 getRetryAfterSeconds()；重试时间为距离本窗口结束的秒数，向上取整且至少为 1。
+超限时拦截器抛出 `com.yulinlin.data.security.limit.ApiLimitException`，不写响应体、不提交响应，Controller 不会执行。异常继承 ResponseStatusException，默认 HTTP 429，携带 Retry-After 响应头。业务方可通过 @ExceptionHandler 自己决定提示文案、返回结构和状态码。异常提供 getCount()、getInterval()、getBy() 和 getRetryAfterSeconds()；重试时间为距离本窗口结束的秒数，向上取整且至少为 1。
 
 引入 starter 且没有自定义处理器时，StarterExceptionHandler 保留 Retry-After 并返回默认 JSON：
 
@@ -969,9 +969,9 @@ interval 支持 `500ms`、`10s`、`1m`、`1h` 等带单位的时长。没有 `@A
 业务自定义示例（优先于 starter 的默认处理器）：
 
 ```java
-import com.yulinlin.security.annotation.ApiCrypto;
-import com.yulinlin.security.limit.ApiLimitException;
-import com.yulinlin.security.limit.IpBlockedException;
+import com.yulinlin.data.security.annotation.ApiCrypto;
+import com.yulinlin.data.security.limit.ApiLimitException;
+import com.yulinlin.data.security.limit.IpBlockedException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
@@ -1013,7 +1013,7 @@ public class BusinessExceptionHandler {
 IP 黑名单由业务实现 `IpBlacklist` 接口，自行选择数据存储。接口接收 `IpResolver` 解析的完整客户端地址（默认只在连接来自可信代理时才采用转发头，见下文）：
 
 ```java
-import com.yulinlin.security.limit.IpBlacklist;
+import com.yulinlin.data.security.limit.IpBlacklist;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -1053,7 +1053,7 @@ public class IpBlacklistService {
 }
 ```
 
-没有业务 Bean 时，框架注册默认空实现并放行所有 IP。命中黑名单时拦截器抛出 `com.yulinlin.security.limit.IpBlockedException`，不写响应体、不设置状态码、不提交响应，也不进入 Controller 或消耗限流额度。异常继承 `ResponseStatusException`，默认 HTTP `403`，通过 `getIp()` 提供本次被拒绝的地址。黑名单检查对所有 Controller 生效，不要求存在 `@ApiLimit`，并且先于 `OPTIONS` 放行判断。
+没有业务 Bean 时，框架注册默认空实现并放行所有 IP。命中黑名单时拦截器抛出 `com.yulinlin.data.security.limit.IpBlockedException`，不写响应体、不设置状态码、不提交响应，也不进入 Controller 或消耗限流额度。异常继承 `ResponseStatusException`，默认 HTTP `403`，通过 `getIp()` 提供本次被拒绝的地址。黑名单检查对所有 Controller 生效，不要求存在 `@ApiLimit`，并且先于 `OPTIONS` 放行判断。
 
 业务方使用上面的 `@ExceptionHandler(IpBlockedException.class)` 自定义状态码、返回结构及提示文案；是否明文响应也由业务处理器及加密配置决定。未自定义时由已有的 starter 异常处理器或 Spring MVC 默认异常处理机制处理 `403`，拦截器不返回固定 JSON；需要固定错误结构时由业务异常处理器提供。
 
@@ -1063,7 +1063,7 @@ public class IpBlacklistService {
 <a id="ai-security-rate-limit-自定义-ip-获取"></a>
 #### 自定义 IP 获取
 
-`com.yulinlin.security.limit.IpResolver` 是可替换的函数接口，方法为 `String resolve(HttpServletRequest request)`。安全模块默认注册 `TrustedProxyIpResolver`；业务方声明同类型 Bean 后默认实现自动退让。`@ApiLimit` 和 `IpBlacklist` 共用该接口，同一请求内复用解析结果；设备标识缺失或无效时也使用此结果。
+`com.yulinlin.data.security.limit.IpResolver` 是可替换的函数接口，方法为 `String resolve(HttpServletRequest request)`。安全模块默认注册 `TrustedProxyIpResolver`；业务方声明同类型 Bean 后默认实现自动退让。`@ApiLimit` 和 `IpBlacklist` 共用该接口，同一请求内复用解析结果；设备标识缺失或无效时也使用此结果。
 
 默认实现的规则：
 
@@ -1083,7 +1083,7 @@ public class IpBlacklistService {
 例如直接按连接地址限流：
 
 ```java
-import com.yulinlin.security.limit.IpResolver;
+import com.yulinlin.data.security.limit.IpResolver;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -1240,7 +1240,7 @@ group 仅供默认 OrmBehaviorStore 选择数据源。自定义 BehaviorStore �
 使用 ApiRisk 时，身份来自 ISecurityManager，不读取前端提交的 userId。参数方式的顺序为登录恢复 → 风控 → 现有 ApiLimit → Controller/业务事务。JSON 方式先校验登录，待请求体完成解密和反序列化后执行风控，仍在 Controller 方法和业务事务执行前；ApiLimit 在请求体读取前执行。匿名调用受保护接口返回 401，业务返回有效限制时抛出默认 HTTP 429 的异常；具体规则和统计只供服务端查询。
 
 ```java
-import com.yulinlin.security.risk.ApiRisk;
+import com.yulinlin.data.security.risk.ApiRisk;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -1285,10 +1285,10 @@ public String playUrl(@RequestBody PlayRequest request) {
 需要自定义资源提取、明确分开续签/预加载或复用已验证身份时，采用 Java 接口：
 
 ```java
-import com.yulinlin.security.auth.ISecurityManager;
-import com.yulinlin.security.risk.RiskService;
-import com.yulinlin.security.risk.ApiRiskException;
-import com.yulinlin.security.risk.RiskModels.BehaviorEvent;
+import com.yulinlin.data.security.auth.ISecurityManager;
+import com.yulinlin.data.security.risk.RiskService;
+import com.yulinlin.data.security.risk.ApiRiskException;
+import com.yulinlin.data.security.risk.RiskModels.BehaviorEvent;
 
 // 在不带业务事务的入口中：
 String userId = securityManager.requireUser().getUserId();
@@ -1327,7 +1327,7 @@ public interface RiskControl {
 - 方法在本机同一主体锁内调用，应快速返回，优先接入已有缓存／业务服务。框架不会替业务保证跨节点幂等；多实例同时命中、网络失败后重试必须由业务正确处理。
 - 同一稳定 eventId 在本机缓存未淘汰时，onRisk 失败后重试不重复计算组件；没有 eventId、进程重启或跨节点重试，仍由业务保证处置幂等。
 
-可直接运行 [AdminRiskControlTest](../../admin/src/test/java/com/yulinlin/admin/risk/AdminRiskControlTest.java)：示例业务自行限制十分钟，验证到期、永久限制及人工解除。里面的内存 Map 只用于测试，生产替换为业务 DAO／缓存。业务注册该接口的 Bean 即可，框架不提供默认处罚实现。
+可直接运行 [AdminRiskControlTest](../../admin/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskControlTest.java)：示例业务自行限制十分钟，验证到期、永久限制及人工解除。里面的内存 Map 只用于测试，生产替换为业务 DAO／缓存。业务注册该接口的 Bean 即可，框架不提供默认处罚实现。
 
 <a id="ai-security-risk-自定义组件"></a>
 ### 自定义组件
@@ -1335,8 +1335,8 @@ public interface RiskControl {
 RiskDetector 的同一 Subject 调用由服务串行化，不同主体可以并发。业务以 Bean 注册后，在 components 中选择其 id；仅注册而未选择的组件不会执行。使用自己的 ID 代替某个内置 ID 即可替换判断；同 ID 重复注册启动报错。
 
 ```java
-import com.yulinlin.security.risk.RiskDetector;
-import com.yulinlin.security.risk.RiskModels.*;
+import com.yulinlin.data.security.risk.RiskDetector;
+import com.yulinlin.data.security.risk.RiskModels.*;
 import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Map;
@@ -1407,9 +1407,9 @@ var customReplay = new RiskReplay(riskProperties,
 
 自定义工厂必须返回新的隔离实例；框架不能阻止用户组件自行访问线上 Redis，因此应使用独立状态空间或测试实现。重复调用 replay 会重置观察窗口，不能把一段连续历史分批 replay 后拼成同一次统计。一次回放持有输入、排序副本和逐条结果，适合受控规模的样本。
 
-Date / DateTime 用 getTime()；LocalDateTime 或无时区字符串按来源时区转换为 epoch 毫秒。不要依赖运行机器默认时区。可直接运行 [AdminRiskReplayTest](../../admin/src/test/java/com/yulinlin/admin/risk/AdminRiskReplayTest.java)，包含极速、普通、六小时、间歇访问、自定义组件及真实 JSON 导入，格式见 [admin 测试说明](../../admin/src/test/README.md#行为风控历史回放)。
+Date / DateTime 用 getTime()；LocalDateTime 或无时区字符串按来源时区转换为 epoch 毫秒。不要依赖运行机器默认时区。可直接运行 [AdminRiskReplayTest](../../admin/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskReplayTest.java)，包含极速、普通、六小时、间歇访问、自定义组件及真实 JSON 导入，格式见 [admin 测试说明](../../admin/src/test/README.md#行为风控历史回放)。
 
-直接连接历史库验证时，创建并填写 `admin/src/test/resources/application-risk-local.yml`，运行 [AdminRiskDatabaseReplayTest](../../admin/src/test/java/com/yulinlin/admin/risk/AdminRiskDatabaseReplayTest.java)。[本地数据源回放说明](../../admin/src/test/README.md#从本地配置的数据源读取历史)提供可复制的 YAML 示例，包含 MySQL／PG／H2 连接、字段映射、规则阈值及完整操作步骤；实际本地文件忽略 Git。默认读取配置时区下今天零点至运行时间的全部用户，也可指定用户及历史时间范围。ORM 在同一只读快照中分页读取全部记录，逐用户独立回放，输出 Markdown／JSON 用户报告及首次命中依据，不建表、不写库。大量数据的内存边界也见上述说明。
+直接连接历史库验证时，创建并填写 `admin/src/test/resources/application-risk-local.yml`，运行 [AdminRiskDatabaseReplayTest](../../admin/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskDatabaseReplayTest.java)。[本地数据源回放说明](../../admin/src/test/README.md#从本地配置的数据源读取历史)提供可复制的 YAML 示例，包含 MySQL／PG／H2 连接、字段映射、规则阈值及完整操作步骤；实际本地文件忽略 Git。默认读取配置时区下今天零点至运行时间的全部用户，也可指定用户及历史时间范围。ORM 在同一只读快照中分页读取全部记录，逐用户独立回放，输出 Markdown／JSON 用户报告及首次命中依据，不建表、不写库。大量数据的内存边界也见上述说明。
 
 <a id="ai-security-risk-返回给管理页面的分析报告"></a>
 ### 返回给管理页面的分析报告
@@ -1428,9 +1428,9 @@ RiskReport report = new RiskReplay(riskProperties).report(
 业务 HTTP 接口示例（路径、权限码和历史查询实现由业务定义，框架不会自动注册此 URL）：
 
 ```java
-import com.yulinlin.security.annotation.ApiPerm;
-import com.yulinlin.security.risk.*;
-import com.yulinlin.security.risk.RiskModels.*;
+import com.yulinlin.data.security.annotation.ApiPerm;
+import com.yulinlin.data.security.risk.*;
+import com.yulinlin.data.security.risk.RiskModels.*;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.*;
 import org.springframework.web.bind.annotation.*;
@@ -1496,7 +1496,7 @@ class RiskReportController {
 
 全天候按完整六小时里的十分钟桶覆盖计算，不表示六小时内每分钟都在访问。`activeAccess` 同时返回 activeBuckets / totalBuckets、实际 activeMinutes、含窗口边界的最长无请求间隔、包含零计数的 buckets，供人工复核。`complete` 仅说明检测器的观察时间足够，不能证明来源数据库没有漏记。`hits[].endInclusive` 在快切为 true、全天候为 false；自定义组件为 null，保留其 reason / statistics 而不猜测窗口语义。
 
-现有本地名单可运行 [AdminRiskReportTest](../../admin/src/test/java/com/yulinlin/admin/risk/AdminRiskReportTest.java) 导出单用户 JSON、多人 JSON 与详细依据，步骤见 [admin 测试说明](../../admin/src/test/README.md#导出给页面使用的详细报告)。
+现有本地名单可运行 [AdminRiskReportTest](../../admin/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskReportTest.java) 导出单用户 JSON、多人 JSON 与详细依据，步骤见 [admin 测试说明](../../admin/src/test/README.md#导出给页面使用的详细报告)。
 
 <a id="ai-security-risk-存储与性能边界"></a>
 ### 存储与性能边界
@@ -1596,7 +1596,7 @@ H2 覆盖普通模式和 MYSQL 兼容模式，不等于真实 MySQL 服务验证
 <a id="ai-security-user-登录用户模型"></a>
 ### 登录用户模型
 
-`com.yulinlin.security.auth.IUserDetails` 由业务安全 DTO 实现：
+`com.yulinlin.data.security.auth.IUserDetails` 由业务安全 DTO 实现：
 
 ```java
 public interface IUserDetails {
@@ -1617,7 +1617,7 @@ public interface IUserDetails {
 ### 安全管理器
 
 ```java
-import com.yulinlin.security.auth.*;
+import com.yulinlin.data.security.auth.*;
 
 // 以下是不同场景的替代写法，不需连续登录。
 LoginResult result = SecurityUtil.login(new PasswordLogin(username, password, "web"));
@@ -1665,7 +1665,7 @@ public interface LoginAuthenticator<T extends LoginRequest> {
 密码认证示例（AccountService 是业务服务，不是框架类）：
 
 ```java
-import com.yulinlin.security.auth.*;
+import com.yulinlin.data.security.auth.*;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -1706,9 +1706,9 @@ PartnerService 是业务服务，负责验证密钥摘要、有效期、停用�
 HTTP 使用明确参数类，不允许客户端指定任意 Java 类型。两个接口共用统一入口：
 
 ```java
-import com.yulinlin.security.annotation.*;
-import com.yulinlin.security.auth.*;
-import com.yulinlin.starter.domain.R;
+import com.yulinlin.data.security.annotation.*;
+import com.yulinlin.data.security.auth.*;
+import com.yulinlin.data.starter.domain.R;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -1804,7 +1804,7 @@ String type = SecurityContext.getAuthType(); // sms
 | 整体安全实现 | ISecurityManager | 实现 login(LoginRequest)、恢复、注销等；可适配外部上下文 |
 | 会话查询与踢人 | LoginSessionManager | 自定义 Bean 替换所选模块的默认管理器；操作真实会话 |
 
-登录公共协议位于 com.yulinlin.security.auth，JwtTokenCodec 位于 com.yulinlin.security.jwt，LoginInterceptor 位于 com.yulinlin.security.web。认证名称来自验证流程，不因 HTTP URL、类名或 Bean 名变化而变化。authType 不代替角色权限，也不自动实现多因素认证。
+登录公共协议位于 com.yulinlin.data.security.auth，JwtTokenCodec 位于 com.yulinlin.data.security.jwt，LoginInterceptor 位于 com.yulinlin.data.security.web。认证名称来自验证流程，不因 HTTP URL、类名或 Bean 名变化而变化。authType 不代替角色权限，也不自动实现多因素认证。
 
 <a id="ai-security-user-加载用户信息"></a>
 ### 加载用户信息
@@ -1849,7 +1849,7 @@ yulinlin:
 ```
 
 ```java
-import com.yulinlin.security.session.*;
+import com.yulinlin.data.security.session.*;
 
 LoginSessionManager sessions = SecurityUtil.sessions(); // 也可直接注入
 SessionPage mine = sessions.listSessions(SessionQuery.user(userId));
@@ -2090,9 +2090,9 @@ JWT 默认不参与统一会话管理，不需要额外配置 `yulinlin.security
 ```java
 package com.example.security;
 
-import com.yulinlin.security.auth.IUserDetails;
-import com.yulinlin.security.jwt.JwtTokenCodec;
-import com.yulinlin.security.jwt.TokenInfo;
+import com.yulinlin.data.security.auth.IUserDetails;
+import com.yulinlin.data.security.jwt.JwtTokenCodec;
+import com.yulinlin.data.security.jwt.TokenInfo;
 
 // 在业务配置中将此实现注册成唯一 JwtTokenCodec Bean。
 public class BusinessTokenCodec implements JwtTokenCodec {
@@ -2202,8 +2202,8 @@ public record TokenInfo(
 下面示例用于 security-jwt，或完全使用 SecurityContext 管理请求身份的自定义安全实现：展示完整的凭证读取与验证流程，客户端通过 X-Token 发送原始凭证。该示例自行读取请求头，不使用 auth 配置；仅需 X-Token 时使用配置即可。
 
 ```java
-import com.yulinlin.security.auth.*;
-import com.yulinlin.security.web.LoginInterceptor;
+import com.yulinlin.data.security.auth.*;
+import com.yulinlin.data.security.web.LoginInterceptor;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
@@ -2315,7 +2315,7 @@ MCP 等已完成独立认证的服务端入口可通过 `SecurityContext.callAs(
 ### 登录上下文与请求生命周期
 
 ```java
-import com.yulinlin.security.auth.*;
+import com.yulinlin.data.security.auth.*;
 
 LoginResult result = SecurityUtil.login(new PasswordLogin(username, password, "web"));
 // HTTP 登录接口可返回 R<LoginResult>，包含 token、expiresAt、user、authType。
@@ -2466,7 +2466,7 @@ ApiLogin、ApiRole、ApiPerm、ApiPublic 和默认匿名行为。
 <a id="ai-security-authorization-鉴权声明注解"></a>
 ### 鉴权声明注解
 
-`com.yulinlin.security.annotation` 提供以下四个公共注解，与 ApiCrypto、ApiLimit 命名统一。权限判断以 ISecurityManager 提供的当前用户、角色和权限为准；注解不负责登录、查询账号表或刷新用户资料。
+`com.yulinlin.data.security.annotation` 提供以下四个公共注解，与 ApiCrypto、ApiLimit 命名统一。权限判断以 ISecurityManager 提供的当前用户、角色和权限为准；注解不负责登录、查询账号表或刷新用户资料。
 
 | 注解 | 声明含义 | 参数 |
 | --- | --- | --- |
@@ -2480,10 +2480,10 @@ ApiLogin、ApiRole、ApiPerm、ApiPublic 和默认匿名行为。
 通过容器管理的 Bean 调用时生效，例如：
 
 ```java
-import com.yulinlin.security.annotation.ApiLogin;
-import com.yulinlin.security.annotation.ApiPerm;
-import com.yulinlin.security.annotation.ApiPublic;
-import com.yulinlin.security.annotation.ApiRole;
+import com.yulinlin.data.security.annotation.ApiLogin;
+import com.yulinlin.data.security.annotation.ApiPerm;
+import com.yulinlin.data.security.annotation.ApiPublic;
+import com.yulinlin.data.security.annotation.ApiRole;
 
 @ApiLogin
 public class UserApi {

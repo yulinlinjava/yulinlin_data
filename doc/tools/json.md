@@ -11,7 +11,7 @@
 ## JSON 转换
 
 ```java
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import com.yulinlin.data.lang.json.JsonUtil;
 import demo.tools.ToolUser;
 import java.util.List;

@@ -4,7 +4,7 @@
 
 先确定需要引入的模块；业务不依赖 admin 示例模块。
 
-**环境要求**：JDK 25+，Spring Boot 4.1.x（框架基于 4.1.3 构建，对应 Spring Framework 7、Jackson 3）。不再支持 Spring Boot 3.x；仍在 3.5.x 的业务请继续使用框架 3.x 制品。
+**环境要求**：JDK 25+，Spring Boot 4.1.x（框架基于 4.1.3 构建，对应 Spring Framework 7、Jackson 3）。要求业务项目同样使用 Spring Boot 4.1.x；运行在 Boot 3.5.x 的业务使用框架 3.x 制品。
 
 ## 本页导航
 
@@ -13,7 +13,7 @@
 
 ## 统一版本（BOM）
 
-4.0 起所有模块的 artifactId 统一带 `yulinlin-` 前缀（如 `yulinlin-starter`、`yulinlin-mysql`），groupId 仍为 `com.yulinlin`。下文表格中的简称（starter、mysql 等）都指对应的 `yulinlin-*` 坐标。
+所有模块的 artifactId 统一带 `yulinlin-` 前缀（如 `yulinlin-starter`、`yulinlin-mysql`），groupId 仍为 `com.yulinlin`。下文表格中的简称（starter、mysql 等）都指对应的 `yulinlin-*` 坐标。
 
 引入多个模块时，先导入 BOM，各模块就不用再写版本：
 
@@ -42,7 +42,7 @@
 </dependencies>
 ```
 
-BOM 只锁定框架自身模块的版本，不导入 Spring Boot 的依赖管理，业务项目的 Boot 版本不受影响。从 3.x 升级时，把原来的 `starter`、`mysql` 等 artifactId 改成 `yulinlin-starter`、`yulinlin-mysql`。
+BOM 只锁定框架自身模块的版本，不导入 Spring Boot 的依赖管理，业务项目的 Boot 版本不受影响。从 3.x 迁移的坐标与包名对照见 [4.0 业务迁移说明](../internal/boot4-migration.md)。
 
 ## 模块选择
 
@@ -65,6 +65,7 @@ BOM 只锁定框架自身模块的版本，不导入 Spring Boot 的依赖管理
 | 增量同步 / MySQL、PostgreSQL 全量续传 | data-sync + 源/目标数据库模块；默认关闭，依赖公共 jdbc，不自带数据库驱动和 Web 页面 |
 | 缓存公共协议与 `CacheClient` | cache-core；由 core 和具体缓存 Provider 传递引入，业务通常不需要单独声明 |
 | 可选查询缓存 | cache-caffeine、cache-ehcache、cache-redis 可共存；单实现自动选择，多个实现用 yulinlin.cache.default 指定 ORM 默认缓存，客户端可指定名称 |
+| 接口式 Repository（方法名推导查询） | repository，见 [Repository](../orm/repository.md) |
 | 实体基类、Model Wrapper、树和 ID | common |
 | 示例或基准 | admin，不作为业务依赖 |
 
@@ -72,7 +73,7 @@ BOM 只锁定框架自身模块的版本，不导入 Spring Boot 的依赖管理
 
 依赖应来自团队制品仓库或同一份源码的发布产物，不假设已发布 Maven Central。同组模块保持相同版本和构建来源。Lombok 示例需要业务项目提供 Lombok 与注解处理；不使用它时手写 getter/setter。
 
-只需要 HTTP 工具时单独引入 http-client，它只依赖 lang、spring-web 和 Jackson，不会带入 ORM 自动配置；core 不再依赖 spring-web。只使用公共 JDBC Session 时，数据库模块不强制依赖 common/starter。
+只需要 HTTP 工具时单独引入 http-client，它只依赖 lang、spring-web 和 Jackson，不会带入 ORM 自动配置；core 不依赖 spring-web。只使用公共 JDBC Session 时，数据库模块不强制依赖 common/starter。
 
 ---
 

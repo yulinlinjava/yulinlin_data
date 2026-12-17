@@ -159,7 +159,7 @@ yulinlin:
 
 ## 管理接口
 
-`mcp-tools-ops` 不注册 REST 管理接口（旧版 `mcp-ops` 的 `/api/mcp/tasks` 已移除）。管理员查看、取消所有任务时，用带 `mcp:*:manage` 的令牌调用 `task_*` 工具；需要页面时，业务可以直接调用 `CommandTasks` Bean（`list`、`get`、`output`、`cancel`）自己暴露接口，并自行做登录和权限校验。
+`mcp-tools-ops` 不注册 REST 管理接口。管理员查看、取消所有任务时，用带 `mcp:*:manage` 的令牌调用 `task_*` 工具；需要页面时，业务可以直接调用 `CommandTasks` Bean（`list`、`get`、`output`、`cancel`）自己暴露接口，并自行做登录和权限校验。
 
 ## 安全建议
 

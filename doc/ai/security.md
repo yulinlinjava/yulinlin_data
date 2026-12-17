@@ -4,7 +4,7 @@
 
 本文件包含核心规则和「接口安全」主题。任务涉及多个主题时，同时上传对应的几个文件。
 
-适用 JDK 25+、Spring Boot 4.1.x（基于 4.1.3 构建）、制品 4.0。用于无法读取仓库、只能上传附件的场景；能读取仓库时先读 llms.txt，按任务读取小专题即可。
+适用 JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上，暂不支持 Boot 4）、制品 3.0。用于无法读取仓库、只能上传附件的场景；能读取仓库时先读 llms.txt，按任务读取小专题即可。
 
 代码片段不等于已完成编译或全部数据库集成验证。历史测试结果只代表原日期和环境，本次文档导出不编译、不运行测试。业务必须替换示例表、账号、地址和密钥。
 
@@ -53,7 +53,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 <a id="ai-start-ai-rules-通用"></a>
 ### 通用
 
-- 环境：JDK 25+、Spring Boot 4.1.x（基于 4.1.3 构建，Jackson 3），制品 4.0；不再支持 Spring Boot 3.x。
+- 环境：JDK 25+、Spring Boot 4.1.x（基于 4.1.3 构建，Jackson 3），制品 4.0；包名 `com.yulinlin.data.*`，坐标 `com.yulinlin:yulinlin-*`，不支持 Spring Boot 3.x。
 - 本框架**不是** MyBatis-Plus、JPA 或 Spring Data，不能套用它们的接口和注解。
 - **必须**只使用源码或小专题中确认过的包名、方法签名和配置项；**禁止**按名称猜测发明 API。
 - 生成代码前先确认：表结构、实体基类、主键/where 条件、会话 group、事务边界、目标数据库。
@@ -134,12 +134,47 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 先确定需要引入的模块；业务不依赖 admin 示例模块。
 
-**环境要求**：JDK 25+，Spring Boot 4.1.x（框架基于 4.1.3 构建，对应 Spring Framework 7、Jackson 3）。不再支持 Spring Boot 3.x；仍在 3.5.x 的业务请继续使用框架 3.x 制品。
+**环境要求**：JDK 25+，Spring Boot 4.1.x（框架基于 4.1.3 构建，对应 Spring Framework 7、Jackson 3）。要求业务项目同样使用 Spring Boot 4.1.x；运行在 Boot 3.5.x 的业务使用框架 3.x 制品。
 
 <a id="ai-start-modules-本页导航"></a>
 ### 本页导航
 
 - [模块选择](#ai-start-modules-模块选择)
+- [统一版本（BOM）](#ai-start-modules-统一版本bom)
+
+<a id="ai-start-modules-统一版本bom"></a>
+### 统一版本（BOM）
+
+所有模块的 artifactId 统一带 `yulinlin-` 前缀（如 `yulinlin-starter`、`yulinlin-mysql`），groupId 仍为 `com.yulinlin`。下文表格中的简称（starter、mysql 等）都指对应的 `yulinlin-*` 坐标。
+
+引入多个模块时，先导入 BOM，各模块就不用再写版本：
+
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>com.yulinlin</groupId>
+            <artifactId>yulinlin-bom</artifactId>
+            <version>4.0</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+
+<dependencies>
+    <dependency>
+        <groupId>com.yulinlin</groupId>
+        <artifactId>yulinlin-starter</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>com.yulinlin</groupId>
+        <artifactId>yulinlin-mysql</artifactId>
+    </dependency>
+</dependencies>
+```
+
+BOM 只锁定框架自身模块的版本，不导入 Spring Boot 的依赖管理，业务项目的 Boot 版本不受影响。从 3.x 迁移的坐标与包名对照见 [4.0 业务迁移说明](../internal/boot4-migration.md)。
 
 <a id="ai-start-modules-模块选择"></a>
 ### 模块选择
@@ -163,6 +198,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 | 增量同步 / MySQL、PostgreSQL 全量续传 | data-sync + 源/目标数据库模块；默认关闭，依赖公共 jdbc，不自带数据库驱动和 Web 页面 |
 | 缓存公共协议与 `CacheClient` | cache-core；由 core 和具体缓存 Provider 传递引入，业务通常不需要单独声明 |
 | 可选查询缓存 | cache-caffeine、cache-ehcache、cache-redis 可共存；单实现自动选择，多个实现用 yulinlin.cache.default 指定 ORM 默认缓存，客户端可指定名称 |
+| 接口式 Repository（方法名推导查询） | repository，见 [Repository](orm.md#ai-orm-repository) |
 | 实体基类、Model Wrapper、树和 ID | common |
 | 示例或基准 | admin，不作为业务依赖 |
 
@@ -170,7 +206,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 依赖应来自团队制品仓库或同一份源码的发布产物，不假设已发布 Maven Central。同组模块保持相同版本和构建来源。Lombok 示例需要业务项目提供 Lombok 与注解处理；不使用它时手写 getter/setter。
 
-只需要 HTTP 工具时单独引入 http-client，它只依赖 lang、spring-web 和 Jackson，不会带入 ORM 自动配置；core 不再依赖 spring-web。只使用公共 JDBC Session 时，数据库模块不强制依赖 common/starter。
+只需要 HTTP 工具时单独引入 http-client，它只依赖 lang、spring-web 和 Jackson，不会带入 ORM 自动配置；core 不依赖 spring-web。只使用公共 JDBC Session 时，数据库模块不强制依赖 common/starter。
 
 ---
 
@@ -1159,6 +1195,8 @@ Spring Cloud Gateway 等 Java 网关转发时同理：网关默认在 `X-Forward
 
 [接口安全](../security/README.md) / 行为风控
 
+> 当前构建不包含 security-risk：根 pom 未启用该模块，`yulinlin-bom` 也不列出它，框架发布产物中没有这个坐标。源码与测试保留在仓库的 security-risk 目录，需要时先在根 pom 启用再自行构建。
+
 独立可选模块，统计用户主动进入播放时获取播放链接的行为。快切按不同资源统计，全天候按时间覆盖统计；列表、预加载、心跳和续签应使用其他行为类型。组件负责识别，业务 RiskControl 负责是否限制、限制多久和存储限制状态。异步行为历史不作为限制是否有效的权威来源。
 
 <a id="ai-security-risk-依赖与最小配置"></a>
@@ -1327,7 +1365,7 @@ public interface RiskControl {
 - 方法在本机同一主体锁内调用，应快速返回，优先接入已有缓存／业务服务。框架不会替业务保证跨节点幂等；多实例同时命中、网络失败后重试必须由业务正确处理。
 - 同一稳定 eventId 在本机缓存未淘汰时，onRisk 失败后重试不重复计算组件；没有 eventId、进程重启或跨节点重试，仍由业务保证处置幂等。
 
-可直接运行 [AdminRiskControlTest](../../admin/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskControlTest.java)：示例业务自行限制十分钟，验证到期、永久限制及人工解除。里面的内存 Map 只用于测试，生产替换为业务 DAO／缓存。业务注册该接口的 Bean 即可，框架不提供默认处罚实现。
+可直接运行 [AdminRiskControlTest](../../security-risk/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskControlTest.java)：示例业务自行限制十分钟，验证到期、永久限制及人工解除。里面的内存 Map 只用于测试，生产替换为业务 DAO／缓存。业务注册该接口的 Bean 即可，框架不提供默认处罚实现。
 
 <a id="ai-security-risk-自定义组件"></a>
 ### 自定义组件
@@ -1407,9 +1445,9 @@ var customReplay = new RiskReplay(riskProperties,
 
 自定义工厂必须返回新的隔离实例；框架不能阻止用户组件自行访问线上 Redis，因此应使用独立状态空间或测试实现。重复调用 replay 会重置观察窗口，不能把一段连续历史分批 replay 后拼成同一次统计。一次回放持有输入、排序副本和逐条结果，适合受控规模的样本。
 
-Date / DateTime 用 getTime()；LocalDateTime 或无时区字符串按来源时区转换为 epoch 毫秒。不要依赖运行机器默认时区。可直接运行 [AdminRiskReplayTest](../../admin/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskReplayTest.java)，包含极速、普通、六小时、间歇访问、自定义组件及真实 JSON 导入，格式见 [admin 测试说明](../../admin/src/test/README.md#行为风控历史回放)。
+Date / DateTime 用 getTime()；LocalDateTime 或无时区字符串按来源时区转换为 epoch 毫秒。不要依赖运行机器默认时区。可直接运行 [AdminRiskReplayTest](../../security-risk/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskReplayTest.java)，包含极速、普通、六小时、间歇访问、自定义组件及真实 JSON 导入，格式见 [security-risk 测试说明](../../security-risk/src/test/README.md#行为风控历史回放)。
 
-直接连接历史库验证时，创建并填写 `admin/src/test/resources/application-risk-local.yml`，运行 [AdminRiskDatabaseReplayTest](../../admin/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskDatabaseReplayTest.java)。[本地数据源回放说明](../../admin/src/test/README.md#从本地配置的数据源读取历史)提供可复制的 YAML 示例，包含 MySQL／PG／H2 连接、字段映射、规则阈值及完整操作步骤；实际本地文件忽略 Git。默认读取配置时区下今天零点至运行时间的全部用户，也可指定用户及历史时间范围。ORM 在同一只读快照中分页读取全部记录，逐用户独立回放，输出 Markdown／JSON 用户报告及首次命中依据，不建表、不写库。大量数据的内存边界也见上述说明。
+直接连接历史库验证时，创建并填写 `security-risk/src/test/resources/application-risk-local.yml`，运行 [AdminRiskDatabaseReplayTest](../../security-risk/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskDatabaseReplayTest.java)。[本地数据源回放说明](../../security-risk/src/test/README.md#从本地配置的数据源读取历史)提供可复制的 YAML 示例，包含 MySQL／PG／H2 连接、字段映射、规则阈值及完整操作步骤；实际本地文件忽略 Git。默认读取配置时区下今天零点至运行时间的全部用户，也可指定用户及历史时间范围。ORM 在同一只读快照中分页读取全部记录，逐用户独立回放，输出 Markdown／JSON 用户报告及首次命中依据，不建表、不写库。大量数据的内存边界也见上述说明。
 
 <a id="ai-security-risk-返回给管理页面的分析报告"></a>
 ### 返回给管理页面的分析报告
@@ -1496,7 +1534,7 @@ class RiskReportController {
 
 全天候按完整六小时里的十分钟桶覆盖计算，不表示六小时内每分钟都在访问。`activeAccess` 同时返回 activeBuckets / totalBuckets、实际 activeMinutes、含窗口边界的最长无请求间隔、包含零计数的 buckets，供人工复核。`complete` 仅说明检测器的观察时间足够，不能证明来源数据库没有漏记。`hits[].endInclusive` 在快切为 true、全天候为 false；自定义组件为 null，保留其 reason / statistics 而不猜测窗口语义。
 
-现有本地名单可运行 [AdminRiskReportTest](../../admin/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskReportTest.java) 导出单用户 JSON、多人 JSON 与详细依据，步骤见 [admin 测试说明](../../admin/src/test/README.md#导出给页面使用的详细报告)。
+现有本地名单可运行 [AdminRiskReportTest](../../security-risk/src/test/java/com/yulinlin/data/security/risk/replay/AdminRiskReportTest.java) 导出单用户 JSON、多人 JSON 与详细依据，步骤见 [security-risk 测试说明](../../security-risk/src/test/README.md#导出给页面使用的详细报告)。
 
 <a id="ai-security-risk-存储与性能边界"></a>
 ### 存储与性能边界
@@ -1563,7 +1601,7 @@ release 调用业务 RiskControl.release，再重置组件。exempt 保留本机
 覆盖严格两秒、五秒包含边界、200 个视频与比例边界、50 个不同快切目标、重复视频、缺失资源、窗口外前驱、六小时覆盖率与请求数、首次不完整时间段、状态容量、快照恢复、业务期限／永久限制／拒绝处罚、重复处置失败重试、组件模式、自定义组件、配置绑定、MVC JSON／解密／异常响应、ORM 实际存储及回放隔离。
 
 ```text
-mvn -pl security-risk,admin -am test -Dtest=Risk*Test,ApiRiskExceptionTest,OrmBehaviorStoreTest,AdminRisk*Test -Dsurefire.failIfNoSpecifiedTests=false
+mvn -pl security-risk -am test -Dtest=Risk*Test,ApiRiskExceptionTest,OrmBehaviorStoreTest,AdminRisk*Test -Dsurefire.failIfNoSpecifiedTests=false
 ```
 
 H2 覆盖普通模式和 MYSQL 兼容模式，不等于真实 MySQL 服务验证。RiskPostgresqlIntegrationTest 需要显式提供 pg.test.url，使用随机 Schema 并在结束后清理。性能需按实际主体数、事件量和快照吞吐压测。

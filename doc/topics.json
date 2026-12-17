@@ -404,6 +404,10 @@
         "title": "yulinlin-data 4.0 迁移规划"
       },
       {
+        "file": "internal/boot4-migration.md",
+        "title": "4.0 业务迁移说明（Spring Boot 4.1）"
+      },
+      {
         "file": "internal/extension.md",
         "title": "新增数据源流程"
       },

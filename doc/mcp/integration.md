@@ -17,7 +17,7 @@
 
 ## 前提
 
-- JDK 25+、Spring Boot 4.1.x（基于 4.1.3 构建，Jackson 3）、框架 4.0。不再支持 Boot 3.x。
+- JDK 25+、Spring Boot 4.1.x（基于 4.1.3 构建，Jackson 3）、框架 4.0。
 - yulinlin 全家桶场景：应用已经选好登录模块（security-jwt，或自定义 `ISecurityManager`），并接入了至少一个 ORM 数据源。见[安全模块选型](../security/modules.md)。
 - 不用 yulinlin 的 security 或 ORM 时也能接入，需要自己提供几个 Bean，见[不使用全家桶](#不使用全家桶)。
 

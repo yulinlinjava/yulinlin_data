@@ -141,8 +141,8 @@ AI 完全依靠 Schema 理解工具，说明写得越清楚，调用越准确：
 需要手写完整 Schema 时（动态结构、特殊序列化、复杂的组合），注册 `ToolProvider` Bean，用 `ToolDefinition.builder` 构造。同名工具与 `@McpTool` 冲突时启动报错。
 
 ```java
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.data.mcp.api.security.Permission;
 import com.yulinlin.data.mcp.api.tool.ToolDefinition;
 import com.yulinlin.data.mcp.api.tool.ToolProvider;
@@ -187,12 +187,12 @@ ToolProvider orderTools(ObjectMapper json, OrderService orders) throws Exception
         .inputSchema(input)
         .outputSchema(output)
         // 除 tool:order_query:invoke 外，按参数追加的权限
-        .permissions(args -> List.of(Permission.of("shop", args.path("shopId").asText(), "read")))
-        .auditFields(args -> Map.of("orderId", args.path("id").asText()))
+        .permissions(args -> List.of(Permission.of("shop", args.path("shopId").asString(), "read")))
+        .auditFields(args -> Map.of("orderId", args.path("id").asString()))
         // 默认的参数绑定：input 就是参数 JsonNode
         .handler((context, input1) -> {
             JsonNode args = (JsonNode) input1;
-            return orders.findVisible(context.accountId(), args.get("id").asText());
+            return orders.findVisible(context.accountId(), args.get("id").asString());
         })
         .build();
     return () -> List.of(tool);

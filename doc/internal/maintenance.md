@@ -8,6 +8,7 @@
 
 - [常见排障](#常见排障)
 - [验收与文档维护](#验收与文档维护)
+- [版本号](#versioning)
 - [测试代码布局](#测试代码布局)
 - [AI 使用约定](#ai-使用约定)
 
@@ -43,6 +44,11 @@
 使用独立测试配置和隔离资源，不默认读取生产连接或修改业务表。性能测试与正确性回归分开，不用固定毫秒数作业务测试的成功断言。
 
 <a id="test-layout"></a>
+<a id="versioning"></a>
+### 版本号
+
+根 pom、各模块的 parent 和 `yulinlin-bom` 的版本统一写成 `${revision}`，取值只在 `.mvn/maven.config`（`-Drevision=4.0`）。发版时只改这一处，或在命令行用 `-Drevision=x.y` 覆盖；flatten-maven-plugin 在 install/deploy 时把实际版本写回产物 pom。新增模块的 parent 版本同样写 `${revision}`，需要对外发布的模块同时加入 `bom/pom.xml`。
+
 ### 测试代码布局
 
 测试随被测模块维护：单元测试、模块集成回归和测试辅助类放在该模块的 `src/test/java`，测试配置与数据放在该模块的 `src/test/resources`，不放进 `src/main/java`。例如 core 的过滤器测试放 core，H2 的 JDBC 回归放 h2，风控规则测试放 security-risk。

@@ -4,7 +4,7 @@
 
 本文件包含核心规则和「缓存」主题。任务涉及多个主题时，同时上传对应的几个文件。
 
-适用 JDK 25+、Spring Boot 4.1.x（基于 4.1.3 构建）、制品 4.0。用于无法读取仓库、只能上传附件的场景；能读取仓库时先读 llms.txt，按任务读取小专题即可。
+适用 JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上，暂不支持 Boot 4）、制品 3.0。用于无法读取仓库、只能上传附件的场景；能读取仓库时先读 llms.txt，按任务读取小专题即可。
 
 代码片段不等于已完成编译或全部数据库集成验证。历史测试结果只代表原日期和环境，本次文档导出不编译、不运行测试。业务必须替换示例表、账号、地址和密钥。
 
@@ -48,7 +48,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 <a id="ai-start-ai-rules-通用"></a>
 ### 通用
 
-- 环境：JDK 25+、Spring Boot 4.1.x（基于 4.1.3 构建，Jackson 3），制品 4.0；不再支持 Spring Boot 3.x。
+- 环境：JDK 25+、Spring Boot 4.1.x（基于 4.1.3 构建，Jackson 3），制品 4.0；包名 `com.yulinlin.data.*`，坐标 `com.yulinlin:yulinlin-*`，不支持 Spring Boot 3.x。
 - 本框架**不是** MyBatis-Plus、JPA 或 Spring Data，不能套用它们的接口和注解。
 - **必须**只使用源码或小专题中确认过的包名、方法签名和配置项；**禁止**按名称猜测发明 API。
 - 生成代码前先确认：表结构、实体基类、主键/where 条件、会话 group、事务边界、目标数据库。
@@ -129,12 +129,47 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 先确定需要引入的模块；业务不依赖 admin 示例模块。
 
-**环境要求**：JDK 25+，Spring Boot 4.1.x（框架基于 4.1.3 构建，对应 Spring Framework 7、Jackson 3）。不再支持 Spring Boot 3.x；仍在 3.5.x 的业务请继续使用框架 3.x 制品。
+**环境要求**：JDK 25+，Spring Boot 4.1.x（框架基于 4.1.3 构建，对应 Spring Framework 7、Jackson 3）。要求业务项目同样使用 Spring Boot 4.1.x；运行在 Boot 3.5.x 的业务使用框架 3.x 制品。
 
 <a id="ai-start-modules-本页导航"></a>
 ### 本页导航
 
 - [模块选择](#ai-start-modules-模块选择)
+- [统一版本（BOM）](#ai-start-modules-统一版本bom)
+
+<a id="ai-start-modules-统一版本bom"></a>
+### 统一版本（BOM）
+
+所有模块的 artifactId 统一带 `yulinlin-` 前缀（如 `yulinlin-starter`、`yulinlin-mysql`），groupId 仍为 `com.yulinlin`。下文表格中的简称（starter、mysql 等）都指对应的 `yulinlin-*` 坐标。
+
+引入多个模块时，先导入 BOM，各模块就不用再写版本：
+
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>com.yulinlin</groupId>
+            <artifactId>yulinlin-bom</artifactId>
+            <version>4.0</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+
+<dependencies>
+    <dependency>
+        <groupId>com.yulinlin</groupId>
+        <artifactId>yulinlin-starter</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>com.yulinlin</groupId>
+        <artifactId>yulinlin-mysql</artifactId>
+    </dependency>
+</dependencies>
+```
+
+BOM 只锁定框架自身模块的版本，不导入 Spring Boot 的依赖管理，业务项目的 Boot 版本不受影响。从 3.x 迁移的坐标与包名对照见 [4.0 业务迁移说明](../internal/boot4-migration.md)。
 
 <a id="ai-start-modules-模块选择"></a>
 ### 模块选择
@@ -158,6 +193,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 | 增量同步 / MySQL、PostgreSQL 全量续传 | data-sync + 源/目标数据库模块；默认关闭，依赖公共 jdbc，不自带数据库驱动和 Web 页面 |
 | 缓存公共协议与 `CacheClient` | cache-core；由 core 和具体缓存 Provider 传递引入，业务通常不需要单独声明 |
 | 可选查询缓存 | cache-caffeine、cache-ehcache、cache-redis 可共存；单实现自动选择，多个实现用 yulinlin.cache.default 指定 ORM 默认缓存，客户端可指定名称 |
+| 接口式 Repository（方法名推导查询） | repository，见 [Repository](orm.md#ai-orm-repository) |
 | 实体基类、Model Wrapper、树和 ID | common |
 | 示例或基准 | admin，不作为业务依赖 |
 
@@ -165,7 +201,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 依赖应来自团队制品仓库或同一份源码的发布产物，不假设已发布 Maven Central。同组模块保持相同版本和构建来源。Lombok 示例需要业务项目提供 Lombok 与注解处理；不使用它时手写 getter/setter。
 
-只需要 HTTP 工具时单独引入 http-client，它只依赖 lang、spring-web 和 Jackson，不会带入 ORM 自动配置；core 不再依赖 spring-web。只使用公共 JDBC Session 时，数据库模块不强制依赖 common/starter。
+只需要 HTTP 工具时单独引入 http-client，它只依赖 lang、spring-web 和 Jackson，不会带入 ORM 自动配置；core 不依赖 spring-web。只使用公共 JDBC Session 时，数据库模块不强制依赖 common/starter。
 
 ---
 

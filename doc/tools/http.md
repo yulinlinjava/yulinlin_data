@@ -16,7 +16,7 @@ JSON、表单、文件、超时设置和 404 检查。
 
 ## HTTP 请求
 
-依赖：`com.yulinlin:yulinlin-http-client:4.0`（starter 已传递引入；4.0 起从 core 拆出，包名由 `com.yulinlin.data.core.http` 改为 `com.yulinlin.data.http`，配置前缀 `yulinlin.http` 不变）。
+依赖：`com.yulinlin:yulinlin-http-client:4.0`（独立模块，不依赖 ORM core；starter 已传递引入），配置前缀 `yulinlin.http`。
 
 公共类型在 `com.yulinlin.data.http`：HttpRequestClient、HttpRequest、HttpUtil、HttpResponse、HttpFile、HttpRequestException。上层调用同步阻塞；默认由 RestClientHttpExecutor 使用 Spring RestClient + JDK HttpClient 执行，用户提供 HttpExecutor Bean 即可替换。
 
@@ -25,7 +25,7 @@ JSON、表单、文件、超时设置和 404 检查。
 ```java
 package demo.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import com.yulinlin.data.http.HttpRequestClient;
 import com.yulinlin.data.http.HttpResponse;
 import org.springframework.stereotype.Service;

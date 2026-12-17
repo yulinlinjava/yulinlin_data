@@ -49,11 +49,6 @@
                <optional>true</optional>
            </dependency>
    -->
-   <!--     <dependency>
-            <groupId>com.yulinlin</groupId>
-            <artifactId>quartz</artifactId>
-               <version>4.0</version>
-        </dependency>-->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
@@ -78,27 +73,6 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <!-- security-risk 暂不参与 4.0 构建，相关测试见下方 testExcludes
-        <dependency>
-            <groupId>com.yulinlin</groupId>
-            <artifactId>security-risk</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        -->
-        <!-- 本地历史库回放使用对应 ORM 方言，不改变 admin 运行时数据源。 -->
-        <dependency>
-            <groupId>com.yulinlin</groupId>
-            <artifactId>mysql</artifactId>
-            <version>${project.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.yulinlin</groupId>
-            <artifactId>postgresql</artifactId>
-            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
 
@@ -128,22 +102,5 @@
     </plugins>
     </build>
 -->
-
-
-
-    <build>
-        <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <configuration>
-                    <!-- security-risk 暂不参与 4.0 构建，跳过依赖它的风控测试 -->
-                    <testExcludes>
-                        <testExclude>com/yulinlin/admin/risk/**</testExclude>
-                    </testExcludes>
-                </configuration>
-            </plugin>
-        </plugins>
-    </build>
 
 </project>

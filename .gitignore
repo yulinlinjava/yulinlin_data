@@ -41,6 +41,7 @@
 /admin/src/test/java/com/yulinlin/admin/A.java
 # 本机风控历史库连接信息；公开模板单独保留。
 /admin/src/test/resources/application-risk-local.yml
+/security-risk/src/test/resources/application-risk-local.yml
 ### NetBeans ###
 /nbproject/private/
 /nbbuild/

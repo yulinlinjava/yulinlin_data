@@ -150,6 +150,12 @@ public final class TrustedProxyIpResolver implements IpResolver {
         }
     }
 
+    /** 地址是否属于 trusted-proxies；供需要信任代理写入请求头的扩展（如国家码请求头）使用。 */
+    public boolean isTrustedProxy(String address) {
+        String ip = normalizeIp(stripZone(address));
+        return ip != null && isTrusted(ip);
+    }
+
     private boolean isTrusted(String address) {
         byte[] candidate = parseIp(address);
         if (candidate == null) return false;

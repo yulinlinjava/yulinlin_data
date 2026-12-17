@@ -50,9 +50,12 @@ public record TokenInfo(
     String authType,
     String tokenId,
     Instant issuedAt,
-    Instant expiresAt
+    Instant expiresAt,
+    Map<String, String> bindings // 框架绑定声明；保留六参数构造方法，bindings 为空
 ) {}
 ```
+
+开启[环境绑定、Cookie 或 refresh 轮换](jwt-hardening.md)任意一项时，框架改为调用 `generate(user, deviceType, authType, bindings)`。自定义 Codec 需要覆盖这个方法，把 `bindings` 原样签入 Token，并在 `parse` 返回的 `TokenInfo.bindings()` 中原样还原；框架签发后会回读比对，不一致时登录失败。只实现三参数 `generate` 的 Codec 在三项都关闭时照常可用，开启后登录会报错提示。开启 refresh 时 access token 有效期由自定义 Codec 自行决定，建议与 `refresh.access-ttl` 保持一致。
 
 - 每次新登录生成唯一 tokenId；解析结果必须与生成时的 userId、deviceType 和 authType 一致，不能更换身份或认证来源。authType 来自成功认证的 LoginAuthenticator.name()，必须受签名保护。唯一标识不代表框架会保存登录记录或提供撤销功能。
 - parse 必须完成验签等真实性校验；无效 Token 返回 null 或抛 `LoginException`。外部依赖故障应正常抛出，不能绕过验证。

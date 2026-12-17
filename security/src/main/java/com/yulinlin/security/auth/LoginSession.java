@@ -8,7 +8,7 @@ public record LoginSession(String token, Instant expiresAt, IUserDetails user, S
     public LoginSession {
         if (token != null && token.isBlank()) throw new IllegalArgumentException("Token 不能是空字符串；无 Token 的外部认证使用 null");
         Objects.requireNonNull(user, "user");
-        // 原生外部认证未提供来源时可以为 null；JWT / Sa-Token 的恢复链另外强制校验。
+        // 原生外部认证未提供来源时可以为 null；JWT 的恢复链另外强制校验。
         if (authType != null) LoginAuthenticatorRegistry.requireName(authType);
     }
 

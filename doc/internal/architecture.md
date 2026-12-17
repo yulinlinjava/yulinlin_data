@@ -62,7 +62,6 @@ core 是统一的数据访问与执行协调层。业务入口是 `RouteSession`
 | UserStore（security） | 按稳定 userId 加载安全用户及权限，缺失/禁用时拒绝；可与 LoginAuthenticator 共用业务 Bean，支持 ID 登录的可用性检查 | 把 ID 当 username 查询、代替密码验证、生成 Token、维护登录记录、把凭证带入 DTO |
 | JwtTokenCodec（security-jwt） | 可替换的 Token 生成和解析协议；必须验证真实性、时间和登录信息；JWT 注销不撤销旧凭证 | 代替业务认证、保存登录记录、猜测补齐旧 Token 来源 |
 | CryptoCodec（security） | 可替换的接口文本加解密协议；业务 Bean 优先，默认支持多设备 AES；保持请求解密与响应加密协议一致 | JSON 序列化、R 包装、登录验证；对自定义密文强制执行 Base64 修正 |
-| security-sa-token | 有状态登录；统一 API 获取用户、刷新及注销当前登录 | 将内存状态当持久存储、保证多实例未配置共享状态时也一致 |
 | LoginInterceptor / 权限注解（security） | 自定义 LoginInterceptor Bean 自动替换并注册；有效凭证恢复身份；明确认证失败时按最终注解策略决定公开入口匿名继续或受保护入口 401；请求结束清理 SecurityContext | 替自定义拦截器验证凭证、吞掉基础设施异常、覆盖已写出的错误响应、自动清理业务另行维护的上下文、替代登录状态管理 |
 | core/http | 独立 HTTP 客户端工具 | 参与 ORM 路由、事务或数据库监听链 |
 

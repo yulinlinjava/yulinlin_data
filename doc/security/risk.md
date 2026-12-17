@@ -6,13 +6,13 @@
 
 ## 依赖与最小配置
 
-引入 com.yulinlin:security-risk:3.0。默认 disabled；默认 ORM 行为存储配合 mysql、h2 或 postgresql，业务也可以提供自己的 BehaviorStore。
+引入 com.yulinlin:security-risk:4.0。默认 disabled；默认 ORM 行为存储配合 mysql、h2 或 postgresql，业务也可以提供自己的 BehaviorStore。
 
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>security-risk</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
 </dependency>
 ```
 

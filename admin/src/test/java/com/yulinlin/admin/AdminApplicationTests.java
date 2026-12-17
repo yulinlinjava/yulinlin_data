@@ -26,9 +26,8 @@ import java.util.Map;
 
 //
 @Slf4j
-// admin 示例使用 JWT；排除其他登录实现，不改变示例的运行策略。
+// admin 示例使用 JWT；排除 Spring Security 自动配置，不改变示例的运行策略。
 @SpringBootTest(properties = "spring.autoconfigure.exclude="
-        + "com.yulinlin.security.satoken.SaTokenAutoConfiguration,"
         + "org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration,"
         + "org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration")
 public class AdminApplicationTests {

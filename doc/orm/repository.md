@@ -19,7 +19,7 @@ Repository 根据方法名生成普通 Wrapper 查询。引入模块后自动启
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>repository</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
 </dependency>
 ```
 

@@ -17,7 +17,7 @@
 | 提升查询效率 | [启用 ORM 缓存](cache/query.md) → [选择缓存与 TTL](cache/config.md) → [Key 和失效规则](cache/invalidation.md) |
 | 点击量聚合、延迟批量落库 | [EntityCounter](write-sync/counter.md) · [延迟写队列](write-sync/queue.md) · [多连接批量](write-sync/batch.md) |
 | 数据源同步与历史补齐 | [增量同步](write-sync/incremental.md) → [人工全量与续传](write-sync/full.md) |
-| 接入登录、权限或接口加密 | [模块选型](security/modules.md) → [统一登录与自定义认证](security/user.md#安全管理器) → [JWT](security/jwt.md) / [Sa-Token](security/sa-token.md)；按需读[权限](security/authorization.md)、[加密](security/crypto.md)、[限流与真实 IP](security/rate-limit.md)、[登录防爆破](security/login-guard.md) |
+| 接入登录、权限或接口加密 | [模块选型](security/modules.md) → [统一登录与自定义认证](security/user.md#安全管理器) → [JWT](security/jwt.md) 或[自定义安全实现](security/extension.md)；按需读[权限](security/authorization.md)、[加密](security/crypto.md)、[限流与真实 IP](security/rate-limit.md)、[登录防爆破](security/login-guard.md) |
 | 替换 Token 或接入外部安全框架 | [Token 编解码](security/token-codec.md) · [自定义管理器与拦截器](security/extension.md) |
 | 给外部 AI 开放业务或服务器工具 | [MCP 快速接入](mcp/integration.md) → [业务工具](mcp/tools.md)（[提示词模板](mcp/prompts.md)） → [令牌管理](mcp/tokens.md)；让 AI 运维服务器读 [AI 运维](mcp/ops.md)，读取项目数据或做分析读 [数据工具](mcp/data.md)；按需读[配置与协议](mcp/configuration.md)、[扩展点](mcp/extension.md) |
 | 查工具类使用方式 | [HTTP](tools/http.md) · [反射复制与深克隆](tools/reflection.md) · [lang 类型目录](tools/catalog.md) |

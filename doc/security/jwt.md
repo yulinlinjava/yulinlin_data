@@ -12,7 +12,7 @@
 
 ## JWT 最小接入
 
-引入 `com.yulinlin:security-jwt:3.0`，注册 [UserStore 与 LoginAuthenticator](user.md)。统一调用 `SecurityUtil.login(new PasswordLogin(username, password, "web"))` 或 `login(new ApiKeyLogin(apiKey, "server"))`，分别由对应参数类型的业务认证器验证凭证。业务已完成外部身份验证时，也可调用 `login(new UserIdLogin(userId, "web"))`，默认通过 UserStore 检查用户可用性；不能向客户端开放任意 ID 登录。自定义登录方式同样注册 LoginAuthenticator，无需修改 JWT 模块。再配置：
+引入 `com.yulinlin:security-jwt:4.0`，注册 [UserStore 与 LoginAuthenticator](user.md)。统一调用 `SecurityUtil.login(new PasswordLogin(username, password, "web"))` 或 `login(new ApiKeyLogin(apiKey, "server"))`，分别由对应参数类型的业务认证器验证凭证。业务已完成外部身份验证时，也可调用 `login(new UserIdLogin(userId, "web"))`，默认通过 UserStore 检查用户可用性；不能向客户端开放任意 ID 登录。自定义登录方式同样注册 LoginAuthenticator，无需修改 JWT 模块。再配置：
 
 ```yaml
 yulinlin:
@@ -34,13 +34,13 @@ yulinlin:
 
 本模块提供**纯无状态 JWT**，没有服务端登录记录、Token 黑名单或按用户撤销能力。注销后客户端应删除 Token，但已发出的 Token 仍可能有效。保持签名密钥和校验配置稳定即可在应用重启后使用未过期 JWT，前提是 `UserStore` 仍允许该用户访问。
 
-JWT 默认不参与统一会话管理，不需要额外配置 `yulinlin.security.session.enabled=false`。显式 false 也允许；显式 true 会在启动时提示不支持，不会因为 Sa-Token 默认开启而要求 JWT 注册会话管理器。
+JWT 默认不参与统一会话管理，不需要额外配置 `yulinlin.security.session.enabled=false`。显式 false 也允许；显式 true 会在启动时提示不支持，JWT 不需要注册会话管理器。
 
 本模块保留 `JwtProperties`、`JwtTokenCodec`、`LoginAuthenticator` 和 `UserStore` 扩展点；自定义 Codec 时不强制提供默认 Codec 的 secret。不同实现的配置归属与冲突规则见[原生配置与统一策略](native-config.md)，不要把有状态数量上限当作 JWT 撤销能力。
 
 业务 API Key 与 JWT 签名 secret 是不同凭证。密钥登录只在签发时验证 API Key，JWT 不保存原密钥或独立密钥权限；停用/轮换 API Key 不会自动撤销已签发 JWT。后续权限以 UserStore 为准，建议密钥绑定独立服务账号，不能只在认证时临时缩减同一用户的权限。
 
-需要注销立即失效或管理在线登录状态时，选择[有状态登录](sa-token.md)或[自定义安全实现](extension.md)，不要把纯 JWT 的注销当成服务端撤销。
+需要注销立即失效或管理在线登录状态时，使用[自定义安全实现](extension.md#自定义有状态登录)，不要把纯 JWT 的注销当成服务端撤销。
 
 ---
 

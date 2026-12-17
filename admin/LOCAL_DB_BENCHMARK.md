@@ -25,7 +25,7 @@
 mvn -pl admin -am '-Dmaven.test.skip=true' '-Plocal-db-benchmark' package
 ```
 
-随后运行 `admin/target/admin-3.0-benchmarks.jar`。文本和 JSON 原始结果保存到 `admin/target/local-db-jmh/sqlite-h2-business-threads.*`。
+随后运行 `admin/target/admin-4.0-benchmarks.jar`。文本和 JSON 原始结果保存到 `admin/target/local-db-jmh/sqlite-h2-business-threads.*`。
 
 ## 两组结果
 

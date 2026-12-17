@@ -50,7 +50,7 @@ LoginResult trusted = SecurityUtil.login(new UserIdLogin(verifiedUserId, "web"))
 
 也可注入 `ISecurityManager` 调用 `login(request)`。PasswordLogin、ApiKeyLogin、UserIdLogin 省略/null 设备时默认 `default`，空白或首尾含空白的设备被拒绝。密码/密钥不 trim。业务验证码、外部授权回调验证应在相应业务认证流程完成；设备不是身份凭证，不自动读取加密用 Device-Type 请求头。
 
-`LoginResult(token, expiresAt, user, authType)` 返回安全用户及登录信息。JWT/Sa-Token 返回 Token；自定义的会话型实现可以返回 null 的 token/expiresAt。`authType` 取自实际成功认证器的 name，不是客户端参数，也不是 Java 类名或 Bean 名。
+`LoginResult(token, expiresAt, user, authType)` 返回安全用户及登录信息。JWT 返回 Token；自定义的会话型实现可以返回 null 的 token/expiresAt。`authType` 取自实际成功认证器的 name，不是客户端参数，也不是 Java 类名或 Bean 名。
 
 ```java
 String type = SecurityContext.getAuthType(); // 例如 password、api-key、sms、user-id
@@ -65,9 +65,9 @@ SecurityUtil.getUserDetails(otherUserId); // 只查询用户，不切换身份
 SecurityUtil.logout();
 ```
 
-authType 在后续请求中保持为本次登录的认证来源。JWT/Sa-Token 缺少 authType 的凭证会被拒绝，需要重新登录；不推测默认认证方式。已有外部登录没有提供可信来源时返回 null，不代表通过了 password 认证。
+authType 在后续请求中保持为本次登录的认证来源。JWT 缺少 authType 的凭证会被拒绝，需要重新登录；不推测默认认证方式。已有外部登录没有提供可信来源时返回 null，不代表通过了 password 认证。
 
-静态调用与注入 ISecurityManager 使用同一个安全实现；应用初始化完成后再调用，不在 Bean 构造器中调用。只选择一个登录模块，不叠加 JWT/Sa-Token。仅引入公共 security 时默认匿名，不提供登录能力。
+静态调用与注入 ISecurityManager 使用同一个安全实现；应用初始化完成后再调用，不在 Bean 构造器中调用。只选择一个安全实现：内置 JWT 或自定义 ISecurityManager。仅引入公共 security 时默认匿名，不提供登录能力。
 
 ## 业务账号认证
 
@@ -121,7 +121,7 @@ public class PartnerAuthenticator implements LoginAuthenticator<ApiKeyLogin> {
 
 PartnerService 是业务服务，负责验证密钥摘要、有效期、停用状态和绑定账号状态。框架拒绝空白及超过 8192 字符的密钥。密钥与 AES/JWT 签名密钥分开，使用高强度随机值、摘要存储、HTTPS、限流，不放 URL 或日志。浏览器写死共享密钥不构成可靠用户身份。参见 [OWASP REST 安全建议](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html)。
 
-**密钥登录是验证一次后换取 Token/会话，不是每次请求传 X-Api-Key。**停用密钥不自动撤销已经发出的凭证。JWT/Sa-Token 后续通过 UserStore.load(userId) 恢复权限，推荐绑定独立服务账号；不能只在认证时临时缩减权限，后续却加载更大的用户权限。需要每把密钥独立权限/即时撤销时，业务扩展 Token/会话恢复校验，不由 authType 自动实现。
+**密钥登录是验证一次后换取 Token/会话，不是每次请求传 X-Api-Key。**停用密钥不自动撤销已经发出的凭证。JWT 后续通过 UserStore.load(userId) 恢复权限，推荐绑定独立服务账号；不能只在认证时临时缩减权限，后续却加载更大的用户权限。需要每把密钥独立权限/即时撤销时，业务扩展 Token/会话恢复校验，不由 authType 自动实现。
 
 HTTP 使用明确参数类，不允许客户端指定任意 Java 类型。两个接口共用统一入口：
 
@@ -233,18 +233,18 @@ public UserStore userStore(AccountService accounts) {
 
 UserStore.load 不验证密码、不签发 Token，不递归读取 SecurityContext。不存在/禁用用户返回 null 或抛 LoginException；基础设施错误正常抛出，不能返回默认用户，返回 ID 必须与查询 ID 相同。
 
-JWT/Sa-Token 认证器返回的安全用户直接用于当前登录，下一次请求才按 ID 重新加载；请求内复用快照。业务缓存需要自行处理角色/状态变更，refresh 不会替业务清理缓存。
+JWT 认证器返回的安全用户直接用于当前登录，下一次请求才按 ID 重新加载；请求内复用快照。业务缓存需要自行处理角色/状态变更，refresh 不会替业务清理缓存。
 
 <a id="session-management"></a>
 ## 会话管理与数量限制
 
-Sa-Token 默认开启统一会话管理，数量默认不限；JWT 默认不参与，只有显式配置 `enabled: true` 才因不支持而启动报错。仅使用公共 security/匿名实现时默认不参与。
+框架不内置有状态会话实现：JWT 默认不参与，只有显式配置 `enabled: true` 才因不支持而启动报错；仅使用公共 security/匿名实现时默认不参与。需要会话管理时，自定义 `ISecurityManager` 并提供 `LoginSessionManager`，见下方[自定义与分布式](#自定义与分布式)。
 
 ```yaml
 yulinlin:
   security:
     session:
-      enabled: true                 # Sa-Token 可省略；false 显式关闭。JWT 不要设为 true
+      enabled: true                 # 自定义有状态实现使用；JWT 不要设为 true
       max-sessions: 3                # 默认 -1 不限；只能为 -1 或正整数
       query:
         default-page-size: 20
@@ -273,7 +273,7 @@ long count = sessions.countSessions(userId);
 sessions.getSession(userId, sessionId); // Optional<LoginSessionView>
 sessions.kickoutSession(userId, sessionId, "管理员操作");
 sessions.kickoutAll(userId, "密码已重置");
-// 需要 DEVICE_TYPE 能力，当前默认 Sa-Token 支持：
+// 需要实现声明 DEVICE_TYPE 能力：
 sessions.kickoutByDeviceType(userId, "web", "退出网页端");
 ```
 
@@ -299,7 +299,7 @@ sessions.kickoutByDeviceType(userId, "web", "退出网页端");
 
 分布式节点应共享权威会话存储，并使用一致的用户映射、命名空间、序列化及策略。A 登录后 B 可查，B 撤销后 A/C 的后续校验应失败；存储故障不能降级到本机或放行。第一版复用原生并发控制，不承诺跨节点同时登录时绝不瞬间超限，需要严格上限的业务由自定义实现处理原子性。
 
-不新增统一 Redis 配置或存储/锁 SPI。Sa-Token 使用官方存储插件；自定义实现自行选择存储，详见各模块接入文档。
+不新增统一 Redis 配置或存储/锁 SPI。自定义实现自行选择存储。
 
 ---
 

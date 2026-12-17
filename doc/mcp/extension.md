@@ -121,7 +121,7 @@ public class GatewayAuthenticator implements McpAuthenticator {
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>mcp-api</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
     <type>test-jar</type>
     <scope>test</scope>
 </dependency>

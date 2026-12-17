@@ -14,8 +14,7 @@ import org.springframework.context.annotation.Bean;
 @AutoConfiguration(before = SecurityAuthAutoConfiguration.class)
 @EnableConfigurationProperties({JwtProperties.class, SessionManagementProperties.class})
 @ConditionalOnMissingBean(value = ISecurityManager.class, ignoredType = {
-        "com.yulinlin.security.jwt.JwtSecurityManager",
-        "com.yulinlin.security.satoken.SaTokenSecurityManager"
+        "com.yulinlin.security.jwt.JwtSecurityManager"
 })
 public class JwtAutoConfiguration {
     @Bean

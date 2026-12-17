@@ -48,7 +48,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 <a id="ai-start-ai-rules-通用"></a>
 ### 通用
 
-- 环境：JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上），制品 3.0；暂不支持 Spring Boot 4。
+- 环境：JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上），制品 4.0；暂不支持 Spring Boot 4。
 - 本框架**不是** MyBatis-Plus、JPA 或 Spring Data，不能套用它们的接口和注解。
 - **必须**只使用源码或小专题中确认过的包名、方法签名和配置项；**禁止**按名称猜测发明 API。
 - 生成代码前先确认：表结构、实体基类、主键/where 条件、会话 group、事务边界、目标数据库。
@@ -73,13 +73,13 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 <a id="ai-start-ai-rules-登录与用户"></a>
 ### 登录与用户
 
-- JWT（无状态）与 Sa-Token（有状态）**只能选一个**；已有 Spring 认证体系需要先完成接入，不能假设引入模块就支持统一登录。
+- 内置登录实现只有 JWT（无状态）；有状态会话、Sa-Token、Spring Security 等**必须**自定义 `ISecurityManager` 接入，不能假设引入模块就支持统一登录。
 - 登录统一调用 `login(LoginRequest)`，内置 `PasswordLogin`、`ApiKeyLogin`、`UserIdLogin`，设备省略时为 `default`；也可以自定义参数类。
 - 每种参数类对应一个 `LoginAuthenticator<T>` Bean：`requestType` 精确匹配，`name` 作为 authType。名称或类型重复会启动失败，未注册的类型直接拒绝，不降级。
 - `LoginAuthenticator.authenticate` 校验凭证和账号状态；`UserStore.load` 按稳定 userId 加载用户。两者可以由同一个 Bean 实现。
 - **禁止**认证器递归调用登录入口；**禁止**把密码、API Key 放进用户 DTO。
 - `UserIdLogin` 只供上游已验证身份的服务端使用，**禁止**开放成“传任意用户 ID 即可登录”的接口。
-- JWT 注销不会撤销已签发的 Token；JWT 必须签名携带 deviceType 和 authType。Sa-Token 注销会使当前凭证失效，重启后保留登录需要配置持久化。
+- JWT 注销不会撤销已签发的 Token；JWT 必须签名携带 deviceType 和 authType。需要注销即失效时自定义有状态实现。
 - 外部身份没有可信来源时 authType 为 null，不要猜测；会话登录可以没有可返回的 Token。
 - 只选一个登录模块；自定义 `LoginInterceptor` Bean 会自动替换默认拦截器，没有启用开关。
 
@@ -129,7 +129,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 先确定需要引入的模块；业务不依赖 admin 示例模块。
 
-**环境要求**：JDK 25+，Spring Boot 3.5.x（建议 3.5.5 以上）。业务用哪个 3.5.x 补丁版本都可以，Spring、Jackson 等依赖版本以业务项目自己的 Boot 为准，不需要为了引入框架改 Boot 版本。暂不支持 Spring Boot 4（Jackson 3、Spring 7），后续以框架 4.0 版本单独支持。
+**环境要求**：JDK 25+，Spring Boot 3.5.x（建议 3.5.5 以上）。业务用哪个 3.5.x 补丁版本都可以，Spring、Jackson 等依赖版本以业务项目自己的 Boot 为准，不需要为了引入框架改 Boot 版本。暂不支持 Spring Boot 4（Jackson 3、Spring 7），将在后续 4.x 版本支持。
 
 <a id="ai-start-modules-本页导航"></a>
 ### 本页导航
@@ -141,7 +141,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 | 使用场景 | 依赖 |
 | --- | --- |
-| Spring Boot 和 MySQL ORM | `com.yulinlin:starter:3.0` + `com.yulinlin:mysql:3.0` |
+| Spring Boot 和 MySQL ORM | `com.yulinlin:starter:4.0` + `com.yulinlin:mysql:4.0` |
 | Spring Boot 和 SQLite ORM | starter + sqlite |
 | Spring Boot 和 H2 本地 ORM | starter + h2 |
 | Spring Boot 和 PostgreSQL ORM | postgresql；需要便利模型门面时再加 common 或 starter |
@@ -149,7 +149,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 | HTTP 工具 | core，starter 已传递引入 |
 | 反射、深克隆、JSON | lang |
 | JSON 接口请求/响应加密、限流、权限协议 | security；Web 能力需要 Spring MVC，独立于 ORM 数据库模块 |
-| 用户登录与请求身份恢复 | security-jwt（无状态）或 security-sa-token（有状态）二选一，自动依赖 security；业务提供 UserStore，见[安全选型与扩展](security.md#ai-security-modules-jwt-与-sa-token-如何选择) |
+| 用户登录与请求身份恢复 | security-jwt（无状态），自动依赖 security；业务提供 UserStore。有状态登录自定义 ISecurityManager，见[安全选型与扩展](security.md#ai-security-modules-jwt-与有状态登录) |
 | 慢数据库操作与内置管理页面 | monitor；依赖公共 JDBC 执行入口和 Spring MVC |
 | 外部 AI 调用业务工具（`@McpTool`）、令牌管理 | mcp-spring-boot-starter + mcp-store-orm；复用 security 和 starter，本身不带工具，见 [MCP 接入](#ai-mcp-integration) |
 | 外部 AI 运维服务器（命令、sh 脚本、进程、服务器信息） | 再加 mcp-tools-ops；引入后仍需打开 `yulinlin.mcp.tools.ops.command.enabled` 等开关，见 [AI 运维](#ai-mcp-ops) |
@@ -196,8 +196,8 @@ core 同时包含 ORM 自动配置，不是独立的纯 HTTP starter。只使用
 <a id="ai-mcp-integration-前提"></a>
 ### 前提
 
-- JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上）、框架 3.0。暂不支持 Boot 4。
-- yulinlin 全家桶场景：应用已经选好登录模块（JWT 或 Sa-Token，或自定义 `ISecurityManager`），并接入了至少一个 ORM 数据源。见[安全模块选型](security.md#ai-security-modules)。
+- JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上）、框架 4.0。暂不支持 Boot 4。
+- yulinlin 全家桶场景：应用已经选好登录模块（security-jwt，或自定义 `ISecurityManager`），并接入了至少一个 ORM 数据源。见[安全模块选型](security.md#ai-security-modules)。
 - 不用 yulinlin 的 security 或 ORM 时也能接入，需要自己提供几个 Bean，见[不使用全家桶](#ai-mcp-integration-不使用全家桶)。
 
 <a id="ai-mcp-integration-1-引入依赖"></a>
@@ -207,13 +207,13 @@ core 同时包含 ORM 自动配置，不是独立的纯 HTTP starter。只使用
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>mcp-spring-boot-starter</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
 </dependency>
 <!-- 默认存储：令牌、全局开关、幂等记录、任务写入 ORM 数据源 -->
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>mcp-store-orm</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
 </dependency>
 ```
 
@@ -360,7 +360,7 @@ Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 <a id="ai-mcp-integration-接入检查清单"></a>
 ### 接入检查清单
 
-- [ ] 依赖版本与应用一致（3.0）；使用默认存储时引入了 `mcp-store-orm`
+- [ ] 依赖版本与应用一致（4.0）；使用默认存储时引入了 `mcp-store-orm`
 - [ ] 配置了 `enabled`、稳定的 `application-id`；多副本时每个副本 `instance-id` 不同；多数据源时配置了 `store.group`
 - [ ] 账号授予了 `mcp:use`、需要的工具权限（`mcp:tool:...:invoke`）；管理员授予了 `mcp:manage`
 - [ ] 只放行了 `/mcp`，`/api/mcp/**` 仍然需要登录和 CSRF
@@ -1084,7 +1084,7 @@ tokens.revoke(actor, issued.credential().id());
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>mcp-tools-ops</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
 </dependency>
 ```
 
@@ -1293,7 +1293,7 @@ yulinlin:
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>mcp-tools-data</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
 </dependency>
 ```
 
@@ -1325,7 +1325,7 @@ yulinlin:
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>mcp-tools-script</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
 </dependency>
 ```
 
@@ -2008,7 +2008,7 @@ public class GatewayAuthenticator implements McpAuthenticator {
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>mcp-api</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
     <type>test-jar</type>
     <scope>test</scope>
 </dependency>

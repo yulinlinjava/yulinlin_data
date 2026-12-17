@@ -11,8 +11,8 @@
 | mcp-store-orm | 专用表：yulinlin_mcp_token / _setting / _idempotency / _task（审计不落库） | mcp-api, jdbc | OrmMcpStore, OrmMcpTokenStore, McpRecordEntity |
 | mcp-cluster-redis | 分布式限流、失效广播、任务租约（第四阶段） | mcp-api, cache-redis | — |
 | mcp-spring-boot-starter | Servlet 传输适配、自动配置、管理 REST | mcp-api/server/auth；mcp-store-orm、security、starter(R)、spring-webmvc 为 optional，按类装配 | McpAutoConfiguration, McpManagementController |
-| mcp-tools-data | data.sources / data.schema / data.query / data.execute，表结构 resources（data://{group}/schema[/{table}]） | mcp-api, core（jdbc 可选） | mcp-data（已移出构建，目录待手动删除） |
-| mcp-tools-script | data.analyze（GraalJS 沙箱） | mcp-tools-data | mcp-script（已移出构建，目录待手动删除） |
+| mcp-tools-data | data.sources / data.schema / data.query / data.execute，表结构 resources（data://{group}/schema[/{table}]） | mcp-api, core（jdbc 可选） | mcp-data（已删除） |
+| mcp-tools-script | data.analyze（GraalJS 沙箱） | mcp-tools-data | mcp-script（已删除） |
 | mcp-tools-ops | 运维工具：command_execute / task_* / process_* / server_info，命令任务（TaskProvider 类型 command） | mcp-api | mcp-ops（已删除） |
 
 包名 `com.yulinlin.mcp.<模块>`（api/server/auth/store/cluster/boot/tools.data/tools.script/tools.ops），不跨 jar 共用包。
@@ -88,6 +88,6 @@ yulinlin.mcp:
 
 ## 阶段
 1. 骨架：mcp-api、mcp-server、mcp-auth、mcp-store-orm、mcp-spring-boot-starter。关卡：旧 McpTransportTest/McpModernProtocolTest/McpTokenServiceTest/McpSecurityTest 的用例移植后全绿；只读调用缓存命中 0 次同步查库。
-2. mcp-tools-data、mcp-tools-script（数据源组级权限、字段级错误、表结构作为 resources）。已完成，mcp-data、mcp-script 已移出构建（目录待手动删除）。
+2. mcp-tools-data、mcp-tools-script（数据源组级权限、字段级错误、表结构作为 resources）。已完成，mcp-data、mcp-script 已删除。
 3. mcp-tools-ops（通用任务模型、任务表），删除 mcp-ops 和旧 mcp。已完成：旧 mcp-ops 测试移植后全绿；保留了 process_list 的 netdisk→current 改名；mcp、mcp-ops 目录已删除。未移植：旧 `/api/mcp/tasks` 管理 REST（McpTaskController），以及 worker 启动前按令牌复查权限（v2 在工具链同步授权）。
 4. prompts（已完成）：@McpPrompt 注解、PromptProvider 转 STABLE + PromptProviderContract、PromptRegistry（可见 = prompt:<name>:get 且 requiredTools 中的工具都可调用）、内置模板 data.safe_modify / data.analyze_table / ops.diagnose_load。mcp-cluster-redis、OAuth 认证器暂缓。

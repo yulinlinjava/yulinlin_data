@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.yulinlin</groupId>
         <artifactId>data</artifactId>
-        <version>3.0</version>
+        <version>4.0</version>
     </parent>
     <artifactId>mcp-spring-boot-starter</artifactId>
     <description>MCP v2 Spring Boot 接入：Servlet 传输适配、自动配置、注解工具扫描、管理 REST、对接 security 模块 RBAC。</description>

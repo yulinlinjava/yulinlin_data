@@ -23,7 +23,6 @@
 - [无状态 JWT 登录](#ai-security-jwt)
 - [自定义 Token 生成与解析](#ai-security-token-codec)
 - [自定义安全实现与拦截器](#ai-security-extension)
-- [有状态 Sa-Token 登录](#ai-security-sa-token)
 - [登录上下文生命周期](#ai-security-context)
 - [登录、角色与权限注解](#ai-security-authorization)
 
@@ -54,7 +53,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 <a id="ai-start-ai-rules-通用"></a>
 ### 通用
 
-- 环境：JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上），制品 3.0；暂不支持 Spring Boot 4。
+- 环境：JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上），制品 4.0；暂不支持 Spring Boot 4。
 - 本框架**不是** MyBatis-Plus、JPA 或 Spring Data，不能套用它们的接口和注解。
 - **必须**只使用源码或小专题中确认过的包名、方法签名和配置项；**禁止**按名称猜测发明 API。
 - 生成代码前先确认：表结构、实体基类、主键/where 条件、会话 group、事务边界、目标数据库。
@@ -79,13 +78,13 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 <a id="ai-start-ai-rules-登录与用户"></a>
 ### 登录与用户
 
-- JWT（无状态）与 Sa-Token（有状态）**只能选一个**；已有 Spring 认证体系需要先完成接入，不能假设引入模块就支持统一登录。
+- 内置登录实现只有 JWT（无状态）；有状态会话、Sa-Token、Spring Security 等**必须**自定义 `ISecurityManager` 接入，不能假设引入模块就支持统一登录。
 - 登录统一调用 `login(LoginRequest)`，内置 `PasswordLogin`、`ApiKeyLogin`、`UserIdLogin`，设备省略时为 `default`；也可以自定义参数类。
 - 每种参数类对应一个 `LoginAuthenticator<T>` Bean：`requestType` 精确匹配，`name` 作为 authType。名称或类型重复会启动失败，未注册的类型直接拒绝，不降级。
 - `LoginAuthenticator.authenticate` 校验凭证和账号状态；`UserStore.load` 按稳定 userId 加载用户。两者可以由同一个 Bean 实现。
 - **禁止**认证器递归调用登录入口；**禁止**把密码、API Key 放进用户 DTO。
 - `UserIdLogin` 只供上游已验证身份的服务端使用，**禁止**开放成“传任意用户 ID 即可登录”的接口。
-- JWT 注销不会撤销已签发的 Token；JWT 必须签名携带 deviceType 和 authType。Sa-Token 注销会使当前凭证失效，重启后保留登录需要配置持久化。
+- JWT 注销不会撤销已签发的 Token；JWT 必须签名携带 deviceType 和 authType。需要注销即失效时自定义有状态实现。
 - 外部身份没有可信来源时 authType 为 null，不要猜测；会话登录可以没有可返回的 Token。
 - 只选一个登录模块；自定义 `LoginInterceptor` Bean 会自动替换默认拦截器，没有启用开关。
 
@@ -135,7 +134,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 先确定需要引入的模块；业务不依赖 admin 示例模块。
 
-**环境要求**：JDK 25+，Spring Boot 3.5.x（建议 3.5.5 以上）。业务用哪个 3.5.x 补丁版本都可以，Spring、Jackson 等依赖版本以业务项目自己的 Boot 为准，不需要为了引入框架改 Boot 版本。暂不支持 Spring Boot 4（Jackson 3、Spring 7），后续以框架 4.0 版本单独支持。
+**环境要求**：JDK 25+，Spring Boot 3.5.x（建议 3.5.5 以上）。业务用哪个 3.5.x 补丁版本都可以，Spring、Jackson 等依赖版本以业务项目自己的 Boot 为准，不需要为了引入框架改 Boot 版本。暂不支持 Spring Boot 4（Jackson 3、Spring 7），将在后续 4.x 版本支持。
 
 <a id="ai-start-modules-本页导航"></a>
 ### 本页导航
@@ -147,7 +146,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 | 使用场景 | 依赖 |
 | --- | --- |
-| Spring Boot 和 MySQL ORM | `com.yulinlin:starter:3.0` + `com.yulinlin:mysql:3.0` |
+| Spring Boot 和 MySQL ORM | `com.yulinlin:starter:4.0` + `com.yulinlin:mysql:4.0` |
 | Spring Boot 和 SQLite ORM | starter + sqlite |
 | Spring Boot 和 H2 本地 ORM | starter + h2 |
 | Spring Boot 和 PostgreSQL ORM | postgresql；需要便利模型门面时再加 common 或 starter |
@@ -155,7 +154,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 | HTTP 工具 | core，starter 已传递引入 |
 | 反射、深克隆、JSON | lang |
 | JSON 接口请求/响应加密、限流、权限协议 | security；Web 能力需要 Spring MVC，独立于 ORM 数据库模块 |
-| 用户登录与请求身份恢复 | security-jwt（无状态）或 security-sa-token（有状态）二选一，自动依赖 security；业务提供 UserStore，见[安全选型与扩展](#ai-security-modules-jwt-与-sa-token-如何选择) |
+| 用户登录与请求身份恢复 | security-jwt（无状态），自动依赖 security；业务提供 UserStore。有状态登录自定义 ISecurityManager，见[安全选型与扩展](#ai-security-modules-jwt-与有状态登录) |
 | 慢数据库操作与内置管理页面 | monitor；依赖公共 JDBC 执行入口和 Spring MVC |
 | 外部 AI 调用业务工具（`@McpTool`）、令牌管理 | mcp-spring-boot-starter + mcp-store-orm；复用 security 和 starter，本身不带工具，见 [MCP 接入](mcp.md#ai-mcp-integration) |
 | 外部 AI 运维服务器（命令、sh 脚本、进程、服务器信息） | 再加 mcp-tools-ops；引入后仍需打开 `yulinlin.mcp.tools.ops.command.enabled` 等开关，见 [AI 运维](mcp.md#ai-mcp-ops) |
@@ -192,23 +191,22 @@ core 同时包含 ORM 自动配置，不是独立的纯 HTTP starter。只使用
 ### 本页导航
 
 - [引入模块](#ai-security-modules-引入模块)
-- [JWT 与 Sa-Token 如何选择](#ai-security-modules-jwt-与-sa-token-如何选择)
+- [JWT 与有状态登录](#ai-security-modules-jwt-与有状态登录)
 
 <a id="ai-security-modules-引入模块"></a>
 ### 引入模块
 
-一个项目只选一种登录实现，不混用 `security-jwt`、`security-sa-token`。这些模块已经包含公共 `security` 的能力。
+框架只内置一种登录实现 `security-jwt`，它已经包含公共 `security` 的能力。有状态会话或其他认证体系通过自定义 `ISecurityManager` 接入。
 
 统一业务接口不等于屏蔽原生框架能力。配置归属、冲突规则及可复制的 YAML/Bean 案例见[原生配置与统一策略](#ai-security-native-config)。
 
-同时启用多个内置实现，或注册多个 `ISecurityManager`，启动直接失败，不能用 `@Primary` 绕过。会话管理器 `LoginSessionManager` 也只允许一个。
+注册多个 `ISecurityManager`，启动直接失败，不能用 `@Primary` 绕过。会话管理器 `LoginSessionManager` 也只允许一个。
 
 | 业务需要 | 引入的制品 | 接入要求 |
 | --- | --- | --- |
 | 仅加密、限流或权限注解 | `security` | 不要求实现登录；未登录用户不能访问受保护方法 |
 | 无状态 Token 登录 | `security-jwt` | 配置签名密钥，提供 UserStore 和所需 LoginAuthenticator |
-| 有状态 Token 登录 | `security-sa-token` | 提供 UserStore 和所需 LoginAuthenticator |
-| 完全自定义登录实现（含已有 Spring Security、OAuth2 / SSO） | `security` | 提供 ISecurityManager，按需提供 LoginInterceptor，见[自定义安全实现](#ai-security-extension) |
+| 有状态登录或完全自定义实现（含 Sa-Token、Spring Security、OAuth2 / SSO） | `security` | 提供 ISecurityManager，按需提供 LoginInterceptor，见[自定义安全实现](#ai-security-extension) |
 
 仅使用公共能力时：
 
@@ -216,7 +214,7 @@ core 同时包含 ORM 自动配置，不是独立的纯 HTTP starter。只使用
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>security</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
 </dependency>
 ```
 
@@ -233,24 +231,23 @@ core 同时包含 ORM 自动配置，不是独立的纯 HTTP starter。只使用
 - 没有自定义 CryptoCodec 且不配置设备密钥时，不处理接口加解密；登录、权限和限流仍可单独使用。自定义实现不要求 AES 密钥，详见[加密扩展](#ai-security-crypto-codec)。
 - 存在 Codec 时无注解接口也参与全局加解密；ApiCrypto(false) 仅使该接口兼容请求、返回明文。要完全跳过，配置 exclude-paths，见[规则表](#ai-security-crypto-接口注解)。
 
-<a id="ai-security-modules-jwt-与-sa-token-如何选择"></a>
-### JWT 与 Sa-Token 如何选择
+<a id="ai-security-modules-jwt-与有状态登录"></a>
+### JWT 与有状态登录
 
-| 能力 | security-jwt | security-sa-token |
+| 能力 | security-jwt（内置） | 自定义有状态实现 |
 | --- | --- | --- |
-| 登录状态 | 无状态，不保存登录记录 | 有状态，保存登录记录 |
+| 登录状态 | 无状态，不保存登录记录 | 由实现保存登录记录 |
 | 登录调用 | `login(PasswordLogin / ApiKeyLogin / UserIdLogin / 自定义参数)` | 相同 |
-| 登录结果 | Token、有效期、用户信息、authType | 相同；不设置固定到期时间时 expiresAt 可为空 |
-| 注销 | 清理当前身份，客户端删除 Token；旧 Token 本身不会因此失效 | 注销当前 Token，后续不能继续使用该 Token |
-| 应用重启 | 密钥和校验配置不变、用户有效且 Token 未过期时仍可用 | 默认内存登录记录不跨重启保留；重启恢复需要持久化方案 |
+| 注销 | 清理当前身份，客户端删除 Token；旧 Token 本身不会因此失效 | 可以使当前凭证立即失效 |
+| 应用重启 | 密钥和校验配置不变、用户有效且 Token 未过期时仍可用 | 取决于实现的存储 |
 | 停用或删除用户 | UserStore 拒绝加载后阻止后续访问 | 相同 |
-| 修改密码或业务密钥 | 不自动撤销已签发 Token | 不自动注销既有登录 |
-| 刷新资料 | `refresh()`，不重新签发 Token | `refresh()`，不等于重新登录 |
-| 多实例部署 | 各实例使用一致的签名配置和用户数据 | 各实例需要共享有效的登录状态 |
+| 修改密码或业务密钥 | 不自动撤销已签发 Token | 由实现决定 |
+| 会话查询、踢人、数量限制 | 不支持 | 提供 `LoginSessionManager` |
+| 多实例部署 | 各实例使用一致的签名配置和用户数据 | 各实例需要共享登录状态 |
 
-只需要简单 Token 登录可选 JWT；需要注销、踢人、会话查询及数量限制可选有状态登录。Sa-Token 默认开启[统一会话管理](#ai-security-user-session-management)，数量默认不限，可通过 `session.enabled=false` 关闭；JWT 保持无状态，默认不参与，显式开启才报不支持。
+只需要简单 Token 登录选 JWT。需要注销即失效、踢人、会话查询及数量限制时，实现 `ISecurityManager` 和 `LoginSessionManager`，见[自定义安全实现](#ai-security-extension-自定义有状态登录)和[会话管理](#ai-security-user-session-management)。
 
-JWT 用户重新启用后，其尚未过期的旧 Token 可能继续使用。删除用户后不要复用旧 userId。需要更严格的凭证撤销规则，使用有状态方案或[自定义管理器](#ai-security-extension-自定义有状态登录)。
+JWT 用户重新启用后，其尚未过期的旧 Token 可能继续使用。删除用户后不要复用旧 userId。
 
 ---
 
@@ -265,13 +262,12 @@ JWT 用户重新启用后，其尚未过期的旧 Token 可能继续使用。删
 
 [文档首页](../README.md) / [接口安全](../security/README.md)
 
-统一业务接口和少量跨实现策略，不重新包装第三方框架的全部配置。项目只选择 `security-sa-token`、`security-jwt` 中的一种，或自定义 `ISecurityManager`。
+统一业务接口和少量跨实现策略，不重新包装第三方框架的全部配置。项目使用内置 `security-jwt`，或自定义 `ISecurityManager`。
 
 <a id="ai-security-native-config-本页导航"></a>
 ### 本页导航
 
 - [配置归属](#ai-security-native-config-配置归属)
-- [Sa-Token 请求头登录案例](#ai-security-native-config-sa-token-请求头登录案例)
 - [冲突与关闭行为](#ai-security-native-config-冲突与关闭行为)
 - [扩展点与验证边界](#ai-security-native-config-扩展点与验证边界)
 
@@ -282,84 +278,20 @@ JWT 用户重新启用后，其尚未过期的旧 Token 可能继续使用。删
 | --- | --- |
 | 是否提供统一会话管理、登录会话数量上限、查询分页 | `yulinlin.security.session.*` |
 | 默认 Token 请求头与前缀 | `yulinlin.security.auth.token-header` / `token-prefix`；详见[适用范围](#ai-security-context-token-header) |
-| Sa-Token 有效期、活跃超时、Token 头、Cookie、超限注销方式 | `sa-token.*`、原生 `SaTokenConfig` / `StpLogic` / `SaTokenDao` |
 | 当前 JWT 的密钥、签发者、固定有效期 | `yulinlin.security.jwt.*`；完整替换协议使用 `JwtTokenCodec` |
+| 自定义实现接入的外部框架（Sa-Token、Spring Security 等） | 使用该框架自己的配置，框架不代理 |
 
-不增加 `yulinlin.security.sa-token.*` 或通用 `csrf-enabled` 去代理原生框架。原生配置保留各自语义，不保证不同框架的超时、会话排序或分布式能力相同。
-
-<a id="ai-security-native-config-sa-token-header-login"></a>
-<a id="ai-security-native-config-sa-token-请求头登录案例"></a>
-### Sa-Token 请求头登录案例
-
-引入 `com.yulinlin:security-sa-token:3.0`，先提供 [UserStore 和所需 LoginAuthenticator](#ai-security-user)。示例让同一账号最多保留 3 个登录会话：
-
-```yaml
-yulinlin:
-  security:
-    session:
-      enabled: true          # 默认开启，可以省略
-      max-sessions: 3        # 默认 -1，不限；不是去重后的物理设备数量
-      query:
-        default-page-size: 20
-        max-page-size: 100
-
-sa-token:
-  token-name: Authorization
-  token-prefix: Bearer
-  is-read-header: true
-  is-read-cookie: false
-  is-read-body: false
-  is-concurrent: true
-  is-share: false
-  timeout: 86400             # 秒：Token 最长 24 小时
-  active-timeout: 1800       # 秒：30 分钟没有有效鉴权活动后不可继续访问
-  auto-renew: true           # 更新活跃时间，不延长上面的绝对有效期
-  overflow-logout-mode: KICKOUT # 原生选项：超限移除最早会话时标记为踢下线
-```
-
-数量只维护 `max-sessions`，不要设置 `sa-token.max-login-count`。第四个会话登录时按原生策略处理最早会话；不承诺跨节点并发登录的严格原子上限。
-
-登录仍使用 `SecurityUtil.login(new PasswordLogin(username, password, "web"))`，前端读取业务登录接口返回的 Token，后续只发送一份凭证：
-
-```http
-GET /api/user/profile
-Authorization: Bearer <token>
-```
-
-统一登录不会额外写认证 Cookie。关闭原生 Cookie/参数读取后采用 Header Token，仍需严格设置 CORS、防范 XSS；不要把前后端分离等同于自动安全。如果改为 Cookie 认证，必须同时实现 Cookie 下发、CSRF Token 下发与校验等完整协议，不能只把 `is-read-cookie` 改成 true。
-
-可继续通过原生 Java 配置定制；Sa-Token 官方配置 Bean 不自动退让，业务自定义配置通常通过 `@Primary` 选择。这里使用 `@ConfigurationProperties` 保留 YAML 绑定：
-
-```java
-@Bean
-@Primary
-@ConfigurationProperties(prefix = "sa-token")
-SaTokenConfig customSaTokenConfig(SessionManagementProperties sessions) {
-    return new SaTokenConfig()
-            .setMaxLoginCount(sessions.getMaxSessions())
-            .setIsConcurrent(true)
-            .setIsShare(false)
-            .setTimeout(86400);
-}
-```
-
-类型分别是 `cn.dev33.satoken.config.SaTokenConfig`、`com.yulinlin.security.session.SessionManagementProperties`。自定义 Bean 或 `StpLogic` 独立配置时，必须显式让 `maxLoginCount` 与统一上限一致；即使业务值恰好等于 Sa-Token 默认的 12，也不会猜测它是“未配置”后覆盖。只有官方自动装配且未配置的默认值可以由统一上限替换。
-
-分布式直接使用 Sa-Token 官方 Redis 插件和连接配置，不另建一套会话存储，详见 [Sa-Token 接入](#ai-security-sa-token-会话管理和分布式)。原生配置说明见 [Sa-Token 文档](https://sa-token.com/use/config.html)。
+不增加通用 `csrf-enabled` 等配置去代理原生框架。原生配置保留各自语义，不保证不同框架的超时、会话排序或分布式能力相同。
 
 <a id="ai-security-native-config-冲突与关闭行为"></a>
 ### 冲突与关闭行为
 
 | 情况 | 启动行为 |
 | --- | --- |
-| 同时启用两个内置登录实现 | 报错，不能用 `@Primary` 混用 |
-| Sa-Token YAML 原生上限与统一上限不同 | 报错；相同值允许，但推荐只配统一值 |
-| Sa-Token 最终 Java Bean / StpLogic 上限与统一值不同 | 报错，不静默覆盖 |
-| Sa-Token 开启统一管理但 `is-concurrent=false` | 报错 |
-| Sa-Token 统一登录入口配置 `is-share=true` | 报错；独立 Token 是统一登录的不变量，关闭管理也不放开共享 Token |
+| 注册多个 `ISecurityManager` | 报错，不能用 `@Primary` 混用 |
 | JWT 显式 `session.enabled=true` | 报错；默认不参与统一管理 |
 
-要完全交由原生框架管理数量，可配置：
+自定义有状态实现要完全交由原生框架管理数量，可配置：
 
 ```yaml
 yulinlin:
@@ -368,7 +300,7 @@ yulinlin:
       enabled: false
 ```
 
-关闭后不提供默认 `LoginSessionManager`，不接管数量上限，仍保留认证、会话原生过期和业务安全配置。Sa-Token 可自行使用原生上限、互斥登录；统一登录仍不允许共享 Token，需要该语义时自定义 `ISecurityManager`。
+关闭后 `SecurityUtil.sessions()` 不提供管理入口，不接管数量上限，仍保留认证、会话原生过期和业务安全配置。
 
 JWT 继续使用 [JWT 配置](#ai-security-jwt) 和 [JwtTokenCodec](#ai-security-token-codec)。自定义 Codec 时默认 Codec 退让，不强制提供它的签名密钥；不会额外创建有状态会话。
 
@@ -376,9 +308,8 @@ JWT 继续使用 [JWT 配置](#ai-security-jwt) 和 [JwtTokenCodec](#ai-security
 ### 扩展点与验证边界
 
 - `LoginSessionManager` 只替换查询、计数和踢人；不会替换实际认证存储或取消统一数量策略。
-- 自定义 `ISecurityManager` 时对应内置适配器整体退让；业务负责完整认证生命周期。
-- Sa-Token 仍支持官方 DAO、监听器和策略扩展。
-- 启动检查覆盖配置属性和最终 Sa-Token 配置。不要在运行时、单次原生登录参数或自定义 ObjectPostProcessor 中重新覆盖已归属统一策略的字段；任意用户代码的行为不可能由启动检查穷尽证明。
+- 自定义 `ISecurityManager` 时内置 JWT 整体退让；业务负责完整认证生命周期。
+- 启动检查只覆盖配置属性。不要在运行时或单次原生登录参数中重新覆盖已归属统一策略的字段；任意用户代码的行为不可能由启动检查穷尽证明。
 
 业务调用 `LoginSessionManager.countSessions(userId)`、`kickoutSession(userId, sessionId, reason)`、`kickoutAll(userId, reason)` 不需要知道底层实现。对外 `sessionId` 是管理标识，不是登录凭证。管理接口的授权和审计由业务负责；能力差异和全局列表支持以 `capabilities()` 为准。
 
@@ -1233,13 +1164,13 @@ Spring Cloud Gateway 等 Java 网关转发时同理：网关默认在 `X-Forward
 <a id="ai-security-risk-依赖与最小配置"></a>
 ### 依赖与最小配置
 
-引入 com.yulinlin:security-risk:3.0。默认 disabled；默认 ORM 行为存储配合 mysql、h2 或 postgresql，业务也可以提供自己的 BehaviorStore。
+引入 com.yulinlin:security-risk:4.0。默认 disabled；默认 ORM 行为存储配合 mysql、h2 或 postgresql，业务也可以提供自己的 BehaviorStore。
 
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>security-risk</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
 </dependency>
 ```
 
@@ -1697,7 +1628,7 @@ LoginResult trusted = SecurityUtil.login(new UserIdLogin(verifiedUserId, "web"))
 
 也可注入 `ISecurityManager` 调用 `login(request)`。PasswordLogin、ApiKeyLogin、UserIdLogin 省略/null 设备时默认 `default`，空白或首尾含空白的设备被拒绝。密码/密钥不 trim。业务验证码、外部授权回调验证应在相应业务认证流程完成；设备不是身份凭证，不自动读取加密用 Device-Type 请求头。
 
-`LoginResult(token, expiresAt, user, authType)` 返回安全用户及登录信息。JWT/Sa-Token 返回 Token；自定义的会话型实现可以返回 null 的 token/expiresAt。`authType` 取自实际成功认证器的 name，不是客户端参数，也不是 Java 类名或 Bean 名。
+`LoginResult(token, expiresAt, user, authType)` 返回安全用户及登录信息。JWT 返回 Token；自定义的会话型实现可以返回 null 的 token/expiresAt。`authType` 取自实际成功认证器的 name，不是客户端参数，也不是 Java 类名或 Bean 名。
 
 ```java
 String type = SecurityContext.getAuthType(); // 例如 password、api-key、sms、user-id
@@ -1712,9 +1643,9 @@ SecurityUtil.getUserDetails(otherUserId); // 只查询用户，不切换身份
 SecurityUtil.logout();
 ```
 
-authType 在后续请求中保持为本次登录的认证来源。JWT/Sa-Token 缺少 authType 的凭证会被拒绝，需要重新登录；不推测默认认证方式。已有外部登录没有提供可信来源时返回 null，不代表通过了 password 认证。
+authType 在后续请求中保持为本次登录的认证来源。JWT 缺少 authType 的凭证会被拒绝，需要重新登录；不推测默认认证方式。已有外部登录没有提供可信来源时返回 null，不代表通过了 password 认证。
 
-静态调用与注入 ISecurityManager 使用同一个安全实现；应用初始化完成后再调用，不在 Bean 构造器中调用。只选择一个登录模块，不叠加 JWT/Sa-Token。仅引入公共 security 时默认匿名，不提供登录能力。
+静态调用与注入 ISecurityManager 使用同一个安全实现；应用初始化完成后再调用，不在 Bean 构造器中调用。只选择一个安全实现：内置 JWT 或自定义 ISecurityManager。仅引入公共 security 时默认匿名，不提供登录能力。
 
 <a id="ai-security-user-业务账号认证"></a>
 ### 业务账号认证
@@ -1770,7 +1701,7 @@ public class PartnerAuthenticator implements LoginAuthenticator<ApiKeyLogin> {
 
 PartnerService 是业务服务，负责验证密钥摘要、有效期、停用状态和绑定账号状态。框架拒绝空白及超过 8192 字符的密钥。密钥与 AES/JWT 签名密钥分开，使用高强度随机值、摘要存储、HTTPS、限流，不放 URL 或日志。浏览器写死共享密钥不构成可靠用户身份。参见 [OWASP REST 安全建议](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html)。
 
-**密钥登录是验证一次后换取 Token/会话，不是每次请求传 X-Api-Key。**停用密钥不自动撤销已经发出的凭证。JWT/Sa-Token 后续通过 UserStore.load(userId) 恢复权限，推荐绑定独立服务账号；不能只在认证时临时缩减权限，后续却加载更大的用户权限。需要每把密钥独立权限/即时撤销时，业务扩展 Token/会话恢复校验，不由 authType 自动实现。
+**密钥登录是验证一次后换取 Token/会话，不是每次请求传 X-Api-Key。**停用密钥不自动撤销已经发出的凭证。JWT 后续通过 UserStore.load(userId) 恢复权限，推荐绑定独立服务账号；不能只在认证时临时缩减权限，后续却加载更大的用户权限。需要每把密钥独立权限/即时撤销时，业务扩展 Token/会话恢复校验，不由 authType 自动实现。
 
 HTTP 使用明确参数类，不允许客户端指定任意 Java 类型。两个接口共用统一入口：
 
@@ -1887,19 +1818,19 @@ public UserStore userStore(AccountService accounts) {
 
 UserStore.load 不验证密码、不签发 Token，不递归读取 SecurityContext。不存在/禁用用户返回 null 或抛 LoginException；基础设施错误正常抛出，不能返回默认用户，返回 ID 必须与查询 ID 相同。
 
-JWT/Sa-Token 认证器返回的安全用户直接用于当前登录，下一次请求才按 ID 重新加载；请求内复用快照。业务缓存需要自行处理角色/状态变更，refresh 不会替业务清理缓存。
+JWT 认证器返回的安全用户直接用于当前登录，下一次请求才按 ID 重新加载；请求内复用快照。业务缓存需要自行处理角色/状态变更，refresh 不会替业务清理缓存。
 
 <a id="ai-security-user-session-management"></a>
 <a id="ai-security-user-会话管理与数量限制"></a>
 ### 会话管理与数量限制
 
-Sa-Token 默认开启统一会话管理，数量默认不限；JWT 默认不参与，只有显式配置 `enabled: true` 才因不支持而启动报错。仅使用公共 security/匿名实现时默认不参与。
+框架不内置有状态会话实现：JWT 默认不参与，只有显式配置 `enabled: true` 才因不支持而启动报错；仅使用公共 security/匿名实现时默认不参与。需要会话管理时，自定义 `ISecurityManager` 并提供 `LoginSessionManager`，见下方[自定义与分布式](#ai-security-user-自定义与分布式)。
 
 ```yaml
 yulinlin:
   security:
     session:
-      enabled: true                 # Sa-Token 可省略；false 显式关闭。JWT 不要设为 true
+      enabled: true                 # 自定义有状态实现使用；JWT 不要设为 true
       max-sessions: 3                # 默认 -1 不限；只能为 -1 或正整数
       query:
         default-page-size: 20
@@ -1928,7 +1859,7 @@ long count = sessions.countSessions(userId);
 sessions.getSession(userId, sessionId); // Optional<LoginSessionView>
 sessions.kickoutSession(userId, sessionId, "管理员操作");
 sessions.kickoutAll(userId, "密码已重置");
-// 需要 DEVICE_TYPE 能力，当前默认 Sa-Token 支持：
+// 需要实现声明 DEVICE_TYPE 能力：
 sessions.kickoutByDeviceType(userId, "web", "退出网页端");
 ```
 
@@ -1955,7 +1886,7 @@ sessions.kickoutByDeviceType(userId, "web", "退出网页端");
 
 分布式节点应共享权威会话存储，并使用一致的用户映射、命名空间、序列化及策略。A 登录后 B 可查，B 撤销后 A/C 的后续校验应失败；存储故障不能降级到本机或放行。第一版复用原生并发控制，不承诺跨节点同时登录时绝不瞬间超限，需要严格上限的业务由自定义实现处理原子性。
 
-不新增统一 Redis 配置或存储/锁 SPI。Sa-Token 使用官方存储插件；自定义实现自行选择存储，详见各模块接入文档。
+不新增统一 Redis 配置或存储/锁 SPI。自定义实现自行选择存储。
 
 ---
 
@@ -2101,7 +2032,7 @@ public class RedisLoginAttemptGuard implements LoginAttemptGuard {
 <a id="ai-security-jwt-jwt-最小接入"></a>
 ### JWT 最小接入
 
-引入 `com.yulinlin:security-jwt:3.0`，注册 [UserStore 与 LoginAuthenticator](#ai-security-user)。统一调用 `SecurityUtil.login(new PasswordLogin(username, password, "web"))` 或 `login(new ApiKeyLogin(apiKey, "server"))`，分别由对应参数类型的业务认证器验证凭证。业务已完成外部身份验证时，也可调用 `login(new UserIdLogin(userId, "web"))`，默认通过 UserStore 检查用户可用性；不能向客户端开放任意 ID 登录。自定义登录方式同样注册 LoginAuthenticator，无需修改 JWT 模块。再配置：
+引入 `com.yulinlin:security-jwt:4.0`，注册 [UserStore 与 LoginAuthenticator](#ai-security-user)。统一调用 `SecurityUtil.login(new PasswordLogin(username, password, "web"))` 或 `login(new ApiKeyLogin(apiKey, "server"))`，分别由对应参数类型的业务认证器验证凭证。业务已完成外部身份验证时，也可调用 `login(new UserIdLogin(userId, "web"))`，默认通过 UserStore 检查用户可用性；不能向客户端开放任意 ID 登录。自定义登录方式同样注册 LoginAuthenticator，无需修改 JWT 模块。再配置：
 
 ```yaml
 yulinlin:
@@ -2123,13 +2054,13 @@ yulinlin:
 
 本模块提供**纯无状态 JWT**，没有服务端登录记录、Token 黑名单或按用户撤销能力。注销后客户端应删除 Token，但已发出的 Token 仍可能有效。保持签名密钥和校验配置稳定即可在应用重启后使用未过期 JWT，前提是 `UserStore` 仍允许该用户访问。
 
-JWT 默认不参与统一会话管理，不需要额外配置 `yulinlin.security.session.enabled=false`。显式 false 也允许；显式 true 会在启动时提示不支持，不会因为 Sa-Token 默认开启而要求 JWT 注册会话管理器。
+JWT 默认不参与统一会话管理，不需要额外配置 `yulinlin.security.session.enabled=false`。显式 false 也允许；显式 true 会在启动时提示不支持，JWT 不需要注册会话管理器。
 
 本模块保留 `JwtProperties`、`JwtTokenCodec`、`LoginAuthenticator` 和 `UserStore` 扩展点；自定义 Codec 时不强制提供默认 Codec 的 secret。不同实现的配置归属与冲突规则见[原生配置与统一策略](#ai-security-native-config)，不要把有状态数量上限当作 JWT 撤销能力。
 
 业务 API Key 与 JWT 签名 secret 是不同凭证。密钥登录只在签发时验证 API Key，JWT 不保存原密钥或独立密钥权限；停用/轮换 API Key 不会自动撤销已签发 JWT。后续权限以 UserStore 为准，建议密钥绑定独立服务账号，不能只在认证时临时缩减同一用户的权限。
 
-需要注销立即失效或管理在线登录状态时，选择[有状态登录](#ai-security-sa-token)或[自定义安全实现](#ai-security-extension)，不要把纯 JWT 的注销当成服务端撤销。
+需要注销立即失效或管理在线登录状态时，使用[自定义安全实现](#ai-security-extension-自定义有状态登录)，不要把纯 JWT 的注销当成服务端撤销。
 
 ---
 
@@ -2247,7 +2178,7 @@ public record TokenInfo(
 <a id="ai-security-extension-自定义有状态登录"></a>
 ### 自定义有状态登录
 
-需要注销后立即失效等服务端登录状态时，可以选择 [security-sa-token](#ai-security-sa-token)，或实现自己的 ISecurityManager。security-jwt 是无状态实现，不能通过增加缓存配置自动变成有状态登录。
+需要注销后立即失效等服务端登录状态时，实现自己的 ISecurityManager（见下方[自定义有状态登录](#ai-security-extension-自定义有状态登录)）。security-jwt 是无状态实现，不能通过增加缓存配置自动变成有状态登录。
 
 自定义有状态实现需要明确以下约定：
 
@@ -2301,7 +2232,7 @@ public LoginInterceptor loginInterceptor(ISecurityManager manager) {
 }
 ```
 
-这是替换整个请求身份恢复行为，不只是新增一个请求头。manager.resolveSession 必须完成真实凭证验证；此示例不能直接替换 Sa-Token 或其他同时维护外部身份的请求处理。它们应保留模块默认凭证约定，或通过完整自定义接入统一管理两侧身份。不要将客户端传入的 userId 直接写入上下文。
+这是替换整个请求身份恢复行为，不只是新增一个请求头。manager.resolveSession 必须完成真实凭证验证；此示例不能直接替换 Sa-Token、Spring Security 等同时维护外部身份的请求处理。它们应保留模块默认凭证约定，或通过完整自定义接入统一管理两侧身份。不要将客户端传入的 userId 直接写入上下文。
 
 框架负责自动注册和清理 SecurityContext，包括拒绝请求、异常、请求完成及异步切换。自定义实现若还维护其他请求状态，必须自行清理；基础设施异常正常传播，不能伪装成验证成功。
 
@@ -2316,7 +2247,7 @@ MVC 静态资源由框架统一放行，不调用自定义 LoginInterceptor 的 
 <a id="ai-security-extension-接入外部安全框架"></a>
 ### 接入外部安全框架
 
-已有 Sa-Token 的项目可直接用 [security-sa-token](#ai-security-sa-token)。其他认证体系（包括项目自己的 Spring Security、OAuth2 / SSO 等）只需引入公共 security，提供 ISecurityManager；如果已有请求身份恢复机制，再提供 LoginInterceptor 对接已验证身份。框架不内置 Spring Security 适配模块。不要同时引入多个登录模块。
+已有认证体系（包括 Sa-Token、Spring Security、OAuth2 / SSO 等）只需引入公共 security，提供 ISecurityManager；如果已有请求身份恢复机制，再提供 LoginInterceptor 对接已验证身份。框架不内置 Spring Security 适配模块。不要同时引入多个登录模块。
 
 业务侧继续使用 SecurityUtil、ISecurityManager 和 ApiLogin/ApiRole/ApiPerm，不依赖具体登录实现。需要实现的公开行为如下：
 
@@ -2348,7 +2279,7 @@ SecurityContext.set(session);
 LoginResult result = LoginResult.of(session);
 ```
 
-以上代码只用于已经完成认证的实现内部，不能包装成接收任意 userId 的公开登录接口。safeUser 不得携带密码、API Key 等凭证。authType 来自成功认证器的 name；已有外部身份没有可信来源时可以为 null，不猜测为 password。JWT/Sa-Token 凭证要求有效的认证来源，不能随意省略。
+以上代码只用于已经完成认证的实现内部，不能包装成接收任意 userId 的公开登录接口。safeUser 不得携带密码、API Key 等凭证。authType 来自成功认证器的 name；已有外部身份没有可信来源时可以为 null，不猜测为 password。JWT 凭证要求有效的认证来源，不能随意省略。
 
 resolveSession 验证失败可返回 null 或抛 LoginException；login 失败应抛异常，不返回 null 冒充成功。使用默认 Token 拦截器时，恢复结果中的 Token 必须与请求 Token 一致。
 
@@ -2357,123 +2288,6 @@ resolveSession 验证失败可返回 null 或抛 LoginException；login 失败�
 ---
 
 下一步：返回[接口安全主题目录](../security/README.md)按需选择相关专题。
-
----
-
-<a id="ai-security-sa-token"></a>
-<!-- source: doc/security/sa-token.md -->
-<a id="ai-security-sa-token-有状态-sa-token-登录"></a>
-## 有状态 Sa-Token 登录
-
-[文档首页](../README.md) / [接口安全](../security/README.md)
-
-使用统一登录 API；注销当前 Token 后，该 Token 不再有效。
-
-<a id="ai-security-sa-token-本页导航"></a>
-### 本页导航
-
-- [最小接入](#ai-security-sa-token-最小接入)
-- [登录与请求](#ai-security-sa-token-登录与请求)
-- [当前用户与注销](#ai-security-sa-token-当前用户与注销)
-- [会话管理和分布式](#ai-security-sa-token-会话管理和分布式)
-- [使用边界](#ai-security-sa-token-使用边界)
-
-<a id="ai-security-sa-token-最小接入"></a>
-### 最小接入
-
-引入 `com.yulinlin:security-sa-token:3.0`，不要同时引入其他登录模块。提供：
-
-- `UserStore`：按用户 ID 加载安全用户、角色和权限。
-- `LoginAuthenticator<T>`：验证对应登录参数；只提供业务实际需要的认证方式。
-
-完整 Bean 和 Controller 示例见[用户模型与安全管理器](#ai-security-user)。验证码、账号状态、密码及业务密钥规则由业务认证器校验。
-
-<a id="ai-security-sa-token-登录与请求"></a>
-### 登录与请求
-
-```java
-import com.yulinlin.security.auth.*;
-
-LoginResult result = SecurityUtil.login(
-        new PasswordLogin(username, password, "web"));
-
-String token = result.token();
-String authType = result.authType();
-IUserDetails user = result.user();
-```
-
-其他登录方式使用相同入口，按场景选择，不需要连续调用：
-
-```java
-SecurityUtil.login(new ApiKeyLogin(apiKey, "server"));
-
-// 仅供服务端已经完成可信身份验证的业务使用
-SecurityUtil.login(new UserIdLogin(verifiedUserId, "web"));
-```
-
-登录接口返回 `R<LoginResult>`，客户端保存 Token；统一登录入口不会额外替客户端写登录 Cookie。
-
-采用 Bearer 调用时，后续请求只携带这一份凭证：
-
-```http
-POST /video/list
-Authorization: Bearer <token>
-Content-Type: application/json
-
-{}
-```
-
-已有项目使用其他凭证头或 Cookie 时应统一客户端约定，不要同时携带多份身份凭证。普通接入保留模块默认处理即可；需要完全自定义请求认证时，按[公开扩展协议](#ai-security-extension-接入外部安全框架)完整接入，不能直接套用仅设置框架上下文的 JWT 拦截器示例。
-
-原生凭证读取规则优先；未携带原生凭证时，兼容 `yulinlin.security.auth` 指定的备用请求头，默认 `Authorization: Bearer <token>`。原生凭证存在但无效时不尝试备用身份，公开接口按匿名处理、受保护接口拒绝访问。修改原生头名称仍使用 `sa-token.token-name`，见[配置案例](#ai-security-native-config-sa-token-header-login)。
-
-每次统一登录返回独立 Token，authType 取成功认证器的 name。旧凭证缺少必要认证信息时需要重新登录；不要假设绕过统一入口产生的凭证可以直接接入。
-
-<a id="ai-security-sa-token-当前用户与注销"></a>
-### 当前用户与注销
-
-```java
-IUserDetails user = SecurityUtil.requireUser();
-String userId = SecurityUtil.getUserId();
-String authType = SecurityUtil.getAuthType();
-
-boolean permitted = SecurityUtil.hasPermission("video:edit");
-SecurityUtil.refresh(); // 刷新用户资料，不切换账号
-
-SecurityUtil.logout();  // 注销当前 Token
-```
-
-也可通过 `SecurityContext` 读取当前身份，使用 `@ApiLogin`、`@ApiRole`、`@ApiPerm` 声明权限。不要把第三方登录 API 混入普通业务代码。
-
-客户端在注销成功后删除本地 Token。请求结束自动清理当前上下文，但不会注销登录；`SecurityContext.clear()` 也不等于注销。
-
-<a id="ai-security-sa-token-会话管理和分布式"></a>
-### 会话管理和分布式
-
-默认提供 `SaTokenLoginSessionManager`，无需配置 `yulinlin.security.session.enabled=true`；数量上限默认 `-1`，不限登录会话数。业务使用[统一查询、计数和踢人接口](#ai-security-user-session-management)，支持全局分页及按 deviceType 过滤、踢人。设置 `yulinlin.security.session.enabled=false` 可关闭统一管理与上限适配，保留原生登录。
-
-管理操作直接读取原生 Account-Session 和 Terminal，过滤失效 Token，不创建第二套登录记录，也不会因为管理查询而续期。默认用户名不可得时返回 null。
-
-统一 `max-sessions` 下发到原生 `max-login-count`，统一入口和正常原生登录共用限制；显式配置冲突的 `sa-token.max-login-count` 或关闭 `is-concurrent` 会报错。不要在单次原生登录参数或运行时重新覆盖统一策略。
-
-原生 YAML 和 Java 扩展点继续保留，完整例子见[原生配置与统一策略](#ai-security-native-config-sa-token-header-login)。启动时还会检查最终 `SaTokenConfig` / `StpLogic`：自定义配置必须显式设置与统一上限相同的 `maxLoginCount`，不会把业务配置当作默认值覆盖。统一登录始终要求 `is-share=false`，显式共享配置会报错，不会静默覆盖；关闭会话管理不改变独立 Token 的登录契约。
-
-分布式使用 Sa-Token 官方 `sa-token-redis-template` 等插件，版本与项目 Sa-Token 保持一致。配置原生 Redis 连接与命名空间即可，上层统一接口不变，不需要自定义管理器，也不需要本框架的新 Redis 模块。Boot 3 使用 `spring.data.redis.*`；当前 Sa-Token 1.46 的相关 Redis 插件要求 Redis 6.0+，具体以[官方插件说明](https://sa-token.com/up/integ-redis.html)为准。
-
-<a id="ai-security-sa-token-使用边界"></a>
-### 使用边界
-
-- 默认登录记录保存在内存，应用重启后需要重新登录；重启恢复和多实例登录需要项目配置持久化、共享登录状态。
-- 引入 ORM 的 cache-redis 模块，不等于登录状态已经持久化。
-- `UserStore` 应拒绝不存在、禁用或不允许继续访问的用户。加载失败不能返回旧用户兜底。
-- 修改密码、停用业务密钥不会自动注销已经建立的登录，不要把这类操作等同于注销全部设备。
-- 会话管理默认开启、数量默认不限；可显式关闭，不会自动暴露管理员 HTTP 接口。
-- 用户身份不自动传递到新线程，异步任务显式传入必要的业务信息。
-- 复杂登录策略通过[公开扩展接口](#ai-security-extension)接入，普通业务继续调用同一套 API。
-
----
-
-下一步：[登录上下文](#ai-security-context)、[权限注解](#ai-security-authorization)。
 
 ---
 
@@ -2564,7 +2378,7 @@ token: 用户的Token
 适用范围：
 
 - `security-jwt` 和使用默认 Token 拦截器的自定义安全管理器直接使用这组配置。
-- `security-sa-token` 优先使用 `sa-token.*` 配置的凭证；没有原生凭证时才读取上述备用请求头。原生凭证无效时不尝试另一份身份。通常只维护原生约定，见[配置案例](#ai-security-native-config-sa-token-header-login)。
+- 自定义 `LoginInterceptor` 或接入的外部框架可以有自己的凭证约定；原生凭证无效时不应再尝试另一份身份。
 - 自定义 `LoginInterceptor` Bean 仍优先，由其决定如何读取凭证；代码中写死的请求头不会被 YAML 自动替换。只需要改请求头时，可移除自定义拦截器，使用默认实现与这组配置。
 
 <a id="ai-security-context-公开接口的可选登录"></a>

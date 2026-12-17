@@ -4,7 +4,7 @@
 
 先确定需要引入的模块；业务不依赖 admin 示例模块。
 
-**环境要求**：JDK 25+，Spring Boot 3.5.x（建议 3.5.5 以上）。业务用哪个 3.5.x 补丁版本都可以，Spring、Jackson 等依赖版本以业务项目自己的 Boot 为准，不需要为了引入框架改 Boot 版本。暂不支持 Spring Boot 4（Jackson 3、Spring 7），后续以框架 4.0 版本单独支持。
+**环境要求**：JDK 25+，Spring Boot 3.5.x（建议 3.5.5 以上）。业务用哪个 3.5.x 补丁版本都可以，Spring、Jackson 等依赖版本以业务项目自己的 Boot 为准，不需要为了引入框架改 Boot 版本。暂不支持 Spring Boot 4（Jackson 3、Spring 7），将在后续 4.x 版本支持。
 
 ## 本页导航
 
@@ -14,7 +14,7 @@
 
 | 使用场景 | 依赖 |
 | --- | --- |
-| Spring Boot 和 MySQL ORM | `com.yulinlin:starter:3.0` + `com.yulinlin:mysql:3.0` |
+| Spring Boot 和 MySQL ORM | `com.yulinlin:starter:4.0` + `com.yulinlin:mysql:4.0` |
 | Spring Boot 和 SQLite ORM | starter + sqlite |
 | Spring Boot 和 H2 本地 ORM | starter + h2 |
 | Spring Boot 和 PostgreSQL ORM | postgresql；需要便利模型门面时再加 common 或 starter |
@@ -22,7 +22,7 @@
 | HTTP 工具 | core，starter 已传递引入 |
 | 反射、深克隆、JSON | lang |
 | JSON 接口请求/响应加密、限流、权限协议 | security；Web 能力需要 Spring MVC，独立于 ORM 数据库模块 |
-| 用户登录与请求身份恢复 | security-jwt（无状态）或 security-sa-token（有状态）二选一，自动依赖 security；业务提供 UserStore，见[安全选型与扩展](../security/modules.md#jwt-与-sa-token-如何选择) |
+| 用户登录与请求身份恢复 | security-jwt（无状态），自动依赖 security；业务提供 UserStore。有状态登录自定义 ISecurityManager，见[安全选型与扩展](../security/modules.md#jwt-与有状态登录) |
 | 慢数据库操作与内置管理页面 | monitor；依赖公共 JDBC 执行入口和 Spring MVC |
 | 外部 AI 调用业务工具（`@McpTool`）、令牌管理 | mcp-spring-boot-starter + mcp-store-orm；复用 security 和 starter，本身不带工具，见 [MCP 接入](../mcp/integration.md) |
 | 外部 AI 运维服务器（命令、sh 脚本、进程、服务器信息） | 再加 mcp-tools-ops；引入后仍需打开 `yulinlin.mcp.tools.ops.command.enabled` 等开关，见 [AI 运维](../mcp/ops.md) |

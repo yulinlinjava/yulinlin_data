@@ -17,8 +17,8 @@
 
 ## 前提
 
-- JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上）、框架 3.0。暂不支持 Boot 4。
-- yulinlin 全家桶场景：应用已经选好登录模块（JWT 或 Sa-Token，或自定义 `ISecurityManager`），并接入了至少一个 ORM 数据源。见[安全模块选型](../security/modules.md)。
+- JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上）、框架 4.0。暂不支持 Boot 4。
+- yulinlin 全家桶场景：应用已经选好登录模块（security-jwt，或自定义 `ISecurityManager`），并接入了至少一个 ORM 数据源。见[安全模块选型](../security/modules.md)。
 - 不用 yulinlin 的 security 或 ORM 时也能接入，需要自己提供几个 Bean，见[不使用全家桶](#不使用全家桶)。
 
 ## 1. 引入依赖
@@ -27,13 +27,13 @@
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>mcp-spring-boot-starter</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
 </dependency>
 <!-- 默认存储：令牌、全局开关、幂等记录、任务写入 ORM 数据源 -->
 <dependency>
     <groupId>com.yulinlin</groupId>
     <artifactId>mcp-store-orm</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
 </dependency>
 ```
 
@@ -172,7 +172,7 @@ Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 ## 接入检查清单
 
-- [ ] 依赖版本与应用一致（3.0）；使用默认存储时引入了 `mcp-store-orm`
+- [ ] 依赖版本与应用一致（4.0）；使用默认存储时引入了 `mcp-store-orm`
 - [ ] 配置了 `enabled`、稳定的 `application-id`；多副本时每个副本 `instance-id` 不同；多数据源时配置了 `store.group`
 - [ ] 账号授予了 `mcp:use`、需要的工具权限（`mcp:tool:...:invoke`）；管理员授予了 `mcp:manage`
 - [ ] 只放行了 `/mcp`，`/api/mcp/**` 仍然需要登录和 CSRF

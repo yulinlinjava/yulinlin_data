@@ -16,7 +16,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 ## 通用
 
-- 环境：JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上），制品 3.0；暂不支持 Spring Boot 4。
+- 环境：JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上），制品 4.0；暂不支持 Spring Boot 4。
 - 本框架**不是** MyBatis-Plus、JPA 或 Spring Data，不能套用它们的接口和注解。
 - **必须**只使用源码或小专题中确认过的包名、方法签名和配置项；**禁止**按名称猜测发明 API。
 - 生成代码前先确认：表结构、实体基类、主键/where 条件、会话 group、事务边界、目标数据库。
@@ -38,13 +38,13 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 ## 登录与用户
 
-- JWT（无状态）与 Sa-Token（有状态）**只能选一个**；已有 Spring 认证体系需要先完成接入，不能假设引入模块就支持统一登录。
+- 内置登录实现只有 JWT（无状态）；有状态会话、Sa-Token、Spring Security 等**必须**自定义 `ISecurityManager` 接入，不能假设引入模块就支持统一登录。
 - 登录统一调用 `login(LoginRequest)`，内置 `PasswordLogin`、`ApiKeyLogin`、`UserIdLogin`，设备省略时为 `default`；也可以自定义参数类。
 - 每种参数类对应一个 `LoginAuthenticator<T>` Bean：`requestType` 精确匹配，`name` 作为 authType。名称或类型重复会启动失败，未注册的类型直接拒绝，不降级。
 - `LoginAuthenticator.authenticate` 校验凭证和账号状态；`UserStore.load` 按稳定 userId 加载用户。两者可以由同一个 Bean 实现。
 - **禁止**认证器递归调用登录入口；**禁止**把密码、API Key 放进用户 DTO。
 - `UserIdLogin` 只供上游已验证身份的服务端使用，**禁止**开放成“传任意用户 ID 即可登录”的接口。
-- JWT 注销不会撤销已签发的 Token；JWT 必须签名携带 deviceType 和 authType。Sa-Token 注销会使当前凭证失效，重启后保留登录需要配置持久化。
+- JWT 注销不会撤销已签发的 Token；JWT 必须签名携带 deviceType 和 authType。需要注销即失效时自定义有状态实现。
 - 外部身份没有可信来源时 authType 为 null，不要猜测；会话登录可以没有可返回的 Token。
 - 只选一个登录模块；自定义 `LoginInterceptor` Bean 会自动替换默认拦截器，没有启用开关。
 

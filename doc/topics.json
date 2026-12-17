@@ -245,10 +245,6 @@
         "title": "自定义安全实现与拦截器"
       },
       {
-        "file": "security/sa-token.md",
-        "title": "有状态 Sa-Token 登录"
-      },
-      {
         "file": "security/context.md",
         "title": "登录上下文生命周期"
       },
@@ -444,7 +440,7 @@
         "title": "维护检查清单"
       },
       {
-        "file": "mcp/design-v2.md",
+        "file": "internal/mcp-design-v2.md",
         "title": "MCP v2 架构设计"
       }
     ]

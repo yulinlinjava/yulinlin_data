@@ -20,7 +20,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Role;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -31,18 +30,6 @@ import java.util.function.Supplier;
 @AutoConfiguration(after = AopAutoConfiguration.class)
 @EnableConfigurationProperties({SessionManagementProperties.class, LoginGuardProperties.class})
 public class SecurityAuthAutoConfiguration {
-
-    @Bean
-    public static BeanFactoryPostProcessor exclusiveSecurityImplementations() {
-        return factory -> {
-            var providers = java.util.Set.of("com.yulinlin.security.jwt.JwtAutoConfiguration",
-                    "com.yulinlin.security.satoken.SaTokenAutoConfiguration");
-            long count = java.util.Arrays.stream(factory.getBeanDefinitionNames())
-                    .map(name -> factory.getBeanDefinition(name).getBeanClassName())
-                    .filter(name -> name != null && providers.contains(name)).count();
-            if (count > 1) throw new IllegalStateException("security-jwt、security-sa-token 只能启用一个，不能使用 @Primary 混用");
-        };
-    }
 
     /** 默认单机内存的登录防爆破；yulinlin.security.login-guard.enabled=false 时不限制。 */
     @Bean

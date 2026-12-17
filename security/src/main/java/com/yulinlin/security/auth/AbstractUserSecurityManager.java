@@ -2,7 +2,7 @@ package com.yulinlin.security.auth;
 
 import java.util.Objects;
 
-/** JWT / Sa-Token 共用凭证分发、业务认证、用户加载与请求快照刷新，具体实现负责签发或存储。 */
+/** 内置 JWT 及自定义实现共用凭证分发、业务认证、用户加载与请求快照刷新，具体实现负责签发或存储。 */
 public abstract class AbstractUserSecurityManager implements ISecurityManager {
     private final UserStore users;
     private final LoginAuthenticatorRegistry authenticators;

@@ -18,6 +18,7 @@
 | [Session 日志与监控监听](logging.md) | Session 直接打印日志，保留执行监听扩展点。 |
 | [事务上下文与 JDBC 资源](transactions.md) | 统一上下文、代理修改、提交回调和连接释放。 |
 | [维护检查清单](checklist.md) | 修改框架的检查项及日志命名迁移。 |
+| [MCP v2 架构设计](mcp-design-v2.md) | MCP 模块划分、请求管线、权限模型与实施阶段。 |
 
 ## 建议顺序
 

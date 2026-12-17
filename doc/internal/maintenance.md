@@ -36,7 +36,7 @@
 | 方言、日期编码、聚合、索引提示 | `mysql`、`postgresql`、`h2` |
 | 查询缓存与行级失效 | `cache-core`、`cache-caffeine`、`cache-ehcache`、`cache-redis`（需要 Redis） |
 | ES 查询边界与原生命令 | `elasticsearch` |
-| MCP 协议、令牌、工具 | `mcp-api`、`mcp-server`、`mcp-auth`、`mcp-store-orm`、`mcp-spring-boot-starter`、`mcp-tools-data`、`mcp-tools-script`、`mcp-tools-ops`（设计见 [design-v2](../mcp/design-v2.md)） |
+| MCP 协议、令牌、工具 | `mcp-api`、`mcp-server`、`mcp-auth`、`mcp-store-orm`、`mcp-spring-boot-starter`、`mcp-tools-data`、`mcp-tools-script`、`mcp-tools-ops`（设计见 [MCP v2 架构设计](mcp-design-v2.md)） |
 | 限流、IP、登录防爆破 | `security` |
 | 真实 PostgreSQL | `postgresql` 中的 `*IntegrationTest`，需显式提供测试库 URL，默认跳过 |
 

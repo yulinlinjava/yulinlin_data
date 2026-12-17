@@ -29,9 +29,8 @@
         <module>security</module>
         <module>security-risk</module>
         <module>security-jwt</module>
-        <module>security-sa-token</module>
         <module>monitor</module>
-        <!-- MCP（doc/mcp/design-v2.md） -->
+        <!-- MCP（doc/internal/mcp-design-v2.md） -->
         <module>mcp-api</module>
         <module>mcp-server</module>
         <module>mcp-auth</module>
@@ -44,7 +43,7 @@
 
     <groupId>com.yulinlin</groupId>
     <artifactId>data</artifactId>
-    <version>3.0</version>
+    <version>4.0</version>
     <name>data</name>
 
     <parent>

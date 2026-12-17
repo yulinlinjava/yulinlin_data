@@ -27,7 +27,8 @@
         <module>h2</module>
         <module>postgresql</module>
         <module>security</module>
-        <module>security-risk</module>
+        <!-- security-risk 冻结待重新设计，暂不参与 4.0 构建；代码保留不动 -->
+        <!-- <module>security-risk</module> -->
         <module>security-jwt</module>
         <module>monitor</module>
         <!-- MCP（doc/internal/mcp-design-v2.md） -->

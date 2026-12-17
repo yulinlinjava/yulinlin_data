@@ -1,10 +1,10 @@
 package com.yulinlin.data.cache.ehcache;
 
 import tools.jackson.databind.ObjectMapper;
-import com.yulinlin.data.core.cache.CacheKey;
-import com.yulinlin.data.core.cache.CacheNamespace;
-import com.yulinlin.data.core.cache.CachePartition;
-import com.yulinlin.data.core.cache.QueryCacheProperties;
+import com.yulinlin.data.cache.CacheKey;
+import com.yulinlin.data.cache.CacheNamespace;
+import com.yulinlin.data.cache.CachePartition;
+import com.yulinlin.data.cache.QueryCacheProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

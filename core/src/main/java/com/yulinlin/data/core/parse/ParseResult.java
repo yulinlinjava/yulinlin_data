@@ -1,6 +1,6 @@
 package com.yulinlin.data.core.parse;
 
-import com.yulinlin.data.core.cache.CacheKey;
+import com.yulinlin.data.cache.CacheKey;
 
 public class ParseResult {
 

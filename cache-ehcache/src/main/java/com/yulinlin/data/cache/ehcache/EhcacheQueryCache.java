@@ -1,16 +1,16 @@
 package com.yulinlin.data.cache.ehcache;
 
 import tools.jackson.databind.ObjectMapper;
-import com.yulinlin.data.core.cache.CacheKey;
-import com.yulinlin.data.core.cache.CacheLookup;
-import com.yulinlin.data.core.cache.CacheNamespace;
-import com.yulinlin.data.core.cache.CachePartition;
-import com.yulinlin.data.core.cache.CacheRowChange;
-import com.yulinlin.data.core.cache.PartitionIndex;
-import com.yulinlin.data.core.cache.RowScope;
-import com.yulinlin.data.core.cache.CacheValueType;
-import com.yulinlin.data.core.cache.QueryCache;
-import com.yulinlin.data.core.cache.QueryCacheProperties;
+import com.yulinlin.data.cache.CacheKey;
+import com.yulinlin.data.cache.CacheLookup;
+import com.yulinlin.data.cache.CacheNamespace;
+import com.yulinlin.data.cache.CachePartition;
+import com.yulinlin.data.cache.CacheRowChange;
+import com.yulinlin.data.cache.PartitionIndex;
+import com.yulinlin.data.cache.RowScope;
+import com.yulinlin.data.cache.CacheValueType;
+import com.yulinlin.data.cache.QueryCache;
+import com.yulinlin.data.cache.QueryCacheProperties;
 import org.ehcache.Cache;
 import org.ehcache.PersistentCacheManager;
 import org.ehcache.config.builders.CacheConfigurationBuilder;

@@ -3,7 +3,7 @@ package com.yulinlin.mcp.tools.data;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
-import com.yulinlin.data.core.cache.CacheRegistry;
+import com.yulinlin.data.cache.CacheRegistry;
 import com.yulinlin.data.core.node.CommandNode;
 import com.yulinlin.data.core.parse.ParseType;
 import com.yulinlin.data.core.request.ExecuteRequest;

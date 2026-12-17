@@ -2,7 +2,7 @@ package com.yulinlin.data.core.request;
 
 import com.yulinlin.data.core.anno.JoinCluster;
 import com.yulinlin.data.core.cache.CacheMode;
-import com.yulinlin.data.core.cache.QueryCacheProperties;
+import com.yulinlin.data.cache.QueryCacheProperties;
 import com.yulinlin.data.core.session.RequestType;
 
 import java.time.Duration;

@@ -114,7 +114,7 @@ class QueryIndexHintTest {
         assertNotEquals(hinted, key(request, ParseType.count));
     }
 
-    private com.yulinlin.data.core.cache.CacheKey key(QueryRequest<?> request, ParseType type) {
+    private com.yulinlin.data.cache.CacheKey key(QueryRequest<?> request, ParseType type) {
         return OrmCacheKeyFactory.query("h2", null, getClass(), Map.class, Map.class,
                 type, request.getWrapper(), request.getIndexHint());
     }

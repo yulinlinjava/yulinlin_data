@@ -1,4 +1,4 @@
-package com.yulinlin.data.core.cache;
+package com.yulinlin.data.cache;
 
 /** Distinguishes a cached null from a cache miss. */
 public record CacheLookup(boolean hit, Object value) {

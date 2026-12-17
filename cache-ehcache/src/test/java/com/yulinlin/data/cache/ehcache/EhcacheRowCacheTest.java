@@ -1,9 +1,9 @@
 package com.yulinlin.data.cache.ehcache;
 
 import tools.jackson.databind.ObjectMapper;
-import com.yulinlin.data.core.cache.QueryCache;
-import com.yulinlin.data.core.cache.QueryCacheProperties;
-import com.yulinlin.data.core.cache.RowCacheContract;
+import com.yulinlin.data.cache.QueryCache;
+import com.yulinlin.data.cache.QueryCacheProperties;
+import com.yulinlin.data.cache.RowCacheContract;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;

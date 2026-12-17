@@ -1,4 +1,4 @@
-package com.yulinlin.data.core.cache;
+package com.yulinlin.data.cache;
 
 /**
  * 分区查询的作用域：缓存 Key 加上回源前取得的登记凭据。

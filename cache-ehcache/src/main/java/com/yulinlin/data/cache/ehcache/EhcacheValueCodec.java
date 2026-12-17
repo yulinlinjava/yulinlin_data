@@ -12,7 +12,7 @@ import com.esotericsoftware.kryo.kryo5.Kryo;
 import com.esotericsoftware.kryo.kryo5.io.Input;
 import com.esotericsoftware.kryo.kryo5.io.Output;
 import com.esotericsoftware.kryo.kryo5.util.Pool;
-import com.yulinlin.data.core.cache.CacheValueType;
+import com.yulinlin.data.cache.CacheValueType;
 
 import java.lang.reflect.Type;
 import java.nio.ByteBuffer;

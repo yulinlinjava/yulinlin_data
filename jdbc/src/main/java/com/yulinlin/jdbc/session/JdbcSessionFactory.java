@@ -1,8 +1,8 @@
 package com.yulinlin.jdbc.session;
 
-import com.yulinlin.data.core.cache.NoOpQueryCache;
-import com.yulinlin.data.core.cache.QueryCache;
-import com.yulinlin.data.core.cache.CacheRegistry;
+import com.yulinlin.data.cache.NoOpQueryCache;
+import com.yulinlin.data.cache.QueryCache;
+import com.yulinlin.data.cache.CacheRegistry;
 import com.yulinlin.data.core.coder.ICoderManager;
 import com.yulinlin.data.core.session.SessionExecutionListener;
 import com.yulinlin.data.core.parse.IParseManager;

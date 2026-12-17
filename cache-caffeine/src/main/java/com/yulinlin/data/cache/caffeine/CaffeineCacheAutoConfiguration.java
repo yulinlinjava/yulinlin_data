@@ -1,6 +1,6 @@
 package com.yulinlin.data.cache.caffeine;
 
-import com.yulinlin.data.core.cache.QueryCacheProperties;
+import com.yulinlin.data.cache.QueryCacheProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;

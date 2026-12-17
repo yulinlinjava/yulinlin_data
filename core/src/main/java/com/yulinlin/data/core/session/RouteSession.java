@@ -2,8 +2,8 @@ package com.yulinlin.data.core.session;
 
 import com.yulinlin.data.core.anno.JoinCluster;
 import com.yulinlin.data.core.anno.JoinSession;
-import com.yulinlin.data.core.cache.NoOpQueryCache;
-import com.yulinlin.data.core.cache.QueryCache;
+import com.yulinlin.data.cache.NoOpQueryCache;
+import com.yulinlin.data.cache.QueryCache;
 import com.yulinlin.data.core.exception.NoticeException;
 import com.yulinlin.data.core.filter.IFilterManager;
 import com.yulinlin.data.core.proxy.EntityProxyService;

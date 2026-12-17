@@ -1,4 +1,4 @@
-package com.yulinlin.data.core.cache;
+package com.yulinlin.data.cache;
 
 import java.util.Map;
 import java.util.Set;

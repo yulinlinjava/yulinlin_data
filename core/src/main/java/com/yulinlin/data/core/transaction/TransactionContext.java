@@ -1,9 +1,9 @@
 package com.yulinlin.data.core.transaction;
 
-import com.yulinlin.data.core.cache.CacheNamespace;
-import com.yulinlin.data.core.cache.CachePartition;
-import com.yulinlin.data.core.cache.CacheRowChange;
-import com.yulinlin.data.core.cache.QueryCache;
+import com.yulinlin.data.cache.CacheNamespace;
+import com.yulinlin.data.cache.CachePartition;
+import com.yulinlin.data.cache.CacheRowChange;
+import com.yulinlin.data.cache.QueryCache;
 import com.yulinlin.data.core.proxy.EntityProxyFactory.ProxyChanges;
 import com.yulinlin.data.core.session.EntitySession;
 import com.yulinlin.data.core.session.RouteSession;

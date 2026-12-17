@@ -1,9 +1,9 @@
 package com.yulinlin.data.cache.redis;
 
 import tools.jackson.databind.ObjectMapper;
-import com.yulinlin.data.core.cache.QueryCache;
-import com.yulinlin.data.core.cache.QueryCacheProperties;
-import com.yulinlin.data.core.cache.RowCacheContract;
+import com.yulinlin.data.cache.QueryCache;
+import com.yulinlin.data.cache.QueryCacheProperties;
+import com.yulinlin.data.cache.RowCacheContract;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;

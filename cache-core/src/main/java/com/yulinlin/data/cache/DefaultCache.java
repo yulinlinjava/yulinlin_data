@@ -1,4 +1,4 @@
-package com.yulinlin.data.core.cache;
+package com.yulinlin.data.cache;
 
 import tools.jackson.core.type.TypeReference;
 import com.yulinlin.data.lang.util.SegmentLock;

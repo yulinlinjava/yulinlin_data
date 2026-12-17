@@ -1,5 +1,9 @@
 package com.yulinlin.data.core.cache;
 
+import com.yulinlin.data.cache.CacheNamespace;
+import com.yulinlin.data.cache.CachePartition;
+import com.yulinlin.data.cache.CacheRowChange;
+
 import com.yulinlin.data.core.node.ICondition;
 import com.yulinlin.data.core.node.INode;
 import com.yulinlin.data.core.node.atomic.AtomicValue;

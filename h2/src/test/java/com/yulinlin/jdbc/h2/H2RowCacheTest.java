@@ -8,7 +8,7 @@ import com.yulinlin.data.cache.caffeine.CaffeineCacheProperties;
 import com.yulinlin.data.cache.caffeine.CaffeineQueryCache;
 import com.yulinlin.data.core.anno.JoinMeta;
 import com.yulinlin.data.core.anno.JoinTable;
-import com.yulinlin.data.core.cache.QueryCacheProperties;
+import com.yulinlin.data.cache.QueryCacheProperties;
 import com.yulinlin.data.core.coder.IDataBuffer;
 import com.yulinlin.data.core.loadbalan.RandomLoadBalance;
 import com.yulinlin.data.core.parse.ParseResult;

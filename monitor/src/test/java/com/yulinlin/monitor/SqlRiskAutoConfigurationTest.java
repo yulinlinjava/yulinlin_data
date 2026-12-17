@@ -1,6 +1,6 @@
 package com.yulinlin.monitor;
 
-import com.yulinlin.data.core.cache.CacheRegistry;
+import com.yulinlin.data.cache.CacheRegistry;
 import com.yulinlin.data.core.proxy.EntityProxyService;
 import com.yulinlin.jdbc.mysql.MysqlSession;
 import com.yulinlin.jdbc.session.JdbcSession;

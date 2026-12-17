@@ -1,5 +1,7 @@
 package com.yulinlin.data.core.cache;
 
+import com.yulinlin.data.cache.CacheNamespace;
+
 import com.yulinlin.data.core.anno.JoinTable;
 import com.yulinlin.data.core.anno.JoinTableList;
 import com.yulinlin.data.core.node.INode;

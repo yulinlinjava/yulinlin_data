@@ -1,10 +1,10 @@
 package com.yulinlin.data.core.session;
 
-import com.yulinlin.data.core.cache.CacheNamespace;
+import com.yulinlin.data.cache.CacheNamespace;
 import com.yulinlin.data.core.cache.CacheNamespaceResolver;
 import com.yulinlin.data.core.cache.CachePartitionResolver;
-import com.yulinlin.data.core.cache.CacheRowChange;
-import com.yulinlin.data.core.cache.QueryCache;
+import com.yulinlin.data.cache.CacheRowChange;
+import com.yulinlin.data.cache.QueryCache;
 import com.yulinlin.data.core.request.ExecuteRequest;
 import com.yulinlin.data.core.transaction.TransactionContext;
 import com.yulinlin.data.core.transaction.TransactionContext.CacheInvalidation;

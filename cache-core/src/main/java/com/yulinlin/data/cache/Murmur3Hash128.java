@@ -1,4 +1,4 @@
-package com.yulinlin.data.core.cache;
+package com.yulinlin.data.cache;
 
 /** Incremental MurmurHash3 x64 128-bit implementation with a fixed seed. */
 final class Murmur3Hash128 {

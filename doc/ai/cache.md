@@ -681,7 +681,7 @@ List<SysUser> refreshed = ModelSelectWrapper.newInstance("mysql", SysUser.class)
 <a id="ai-cache-client-业务缓存cacheclient-管理cache-操作"></a>
 ### 业务缓存：CacheClient 管理，Cache 操作
 
-框架始终暴露一个可注入的 `CacheClient` Bean，仅负责选择、查看缓存。通过它获取 `Cache` 对象后进行业务数据读写。两个接口位于 `com.yulinlin.data.core.cache`，不要与 Spring 的同名 Cache 接口混用。业务缓存与 ORM 使用独立的 Key 和版本域，数据库写操作不会误删验证码、接口结果等业务缓存。
+框架始终暴露一个可注入的 `CacheClient` Bean，仅负责选择、查看缓存。通过它获取 `Cache` 对象后进行业务数据读写。两个接口位于 `com.yulinlin.data.cache`（cache-core 模块），不要与 Spring 的同名 Cache 接口混用。业务缓存与 ORM 使用独立的 Key 和版本域，数据库写操作不会误删验证码、接口结果等业务缓存。
 
 ```java
 @Resource

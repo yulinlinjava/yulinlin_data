@@ -1,7 +1,7 @@
 package com.yulinlin.data.cache.redis;
 
 import tools.jackson.databind.ObjectMapper;
-import com.yulinlin.data.core.cache.QueryCacheProperties;
+import com.yulinlin.data.cache.QueryCacheProperties;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;

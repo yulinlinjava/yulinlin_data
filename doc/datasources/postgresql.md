@@ -22,7 +22,7 @@
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>postgresql</artifactId>
+    <artifactId>yulinlin-postgresql</artifactId>
     <version>4.0</version>
 </dependency>
 ```

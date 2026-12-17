@@ -142,7 +142,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 | 使用场景 | 依赖 |
 | --- | --- |
-| Spring Boot 和 MySQL ORM | `com.yulinlin:starter:4.0` + `com.yulinlin:mysql:4.0` |
+| Spring Boot 和 MySQL ORM | `com.yulinlin:yulinlin-starter:4.0` + `com.yulinlin:yulinlin-mysql:4.0` |
 | Spring Boot 和 SQLite ORM | starter + sqlite |
 | Spring Boot 和 H2 本地 ORM | starter + h2 |
 | Spring Boot 和 PostgreSQL ORM | postgresql；需要便利模型门面时再加 common 或 starter |
@@ -200,12 +200,12 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>starter</artifactId>
+    <artifactId>yulinlin-starter</artifactId>
     <version>4.0</version>
 </dependency>
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mysql</artifactId>
+    <artifactId>yulinlin-mysql</artifactId>
     <version>4.0</version>
 </dependency>
 ```
@@ -317,12 +317,12 @@ MySQL 模块由数据库优化器自动选择索引。统一查询 API 的 `.use
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>starter</artifactId>
+    <artifactId>yulinlin-starter</artifactId>
     <version>4.0</version>
 </dependency>
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>sqlite</artifactId>
+    <artifactId>yulinlin-sqlite</artifactId>
     <version>4.0</version>
 </dependency>
 ```
@@ -626,12 +626,12 @@ H2 适合纯 Java 的本地文件存储，不需要数据库服务器或本机�
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>starter</artifactId>
+    <artifactId>yulinlin-starter</artifactId>
     <version>4.0</version>
 </dependency>
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>h2</artifactId>
+    <artifactId>yulinlin-h2</artifactId>
     <version>4.0</version>
 </dependency>
 ```
@@ -866,7 +866,7 @@ H2 的 `USE INDEX` 限制候选索引，**不是保证一定使用索引，也�
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>postgresql</artifactId>
+    <artifactId>yulinlin-postgresql</artifactId>
     <version>4.0</version>
 </dependency>
 ```

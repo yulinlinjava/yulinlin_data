@@ -5,11 +5,11 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.yulinlin</groupId>
-        <artifactId>data</artifactId>
+        <artifactId>yulinlin-data</artifactId>
         <version>4.0</version>
     </parent>
 
-    <artifactId>security</artifactId>
+    <artifactId>yulinlin-security</artifactId>
 
     <dependencies>
         <dependency>
@@ -19,7 +19,7 @@
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>lang</artifactId>
+            <artifactId>yulinlin-lang</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

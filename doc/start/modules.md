@@ -9,12 +9,46 @@
 ## 本页导航
 
 - [模块选择](#模块选择)
+- [统一版本（BOM）](#统一版本bom)
+
+## 统一版本（BOM）
+
+4.0 起所有模块的 artifactId 统一带 `yulinlin-` 前缀（如 `yulinlin-starter`、`yulinlin-mysql`），groupId 仍为 `com.yulinlin`。下文表格中的简称（starter、mysql 等）都指对应的 `yulinlin-*` 坐标。
+
+引入多个模块时，先导入 BOM，各模块就不用再写版本：
+
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>com.yulinlin</groupId>
+            <artifactId>yulinlin-bom</artifactId>
+            <version>4.0</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+
+<dependencies>
+    <dependency>
+        <groupId>com.yulinlin</groupId>
+        <artifactId>yulinlin-starter</artifactId>
+    </dependency>
+    <dependency>
+        <groupId>com.yulinlin</groupId>
+        <artifactId>yulinlin-mysql</artifactId>
+    </dependency>
+</dependencies>
+```
+
+BOM 只锁定框架自身模块的版本，不导入 Spring Boot 的依赖管理，业务项目的 Boot 版本不受影响。从 3.x 升级时，把原来的 `starter`、`mysql` 等 artifactId 改成 `yulinlin-starter`、`yulinlin-mysql`。
 
 ## 模块选择
 
 | 使用场景 | 依赖 |
 | --- | --- |
-| Spring Boot 和 MySQL ORM | `com.yulinlin:starter:4.0` + `com.yulinlin:mysql:4.0` |
+| Spring Boot 和 MySQL ORM | `com.yulinlin:yulinlin-starter:4.0` + `com.yulinlin:yulinlin-mysql:4.0` |
 | Spring Boot 和 SQLite ORM | starter + sqlite |
 | Spring Boot 和 H2 本地 ORM | starter + h2 |
 | Spring Boot 和 PostgreSQL ORM | postgresql；需要便利模型门面时再加 common 或 starter |

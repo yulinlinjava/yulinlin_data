@@ -4,6 +4,7 @@
     <modelVersion>4.0.0</modelVersion>
     <packaging>pom</packaging>
     <modules>
+        <module>bom</module>
         <module>cache-core</module>
         <module>core</module>
         <module>http-client</module>
@@ -45,7 +46,7 @@
 </modules>
 
     <groupId>com.yulinlin</groupId>
-    <artifactId>data</artifactId>
+    <artifactId>yulinlin-data</artifactId>
     <version>4.0</version>
     <name>data</name>
 

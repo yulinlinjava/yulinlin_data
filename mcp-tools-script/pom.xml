@@ -4,10 +4,10 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.yulinlin</groupId>
-        <artifactId>data</artifactId>
+        <artifactId>yulinlin-data</artifactId>
         <version>4.0</version>
     </parent>
-    <artifactId>mcp-tools-script</artifactId>
+    <artifactId>yulinlin-mcp-tools-script</artifactId>
     <description>MCP v2 脚本工具：data.analyze 服务端 JavaScript 沙箱（GraalJS）。引入即启用，前提是数据工具已启用；按脚本声明的数据源组逐个授权。</description>
 
     <properties>
@@ -18,7 +18,7 @@
     <dependencies>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-tools-data</artifactId>
+            <artifactId>yulinlin-mcp-tools-data</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -46,38 +46,38 @@
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-tools-data</artifactId>
+            <artifactId>yulinlin-mcp-tools-data</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>jdbc</artifactId>
+            <artifactId>yulinlin-jdbc</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>h2</artifactId>
+            <artifactId>yulinlin-h2</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-server</artifactId>
+            <artifactId>yulinlin-mcp-server</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-auth</artifactId>
+            <artifactId>yulinlin-mcp-auth</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-auth</artifactId>
+            <artifactId>yulinlin-mcp-auth</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
             <scope>test</scope>

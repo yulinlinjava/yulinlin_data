@@ -5,10 +5,10 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.yulinlin</groupId>
-        <artifactId>data</artifactId>
+        <artifactId>yulinlin-data</artifactId>
         <version>4.0</version>
     </parent>
-    <artifactId>security-jwt</artifactId>
+    <artifactId>yulinlin-security-jwt</artifactId>
     <properties>
         <jjwt.version>0.13.0</jjwt.version>
     </properties>
@@ -20,7 +20,7 @@
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>security</artifactId>
+            <artifactId>yulinlin-security</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

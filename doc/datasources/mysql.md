@@ -19,12 +19,12 @@
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>starter</artifactId>
+    <artifactId>yulinlin-starter</artifactId>
     <version>4.0</version>
 </dependency>
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mysql</artifactId>
+    <artifactId>yulinlin-mysql</artifactId>
     <version>4.0</version>
 </dependency>
 ```

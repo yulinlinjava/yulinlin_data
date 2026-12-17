@@ -141,7 +141,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 | 使用场景 | 依赖 |
 | --- | --- |
-| Spring Boot 和 MySQL ORM | `com.yulinlin:starter:4.0` + `com.yulinlin:mysql:4.0` |
+| Spring Boot 和 MySQL ORM | `com.yulinlin:yulinlin-starter:4.0` + `com.yulinlin:yulinlin-mysql:4.0` |
 | Spring Boot 和 SQLite ORM | starter + sqlite |
 | Spring Boot 和 H2 本地 ORM | starter + h2 |
 | Spring Boot 和 PostgreSQL ORM | postgresql；需要便利模型门面时再加 common 或 starter |
@@ -306,7 +306,7 @@ Session 的缓存由对应工厂在 `create(...)` 内初始化，`RouteSession.r
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>cache-caffeine</artifactId>
+    <artifactId>yulinlin-cache-caffeine</artifactId>
     <version>4.0</version>
 </dependency>
 ```
@@ -375,7 +375,7 @@ caffeineQueryCache.cleanUp(); // 主动执行待处理的过期和容量淘汰�
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>cache-ehcache</artifactId>
+    <artifactId>yulinlin-cache-ehcache</artifactId>
     <version>4.0</version>
 </dependency>
 ```
@@ -453,7 +453,7 @@ Redis 连接、L1 开关、同步与异步写入。
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>cache-redis</artifactId>
+    <artifactId>yulinlin-cache-redis</artifactId>
     <version>4.0</version>
 </dependency>
 ```

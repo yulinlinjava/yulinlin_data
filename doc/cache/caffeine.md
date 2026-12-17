@@ -13,7 +13,7 @@
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>cache-caffeine</artifactId>
+    <artifactId>yulinlin-cache-caffeine</artifactId>
     <version>4.0</version>
 </dependency>
 ```

@@ -49,7 +49,7 @@
 <a id="security-contract"></a>
 ### 安全协议与可选 JWT 实现
 
-4.0 保留 `com.yulinlin:security` 和 `com.yulinlin:security-jwt`。依赖方向为 `security-jwt → security`，JJWT 依赖只由 JWT 实现引入。**`security-sa-token` 已在阶段 0 从 4.x 构建和发布清单移除。**
+4.0 保留 `com.yulinlin:yulinlin-security` 和 `com.yulinlin:yulinlin-security-jwt`。依赖方向为 `security-jwt → security`，JJWT 依赖只由 JWT 实现引入。**`security-sa-token` 已在阶段 0 从 4.x 构建和发布清单移除。**
 
 | 接入方式 | 引入模块 | 生效范围 |
 | --- | --- | --- |

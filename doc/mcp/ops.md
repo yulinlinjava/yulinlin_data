@@ -28,7 +28,7 @@
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mcp-tools-ops</artifactId>
+    <artifactId>yulinlin-mcp-tools-ops</artifactId>
     <version>4.0</version>
 </dependency>
 ```

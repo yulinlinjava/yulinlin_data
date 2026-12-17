@@ -13,7 +13,7 @@ Redis 连接、L1 开关、同步与异步写入。
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>cache-redis</artifactId>
+    <artifactId>yulinlin-cache-redis</artifactId>
     <version>4.0</version>
 </dependency>
 ```

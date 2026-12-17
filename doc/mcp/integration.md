@@ -26,13 +26,13 @@
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mcp-spring-boot-starter</artifactId>
+    <artifactId>yulinlin-mcp-spring-boot-starter</artifactId>
     <version>4.0</version>
 </dependency>
 <!-- 默认存储：令牌、全局开关、幂等记录、任务写入 ORM 数据源 -->
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mcp-store-orm</artifactId>
+    <artifactId>yulinlin-mcp-store-orm</artifactId>
     <version>4.0</version>
 </dependency>
 ```

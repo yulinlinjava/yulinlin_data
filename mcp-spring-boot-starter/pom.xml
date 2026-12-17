@@ -4,10 +4,10 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.yulinlin</groupId>
-        <artifactId>data</artifactId>
+        <artifactId>yulinlin-data</artifactId>
         <version>4.0</version>
     </parent>
-    <artifactId>mcp-spring-boot-starter</artifactId>
+    <artifactId>yulinlin-mcp-spring-boot-starter</artifactId>
     <description>MCP v2 Spring Boot 接入：Servlet 传输适配、自动配置、注解工具扫描、管理 REST、对接 security 模块 RBAC。</description>
     <dependencies>
         <dependency>
@@ -16,24 +16,24 @@
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-server</artifactId>
+            <artifactId>yulinlin-mcp-server</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-auth</artifactId>
+            <artifactId>yulinlin-mcp-auth</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-store-orm</artifactId>
+            <artifactId>yulinlin-mcp-store-orm</artifactId>
             <version>${project.version}</version>
             <!-- 可选：默认 ORM 专用表存储；不引入时由应用提供 TokenStore / SettingStore 等实现 -->
             <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>security</artifactId>
+            <artifactId>yulinlin-security</artifactId>
             <version>${project.version}</version>
             <!-- 可选：账号加载（UserStore / ISecurityManager）、工具执行时的 SecurityContext、管理接口登录 -->
             <optional>true</optional>
@@ -41,7 +41,7 @@
         <!-- 可选：管理接口沿用应用统一响应体 R（与 security 同时存在才注册管理接口） -->
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>starter</artifactId>
+            <artifactId>yulinlin-starter</artifactId>
             <version>${project.version}</version>
             <optional>true</optional>
         </dependency>
@@ -72,14 +72,14 @@
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-auth</artifactId>
+            <artifactId>yulinlin-mcp-auth</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-api</artifactId>
+            <artifactId>yulinlin-mcp-api</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
             <scope>test</scope>

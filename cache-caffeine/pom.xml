@@ -5,16 +5,16 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.yulinlin</groupId>
-        <artifactId>data</artifactId>
+        <artifactId>yulinlin-data</artifactId>
         <version>4.0</version>
     </parent>
 
-    <artifactId>cache-caffeine</artifactId>
+    <artifactId>yulinlin-cache-caffeine</artifactId>
 
     <dependencies>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>cache-core</artifactId>
+            <artifactId>yulinlin-cache-core</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -37,7 +37,7 @@
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>cache-core</artifactId>
+            <artifactId>yulinlin-cache-core</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
             <scope>test</scope>

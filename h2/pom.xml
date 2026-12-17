@@ -5,21 +5,21 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.yulinlin</groupId>
-        <artifactId>data</artifactId>
+        <artifactId>yulinlin-data</artifactId>
         <version>4.0</version>
     </parent>
-    <artifactId>h2</artifactId>
+    <artifactId>yulinlin-h2</artifactId>
 
     <dependencies>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>common</artifactId>
+            <artifactId>yulinlin-common</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>jdbc</artifactId>
+            <artifactId>yulinlin-jdbc</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -33,7 +33,7 @@
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>cache-caffeine</artifactId>
+            <artifactId>yulinlin-cache-caffeine</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

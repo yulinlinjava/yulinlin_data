@@ -23,7 +23,7 @@
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>data-sync</artifactId>
+    <artifactId>yulinlin-data-sync</artifactId>
     <version>4.0</version>
 </dependency>
 ```

@@ -143,7 +143,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 | 使用场景 | 依赖 |
 | --- | --- |
-| Spring Boot 和 MySQL ORM | `com.yulinlin:starter:4.0` + `com.yulinlin:mysql:4.0` |
+| Spring Boot 和 MySQL ORM | `com.yulinlin:yulinlin-starter:4.0` + `com.yulinlin:yulinlin-mysql:4.0` |
 | Spring Boot 和 SQLite ORM | starter + sqlite |
 | Spring Boot 和 H2 本地 ORM | starter + h2 |
 | Spring Boot 和 PostgreSQL ORM | postgresql；需要便利模型门面时再加 common 或 starter |
@@ -199,7 +199,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>lang</artifactId>
+    <artifactId>yulinlin-lang</artifactId>
     <version>4.0</version>
 </dependency>
 ```
@@ -282,7 +282,7 @@ JSON、表单、文件、超时设置和 404 检查。
 <a id="ai-tools-http-http-请求"></a>
 ### HTTP 请求
 
-依赖：`com.yulinlin:http-client:4.0`（starter 已传递引入；4.0 起从 core 拆出，包名由 `com.yulinlin.data.core.http` 改为 `com.yulinlin.data.http`，配置前缀 `yulinlin.http` 不变）。
+依赖：`com.yulinlin:yulinlin-http-client:4.0`（starter 已传递引入；4.0 起从 core 拆出，包名由 `com.yulinlin.data.core.http` 改为 `com.yulinlin.data.http`，配置前缀 `yulinlin.http` 不变）。
 
 公共类型在 `com.yulinlin.data.http`：HttpRequestClient、HttpRequest、HttpUtil、HttpResponse、HttpFile、HttpRequestException。上层调用同步阻塞；默认由 RestClientHttpExecutor 使用 Spring RestClient + JDK HttpClient 执行，用户提供 HttpExecutor Bean 即可替换。
 

@@ -4,25 +4,25 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.yulinlin</groupId>
-        <artifactId>data</artifactId>
+        <artifactId>yulinlin-data</artifactId>
         <version>4.0</version>
     </parent>
-    <artifactId>mcp-store-orm</artifactId>
+    <artifactId>yulinlin-mcp-store-orm</artifactId>
     <description>MCP v2 存储：yulinlin_mcp_token / _audit / _task / _idempotency / _setting 专用表。</description>
     <dependencies>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-api</artifactId>
+            <artifactId>yulinlin-mcp-api</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>jdbc</artifactId>
+            <artifactId>yulinlin-jdbc</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>common</artifactId>
+            <artifactId>yulinlin-common</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -41,27 +41,27 @@
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>h2</artifactId>
+            <artifactId>yulinlin-h2</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <!-- 测试：令牌服务 + 认证跑在真实 ORM 存储上 -->
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-auth</artifactId>
+            <artifactId>yulinlin-mcp-auth</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-auth</artifactId>
+            <artifactId>yulinlin-mcp-auth</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mcp-api</artifactId>
+            <artifactId>yulinlin-mcp-api</artifactId>
             <version>${project.version}</version>
             <type>test-jar</type>
             <scope>test</scope>

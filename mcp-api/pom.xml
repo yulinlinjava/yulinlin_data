@@ -4,10 +4,10 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.yulinlin</groupId>
-        <artifactId>data</artifactId>
+        <artifactId>yulinlin-data</artifactId>
         <version>4.0</version>
     </parent>
-    <artifactId>mcp-api</artifactId>
+    <artifactId>yulinlin-mcp-api</artifactId>
     <description>MCP v2 API：注解、工具定义、权限模型、各 SPI。只依赖 Jackson 与 jakarta.validation 注解。</description>
     <dependencies>
         <dependency>

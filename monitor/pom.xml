@@ -5,17 +5,17 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.yulinlin</groupId>
-        <artifactId>data</artifactId>
+        <artifactId>yulinlin-data</artifactId>
         <version>4.0</version>
     </parent>
 
-    <artifactId>monitor</artifactId>
+    <artifactId>yulinlin-monitor</artifactId>
     <description>monitor-core 之上的内置 Element Plus 监控页面和只读接口，需要 Spring MVC。</description>
 
     <dependencies>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>monitor-core</artifactId>
+            <artifactId>yulinlin-monitor-core</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>

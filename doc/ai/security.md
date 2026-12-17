@@ -146,7 +146,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 | 使用场景 | 依赖 |
 | --- | --- |
-| Spring Boot 和 MySQL ORM | `com.yulinlin:starter:4.0` + `com.yulinlin:mysql:4.0` |
+| Spring Boot 和 MySQL ORM | `com.yulinlin:yulinlin-starter:4.0` + `com.yulinlin:yulinlin-mysql:4.0` |
 | Spring Boot 和 SQLite ORM | starter + sqlite |
 | Spring Boot 和 H2 本地 ORM | starter + h2 |
 | Spring Boot 和 PostgreSQL ORM | postgresql；需要便利模型门面时再加 common 或 starter |
@@ -213,7 +213,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>security</artifactId>
+    <artifactId>yulinlin-security</artifactId>
     <version>4.0</version>
 </dependency>
 ```
@@ -1164,12 +1164,12 @@ Spring Cloud Gateway 等 Java 网关转发时同理：网关默认在 `X-Forward
 <a id="ai-security-risk-依赖与最小配置"></a>
 ### 依赖与最小配置
 
-引入 com.yulinlin:security-risk:4.0。默认 disabled；默认 ORM 行为存储配合 mysql、h2 或 postgresql，业务也可以提供自己的 BehaviorStore。
+引入 com.yulinlin:yulinlin-security-risk:4.0。默认 disabled；默认 ORM 行为存储配合 mysql、h2 或 postgresql，业务也可以提供自己的 BehaviorStore。
 
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>security-risk</artifactId>
+    <artifactId>yulinlin-security-risk</artifactId>
     <version>4.0</version>
 </dependency>
 ```
@@ -2032,7 +2032,7 @@ public class RedisLoginAttemptGuard implements LoginAttemptGuard {
 <a id="ai-security-jwt-jwt-最小接入"></a>
 ### JWT 最小接入
 
-引入 `com.yulinlin:security-jwt:4.0`，注册 [UserStore 与 LoginAuthenticator](#ai-security-user)。统一调用 `SecurityUtil.login(new PasswordLogin(username, password, "web"))` 或 `login(new ApiKeyLogin(apiKey, "server"))`，分别由对应参数类型的业务认证器验证凭证。业务已完成外部身份验证时，也可调用 `login(new UserIdLogin(userId, "web"))`，默认通过 UserStore 检查用户可用性；不能向客户端开放任意 ID 登录。自定义登录方式同样注册 LoginAuthenticator，无需修改 JWT 模块。再配置：
+引入 `com.yulinlin:yulinlin-security-jwt:4.0`，注册 [UserStore 与 LoginAuthenticator](#ai-security-user)。统一调用 `SecurityUtil.login(new PasswordLogin(username, password, "web"))` 或 `login(new ApiKeyLogin(apiKey, "server"))`，分别由对应参数类型的业务认证器验证凭证。业务已完成外部身份验证时，也可调用 `login(new UserIdLogin(userId, "web"))`，默认通过 UserStore 检查用户可用性；不能向客户端开放任意 ID 登录。自定义登录方式同样注册 LoginAuthenticator，无需修改 JWT 模块。再配置：
 
 ```yaml
 yulinlin:

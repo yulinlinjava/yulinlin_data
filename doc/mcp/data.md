@@ -39,7 +39,7 @@
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mcp-tools-data</artifactId>
+    <artifactId>yulinlin-mcp-tools-data</artifactId>
     <version>4.0</version>
 </dependency>
 ```
@@ -71,7 +71,7 @@ yulinlin:
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>mcp-tools-script</artifactId>
+    <artifactId>yulinlin-mcp-tools-script</artifactId>
     <version>4.0</version>
 </dependency>
 ```

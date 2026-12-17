@@ -5,17 +5,17 @@
     <modelVersion>4.0.0</modelVersion>
     <parent>
         <groupId>com.yulinlin</groupId>
-        <artifactId>data</artifactId>
+        <artifactId>yulinlin-data</artifactId>
         <version>4.0</version>
     </parent>
 
-    <artifactId>monitor-core</artifactId>
+    <artifactId>yulinlin-monitor-core</artifactId>
     <description>慢数据库操作监控与 SQL 风险检测，不依赖 Spring MVC；内置页面见 monitor 模块。</description>
 
     <dependencies>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>jdbc</artifactId>
+            <artifactId>yulinlin-jdbc</artifactId>
             <version>${project.version}</version>
         </dependency>
         <dependency>
@@ -39,7 +39,7 @@
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
-            <artifactId>mysql</artifactId>
+            <artifactId>yulinlin-mysql</artifactId>
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>

@@ -28,7 +28,7 @@
 ```xml
 <dependency>
     <groupId>com.yulinlin</groupId>
-    <artifactId>security</artifactId>
+    <artifactId>yulinlin-security</artifactId>
     <version>4.0</version>
 </dependency>
 ```

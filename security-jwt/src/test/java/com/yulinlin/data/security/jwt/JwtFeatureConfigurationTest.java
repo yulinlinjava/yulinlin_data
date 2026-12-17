@@ -58,21 +58,22 @@ class JwtFeatureConfigurationTest {
     }
 
     @Test void headersBindFromYaml() {
-        runner.withPropertyValues("yulinlin.security.jwt.binding.enabled=true",
-                        "yulinlin.security.jwt.binding.country=false",
-                        "yulinlin.security.jwt.binding.headers[0].name=X-App-Channel",
-                        "yulinlin.security.jwt.binding.headers[1].name=X-Time-Zone",
-                        "yulinlin.security.jwt.binding.headers[1].match=time-zone",
+        runner.withPropertyValues("yulinlin.security.jwt.binding.country=false",
+                        "yulinlin.security.jwt.binding.devices.android.headers[0].name=X-Device-Model",
+                        "yulinlin.security.jwt.binding.devices.android.headers[1].name=X-Time-Zone",
+                        "yulinlin.security.jwt.binding.devices.android.headers[1].match=time-zone",
                         "yulinlin.security.jwt.binding.devices.web.headers[0].name=Accept-Language",
                         "yulinlin.security.jwt.binding.devices.web.headers[0].match=language")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     JwtProperties properties = context.getBean(JwtProperties.class);
                     assertThat(properties.bindingRule("android").headers()).extracting(JwtProperties.HeaderBinding::getName)
-                            .containsExactly("X-App-Channel", "X-Time-Zone");
+                            .containsExactly("X-Device-Model", "X-Time-Zone");
+                    assertThat(properties.bindingRule("android").headers().get(0).getMatch()).isEqualTo(JwtProperties.Match.EXACT);
                     assertThat(properties.bindingRule("android").headers().get(1).getMatch()).isEqualTo(JwtProperties.Match.TIME_ZONE);
                     assertThat(properties.bindingRule("web").headers()).extracting(JwtProperties.HeaderBinding::getMatch)
                             .containsExactly(JwtProperties.Match.LANGUAGE);
+                    assertThat(properties.bindingRule("ios").enabled()).isFalse();
                 });
     }
 

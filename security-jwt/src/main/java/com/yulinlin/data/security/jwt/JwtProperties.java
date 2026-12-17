@@ -96,10 +96,13 @@ public class JwtProperties {
         }
     }
 
-    /** 指定端的环境绑定规则；未单独配置的项继承全局值。 */
+    /**
+     * 指定端的环境绑定规则。devices 中列出的端默认启用（可写 enabled: false 关闭），未写的项继承全局值；
+     * 没列出的端按全局 enabled 决定。
+     */
     public BindingRule bindingRule(String deviceType) {
         DeviceBinding device = deviceType == null ? null : binding.devices.get(deviceKey(deviceType));
-        boolean enabled = pick(device == null ? null : device.enabled, binding.enabled);
+        boolean enabled = device == null ? binding.enabled : pick(device.enabled, true);
         if (!enabled) return BindingRule.NONE;
         List<HeaderBinding> headers = device == null || device.headers == null ? binding.headers : device.headers;
         return new BindingRule(pick(device == null ? null : device.country, binding.country), List.copyOf(headers));
@@ -226,17 +229,15 @@ public class JwtProperties {
     }
 
     public static class Binding {
-        /** 全局开关；devices 中可按端覆盖。 */
+        /** 没在 devices 中列出的端是否启用；列出的端默认启用。 */
         private boolean enabled;
         /** 是否绑定国家（服务端按 IP 判断，需要 CountryResolver 或 country-header）。 */
         private boolean country = true;
-        /** 要绑定的请求头，业务自行决定；默认 Accept-Language（按语言比较）和 X-Time-Zone（按时区比较）。 */
-        private List<HeaderBinding> headers = new ArrayList<>(List.of(
-                new HeaderBinding("Accept-Language", Match.LANGUAGE),
-                new HeaderBinding("X-Time-Zone", Match.TIME_ZONE)));
+        /** 全局要绑定的请求头，默认不绑定任何请求头；通常在 devices 下按端配置。 */
+        private List<HeaderBinding> headers = new ArrayList<>();
         /** 可选：可信代理写入的国家码请求头（如 CF-IPCountry），只在直连方属于 trusted-proxies 时读取。 */
         private String countryHeader;
-        /** 按 deviceType 覆盖；未写的项继承全局值。 */
+        /** 按 deviceType 配置；列出的端默认启用，未写的项继承全局值。 */
         private Map<String, DeviceBinding> devices = new LinkedHashMap<>();
 
         public boolean isEnabled() { return enabled; }
@@ -257,6 +258,7 @@ public class JwtProperties {
     }
 
     public static class DeviceBinding {
+        /** 不写为 true：列在 devices 下即启用。 */
         private Boolean enabled;
         private Boolean country;
         /** 不写则继承全局 headers；写了则整体替换（写 [] 表示该端不绑定任何请求头）。 */

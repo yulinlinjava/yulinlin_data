@@ -45,9 +45,18 @@ class JwtBindingTest {
         assertThat(new DefaultJwtTokenCodec(properties()).parse(token).bindings()).isEmpty();
     }
 
+    @Test void defaultBindsNoHeaders() {
+        JwtProperties properties = properties();
+        assertThat(properties.getBinding().getHeaders()).isEmpty();
+        properties.getBinding().setCountry(false);
+        properties.getBinding().setEnabled(true);
+        assertThat(properties.bindingRule("android").enabled()).isFalse();
+    }
+
     @Test void anyEnvironmentChangeInvalidatesToken() {
         JwtProperties properties = properties();
         properties.getBinding().setEnabled(true);
+        standardHeaders(properties);
         JwtSecurityManager manager = manager(properties);
         bind(envRequest("POST", "zh-CN,zh;q=0.9", "Asia/Shanghai"));
         String token = manager.login(new UserIdLogin("u1", "android")).token();
@@ -72,6 +81,7 @@ class JwtBindingTest {
     @Test void missingValueAtLoginMustStayMissing() {
         JwtProperties properties = properties();
         properties.getBinding().setEnabled(true);
+        standardHeaders(properties);
         properties.getBinding().setCountry(false);
         JwtSecurityManager manager = manager(properties);
         bind(envRequest("POST", null, "Asia/Shanghai"));
@@ -86,7 +96,6 @@ class JwtBindingTest {
         JwtProperties properties = properties();
         properties.getBinding().setCountry(false);
         JwtProperties.DeviceBinding android = new JwtProperties.DeviceBinding();
-        android.setEnabled(true);
         android.setHeaders(List.of(new JwtProperties.HeaderBinding("X-Time-Zone", JwtProperties.Match.TIME_ZONE)));
         properties.getBinding().setDevices(Map.of("Android", android));
         JwtSecurityManager manager = new JwtSecurityManager(users(), new DefaultJwtTokenCodec(properties), properties,
@@ -96,7 +105,7 @@ class JwtBindingTest {
         String androidToken = manager.login(new UserIdLogin("u1", "android")).token();
         String webToken = manager.login(new UserIdLogin("u1", "web")).token();
         bind(envRequest("GET", "en-US", "Asia/Shanghai"));
-        assertThat(manager.resolveSession(androidToken)).as("安卓关闭了语言绑定").isNotNull();
+        assertThat(manager.resolveSession(androidToken)).as("列在 devices 下即启用，但安卓没绑定语言").isNotNull();
         bind(envRequest("GET", "zh-CN", "Europe/London"));
         assertRejected(() -> manager.resolveSession(androidToken), Reason.ENVIRONMENT_CHANGED, "X-Time-Zone");
         assertThat(manager.resolveSession(webToken)).as("web 未开启绑定").isNotNull();
@@ -133,15 +142,28 @@ class JwtBindingTest {
         assertRejected(() -> manager.resolveSession(token), Reason.ENVIRONMENT_CHANGED, "X-App-Channel");
     }
 
-    @Test void deviceCanDisableAllHeaders() {
+    @Test void eachDeviceHasItsOwnConfiguration() {
         JwtProperties properties = properties();
-        properties.getBinding().setEnabled(true);
-        properties.getBinding().setCountry(false);
+        JwtProperties.DeviceBinding android = new JwtProperties.DeviceBinding();
+        android.setHeaders(List.of(new JwtProperties.HeaderBinding("Accept-Language", JwtProperties.Match.LANGUAGE),
+                new JwtProperties.HeaderBinding("X-Time-Zone", JwtProperties.Match.TIME_ZONE)));
         JwtProperties.DeviceBinding web = new JwtProperties.DeviceBinding();
-        web.setHeaders(List.of());
-        properties.getBinding().setDevices(Map.of("web", web));
-        assertThat(properties.bindingRule("web").enabled()).isFalse();
-        assertThat(properties.bindingRule("android").headers()).hasSize(2);
+        web.setCountry(false);
+        web.setHeaders(List.of(new JwtProperties.HeaderBinding("X-Time-Zone", JwtProperties.Match.TIME_ZONE)));
+        JwtProperties.DeviceBinding server = new JwtProperties.DeviceBinding();
+        server.setEnabled(false);
+        properties.getBinding().setDevices(Map.of("android", android, "web", web, "server", server));
+        assertThat(properties.bindingRule("android")).satisfies(rule -> {
+            assertThat(rule.country()).isTrue();
+            assertThat(rule.headers()).hasSize(2);
+        });
+        assertThat(properties.bindingRule("web")).satisfies(rule -> {
+            assertThat(rule.country()).isFalse();
+            assertThat(rule.headers()).extracting(JwtProperties.HeaderBinding::getName).containsExactly("X-Time-Zone");
+        });
+        assertThat(properties.bindingRule("server").enabled()).isFalse();
+        assertThat(properties.bindingRule("ios").enabled()).as("没列出的端按全局 enabled（默认关）").isFalse();
+        assertThat(properties.anyCountryBinding()).isTrue();
     }
 
     @Test void countryBindingWithoutResolverFailsFast() {
@@ -156,6 +178,7 @@ class JwtBindingTest {
         JwtProperties strict = properties();
         strict.getBinding().setEnabled(true);
         strict.getBinding().setCountry(false);
+        standardHeaders(strict);
         bind(envRequest("GET", null, null));
         assertRejected(() -> manager(strict).resolveSession(token), Reason.ENVIRONMENT_CHANGED, null);
     }
@@ -408,6 +431,12 @@ class JwtBindingTest {
         JwtProperties properties = new JwtProperties();
         properties.setSecret(SECRET);
         return properties;
+    }
+
+    private static void standardHeaders(JwtProperties properties) {
+        properties.getBinding().setHeaders(List.of(
+                new JwtProperties.HeaderBinding("Accept-Language", JwtProperties.Match.LANGUAGE),
+                new JwtProperties.HeaderBinding("X-Time-Zone", JwtProperties.Match.TIME_ZONE)));
     }
 
     private static JwtProperties cookieProperties() {

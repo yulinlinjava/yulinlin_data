@@ -2,7 +2,7 @@
 
 [文档首页](../README.md) / [接口安全](README.md)
 
-让 Token 被偷后难以冒用：绑定国家和业务指定的请求头（默认语言、时区），浏览器改用 HttpOnly Cookie，短 access token 配合 refresh 轮换。三项默认全部关闭，可按 deviceType 分端开启。
+让 Token 被偷后难以冒用：按端绑定国家和业务指定的请求头，浏览器改用 HttpOnly Cookie，短 access token 配合 refresh 轮换。三项默认全部关闭，可按 deviceType 分端开启。
 
 前置阅读：[无状态 JWT 登录](jwt.md)、[登录上下文](context.md)。客户端 IP 与可信代理见[限流与 IP 黑名单](rate-limit.md)。
 
@@ -22,7 +22,7 @@
 
 | 能力 | 解决什么问题 | 开关 | 默认 |
 | --- | --- | --- | --- |
-| 环境绑定 | Token 被拿到别的国家，或绑定的请求头（默认语言、时区，可自定义）不同的设备上使用时失效 | `binding.enabled`，可按端覆盖 | 关闭 |
+| 环境绑定 | Token 被拿到别的国家，或绑定的请求头（由业务按端配置）不同的设备上使用时失效 | 在 `binding.devices` 下列出要绑定的端 | 关闭 |
 | Cookie | 浏览器的 Token 放进 HttpOnly Cookie，脚本（含 XSS）读不到；写请求校验 CSRF | `cookie.enabled` + `cookie.device-types` | 关闭 |
 | refresh 轮换 | access token 只活 15 分钟；refresh token 每用一次换一枚新的，旧的被再次使用时作废该设备全部 Token；注销即失效 | `refresh.enabled` | 关闭 |
 
@@ -47,24 +47,19 @@ yulinlin:
         store: auto                    # auto：有 StringRedisTemplate 用 Redis，否则内存；也可写 memory / redis
         header: X-Refresh-Token        # 请求头端（安卓）刷新时传 refresh token 的请求头
       binding:
-        enabled: true                  # 全局开启，任一项变化即失效
-        country: true                  # 国家由服务端按 IP 判断
         # country-header: CF-IPCountry # 可选：读取可信代理写入的国家码
-        headers:                       # 绑定哪些请求头由业务决定；不写时默认为下面两项
-          - name: Accept-Language
-            match: language            # exact（默认，原值比较）/ language / time-zone
-          - name: X-Time-Zone
-            match: time-zone
-        devices:                       # 按 deviceType 覆盖；未写的项继承上面的值
+        devices:                       # 列在这里的端即开启绑定，任一项变化即失效；没列出的端不绑定
           android:
-            headers:                   # 写了 headers 就整体替换全局列表
+            country: true              # 国家由服务端按 IP 判断，默认 true
+            headers:                   # 绑定哪些请求头由业务决定，默认不绑定任何请求头
               - name: Accept-Language
-                match: language
+                match: language        # exact（默认，原值比较）/ language / time-zone
               - name: X-Time-Zone
                 match: time-zone
-              - name: X-App-Channel    # 例如安卓额外绑定渠道号
           web:
-            enabled: true
+            headers:
+              - name: X-Time-Zone
+                match: time-zone
       cookie:
         enabled: true
         device-types: [web]            # 只有这些端用 Cookie，其余端仍用请求头
@@ -83,10 +78,10 @@ yulinlin:
 
 ## 环境绑定
 
-签发时记录国家和 `headers` 中列出的请求头，之后每个请求重新读取并比对，**任何一项变化**都判为失效。签发时没取到的值记为“没有”，之后变成“有”也算变化。
+按端（登录时的 deviceType）配置：在 `binding.devices` 下列出的端即开启绑定，没列出的端不绑定。签发时记录该端配置的国家和请求头，之后每个请求重新读取并比对，**任何一项变化**都判为失效。签发时没取到的值记为“没有”，之后变成“有”也算变化。
 
-- **国家**：服务端按客户端 IP 判断，客户端不用上报，规范成 ISO 3166-1 两位大写（如 `CN`）。`country: false` 关闭。
-- **请求头**：绑定哪些头完全由业务配置，最多 16 个，名称不区分大小写。每个头选一种比较方式：
+- **国家**：服务端按客户端 IP 判断，客户端不用上报，规范成 ISO 3166-1 两位大写（如 `CN`）。默认 `true`，写 `country: false` 关闭。
+- **请求头**：默认不绑定任何请求头，绑定哪些头完全由业务配置，每个端最多 16 个，名称不区分大小写。每个头选一种比较方式：
 
 | match | 比较方式 | 适合 |
 | --- | --- | --- |
@@ -94,7 +89,9 @@ yulinlin:
 | `language` | 按 `Accept-Language` 规则取权重最高的一项，规范成 `zh-CN` 这样的标签 | `Accept-Language` |
 | `time-zone` | 按 IANA 时区规范化（如 `Asia/Shanghai`，`UTC` 与 `Z` 视为相同），非法值视为“没有” | 客户端上报的时区头 |
 
-不写 `headers` 时默认绑定 `Accept-Language`（language）和 `X-Time-Zone`（time-zone）。写 `headers: []` 表示只绑定国家。`devices.<端>.headers` 写了就整体替换全局列表，不写则继承。同名头出现多次时按顺序拼接后比较；单个头超过 1024 字符视为“没有”。
+同名头出现多次时按顺序拼接后比较；单个头超过 1024 字符视为“没有”。
+
+`binding` 下也可以直接写 `country`、`headers` 作为各端的公共默认值，`devices.<端>` 中没写的项继承它们（`headers` 写了就整体替换）。想让没列出的端也按公共默认值绑定，设 `binding.enabled: true`；列出的端想暂时关闭，写 `enabled: false`。
 
 绑定的头要选客户端每次都会带、而且同一设备上不会变的值。像客户端版本号这种升级就会变的头，绑定后用户每次升级都要重新登录。
 

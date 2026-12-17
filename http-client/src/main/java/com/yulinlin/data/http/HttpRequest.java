@@ -1,6 +1,6 @@
-package com.yulinlin.data.core.http;
+package com.yulinlin.data.http;
 
-import com.yulinlin.data.core.http.HttpRequestData.BodyKind;
+import com.yulinlin.data.http.HttpRequestData.BodyKind;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;

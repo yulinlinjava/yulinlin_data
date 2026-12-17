@@ -1,4 +1,4 @@
-package com.yulinlin.data.core.http;
+package com.yulinlin.data.http;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;

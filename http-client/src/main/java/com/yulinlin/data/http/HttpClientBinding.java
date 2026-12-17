@@ -1,4 +1,4 @@
-package com.yulinlin.data.core.http;
+package com.yulinlin.data.http;
 
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.NoUniqueBeanDefinitionException;

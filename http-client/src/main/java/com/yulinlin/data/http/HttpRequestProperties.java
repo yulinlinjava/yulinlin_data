@@ -1,4 +1,4 @@
-package com.yulinlin.data.core.http;
+package com.yulinlin.data.http;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.util.unit.DataSize;

@@ -16,7 +16,9 @@ JSON、表单、文件、超时设置和 404 检查。
 
 ## HTTP 请求
 
-公共类型在 `com.yulinlin.data.core.http`：HttpRequestClient、HttpRequest、HttpUtil、HttpResponse、HttpFile、HttpRequestException。上层调用同步阻塞；默认由 RestClientHttpExecutor 使用 Spring RestClient + JDK HttpClient 执行，用户提供 HttpExecutor Bean 即可替换。
+依赖：`com.yulinlin:http-client:4.0`（starter 已传递引入；4.0 起从 core 拆出，包名由 `com.yulinlin.data.core.http` 改为 `com.yulinlin.data.http`，配置前缀 `yulinlin.http` 不变）。
+
+公共类型在 `com.yulinlin.data.http`：HttpRequestClient、HttpRequest、HttpUtil、HttpResponse、HttpFile、HttpRequestException。上层调用同步阻塞；默认由 RestClientHttpExecutor 使用 Spring RestClient + JDK HttpClient 执行，用户提供 HttpExecutor Bean 即可替换。
 
 下面是完整 Service。复用客户端，每次调用创建新的请求对象；地址是示例，需替换为自己的服务：
 
@@ -24,8 +26,8 @@ JSON、表单、文件、超时设置和 404 检查。
 package demo.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.yulinlin.data.core.http.HttpRequestClient;
-import com.yulinlin.data.core.http.HttpResponse;
+import com.yulinlin.data.http.HttpRequestClient;
+import com.yulinlin.data.http.HttpResponse;
 import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.util.Map;
@@ -50,8 +52,8 @@ public class RemoteApiService {
 以下为业务方法体片段，采用静态入口：
 
 ```java
-import com.yulinlin.data.core.http.HttpUtil;
-import com.yulinlin.data.core.http.HttpResponse;
+import com.yulinlin.data.http.HttpUtil;
+import com.yulinlin.data.http.HttpResponse;
 import java.util.Map;
 
 HttpResponse response = HttpUtil.get("https://api.example.com/users")
@@ -85,8 +87,8 @@ query 的 null 值会忽略。同一个请求只使用一种 body 类型，不�
 ## 上传与下载
 
 ```java
-import com.yulinlin.data.core.http.HttpFile;
-import com.yulinlin.data.core.http.HttpUtil;
+import com.yulinlin.data.http.HttpFile;
+import com.yulinlin.data.http.HttpUtil;
 import java.nio.file.Path;
 import java.time.Duration;
 
@@ -194,7 +196,7 @@ public HttpExecutor projectHttpExecutor(
 }
 ```
 
-所需导入：`org.springframework.context.annotation.Bean`、`org.springframework.beans.factory.annotation.Qualifier`、`org.springframework.web.client.RestClient`、`com.fasterxml.jackson.databind.ObjectMapper`、`com.yulinlin.data.core.http.HttpRequestProperties`、`com.yulinlin.data.core.http.HttpExecutor`、`com.yulinlin.data.core.http.RestClientHttpExecutor` 和 Duration。外部提供的 transport 由业务/容器管理，执行器不会关闭它。
+所需导入：`org.springframework.context.annotation.Bean`、`org.springframework.beans.factory.annotation.Qualifier`、`org.springframework.web.client.RestClient`、`tools.jackson.databind.ObjectMapper`、`com.yulinlin.data.http.HttpRequestProperties`、`com.yulinlin.data.http.HttpExecutor`、`com.yulinlin.data.http.RestClientHttpExecutor` 和 Duration。外部提供的 transport 由业务/容器管理，执行器不会关闭它。
 
 `RestClientHttpExecutor.create(...)`、`HttpRequestClient.create(...)` 和静态 `HttpRequestClient.withTimeout(builder, mapper, timeout)` 明确创建默认实现并安装框架 JDK 请求工厂，不查找 Spring 的自定义执行器；保留 builder 的消息转换器、默认请求头、拦截器等，但**不沿用另一种 requestFactory 的网络设置**。日常业务使用注入的客户端或 HttpUtil；不要通过这些工厂绕过已选定的执行器。
 

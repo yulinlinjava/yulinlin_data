@@ -148,7 +148,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 | Spring Boot 和 H2 本地 ORM | starter + h2 |
 | Spring Boot 和 PostgreSQL ORM | postgresql；需要便利模型门面时再加 common 或 starter |
 | Elasticsearch 检索 | starter + elasticsearch；没有事务，在 ORM 事务内直接执行，见 [Elasticsearch](datasources.md#ai-datasources-elasticsearch) |
-| HTTP 工具 | core，starter 已传递引入 |
+| HTTP 工具 | http-client（独立可选模块，不依赖 ORM core），starter 已传递引入 |
 | 反射、深克隆、JSON | lang |
 | JSON 接口请求/响应加密、限流、权限协议 | security；Web 能力需要 Spring MVC，独立于 ORM 数据库模块 |
 | 用户登录与请求身份恢复 | security-jwt（无状态），自动依赖 security；业务提供 UserStore。有状态登录自定义 ISecurityManager，见[安全选型与扩展](security.md#ai-security-modules-jwt-与有状态登录) |
@@ -167,7 +167,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 
 依赖应来自团队制品仓库或同一份源码的发布产物，不假设已发布 Maven Central。同组模块保持相同版本和构建来源。Lombok 示例需要业务项目提供 Lombok 与注解处理；不使用它时手写 getter/setter。
 
-core 同时包含 ORM 自动配置，不是独立的纯 HTTP starter。只使用公共 JDBC Session 时，数据库模块不强制依赖 common/starter。
+只需要 HTTP 工具时单独引入 http-client，它只依赖 lang、spring-web 和 Jackson，不会带入 ORM 自动配置；core 不再依赖 spring-web。只使用公共 JDBC Session 时，数据库模块不强制依赖 common/starter。
 
 ---
 
@@ -282,7 +282,9 @@ JSON、表单、文件、超时设置和 404 检查。
 <a id="ai-tools-http-http-请求"></a>
 ### HTTP 请求
 
-公共类型在 `com.yulinlin.data.core.http`：HttpRequestClient、HttpRequest、HttpUtil、HttpResponse、HttpFile、HttpRequestException。上层调用同步阻塞；默认由 RestClientHttpExecutor 使用 Spring RestClient + JDK HttpClient 执行，用户提供 HttpExecutor Bean 即可替换。
+依赖：`com.yulinlin:http-client:4.0`（starter 已传递引入；4.0 起从 core 拆出，包名由 `com.yulinlin.data.core.http` 改为 `com.yulinlin.data.http`，配置前缀 `yulinlin.http` 不变）。
+
+公共类型在 `com.yulinlin.data.http`：HttpRequestClient、HttpRequest、HttpUtil、HttpResponse、HttpFile、HttpRequestException。上层调用同步阻塞；默认由 RestClientHttpExecutor 使用 Spring RestClient + JDK HttpClient 执行，用户提供 HttpExecutor Bean 即可替换。
 
 下面是完整 Service。复用客户端，每次调用创建新的请求对象；地址是示例，需替换为自己的服务：
 
@@ -290,8 +292,8 @@ JSON、表单、文件、超时设置和 404 检查。
 package demo.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
-import com.yulinlin.data.core.http.HttpRequestClient;
-import com.yulinlin.data.core.http.HttpResponse;
+import com.yulinlin.data.http.HttpRequestClient;
+import com.yulinlin.data.http.HttpResponse;
 import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.util.Map;
@@ -316,8 +318,8 @@ public class RemoteApiService {
 以下为业务方法体片段，采用静态入口：
 
 ```java
-import com.yulinlin.data.core.http.HttpUtil;
-import com.yulinlin.data.core.http.HttpResponse;
+import com.yulinlin.data.http.HttpUtil;
+import com.yulinlin.data.http.HttpResponse;
 import java.util.Map;
 
 HttpResponse response = HttpUtil.get("https://api.example.com/users")
@@ -352,8 +354,8 @@ query 的 null 值会忽略。同一个请求只使用一种 body 类型，不�
 ### 上传与下载
 
 ```java
-import com.yulinlin.data.core.http.HttpFile;
-import com.yulinlin.data.core.http.HttpUtil;
+import com.yulinlin.data.http.HttpFile;
+import com.yulinlin.data.http.HttpUtil;
 import java.nio.file.Path;
 import java.time.Duration;
 
@@ -464,7 +466,7 @@ public HttpExecutor projectHttpExecutor(
 }
 ```
 
-所需导入：`org.springframework.context.annotation.Bean`、`org.springframework.beans.factory.annotation.Qualifier`、`org.springframework.web.client.RestClient`、`com.fasterxml.jackson.databind.ObjectMapper`、`com.yulinlin.data.core.http.HttpRequestProperties`、`com.yulinlin.data.core.http.HttpExecutor`、`com.yulinlin.data.core.http.RestClientHttpExecutor` 和 Duration。外部提供的 transport 由业务/容器管理，执行器不会关闭它。
+所需导入：`org.springframework.context.annotation.Bean`、`org.springframework.beans.factory.annotation.Qualifier`、`org.springframework.web.client.RestClient`、`tools.jackson.databind.ObjectMapper`、`com.yulinlin.data.http.HttpRequestProperties`、`com.yulinlin.data.http.HttpExecutor`、`com.yulinlin.data.http.RestClientHttpExecutor` 和 Duration。外部提供的 transport 由业务/容器管理，执行器不会关闭它。
 
 `RestClientHttpExecutor.create(...)`、`HttpRequestClient.create(...)` 和静态 `HttpRequestClient.withTimeout(builder, mapper, timeout)` 明确创建默认实现并安装框架 JDK 请求工厂，不查找 Spring 的自定义执行器；保留 builder 的消息转换器、默认请求头、拦截器等，但**不沿用另一种 requestFactory 的网络设置**。日常业务使用注入的客户端或 HttpUtil；不要通过这些工厂绕过已选定的执行器。
 
@@ -487,7 +489,7 @@ public HttpExecutor projectHttpExecutor(
 
 [文档首页](../README.md) / [常用工具](../tools/README.md) / [HTTP 基础用法](#ai-tools-http)
 
-统一调用方式，默认使用现有 RestClient 实现；业务方只替换 HttpExecutor，不重写链式工具类。类型均位于 `com.yulinlin.data.core.http`，第一版继续复用 Spring 的 HttpMethod、HttpHeaders、MediaType，不额外增加一套同义类型。
+统一调用方式，默认使用现有 RestClient 实现；业务方只替换 HttpExecutor，不重写链式工具类。类型均位于 `com.yulinlin.data.http`，第一版继续复用 Spring 的 HttpMethod、HttpHeaders、MediaType，不额外增加一套同义类型。
 
 <a id="ai-tools-http-executor-本页导航"></a>
 ### 本页导航
@@ -594,7 +596,7 @@ public HttpExecutor projectHttpExecutor(
 }
 ```
 
-所需导入：`org.springframework.web.client.RestClient`、`com.fasterxml.jackson.databind.ObjectMapper` 和本包的 HttpExecutor、RestClientHttpExecutor、HttpRequestProperties。传入自定义 JDK HttpClient 的完整 SSL/代理配置案例见[自定义客户端与生命周期](#ai-tools-http-自定义客户端与生命周期)。
+所需导入：`org.springframework.web.client.RestClient`、`tools.jackson.databind.ObjectMapper` 和本包的 HttpExecutor、RestClientHttpExecutor、HttpRequestProperties。传入自定义 JDK HttpClient 的完整 SSL/代理配置案例见[自定义客户端与生命周期](#ai-tools-http-自定义客户端与生命周期)。
 
 真正更换网络库时实现 HttpExecutor 三个方法即可；无需继承默认实现。需要委托默认实现增强时，可以在自己的执行器中持有 RestClientHttpExecutor，并将 execute/status/download 委托给它；自建的委托实例也要在 close 中关闭。
 
@@ -675,7 +677,7 @@ HttpUtil.setClient(client);
 - 不在每次请求中创建连接池，也不按无限多超时值缓存客户端。
 - 测试普通请求、错误截断、未知长度上传、状态检查、下载失败保护、并发超时和 close 所有权。
 - 测试自定义 Bean 退让、@Primary、静态/注入一致、关闭后解绑；初始化阶段优先注入。
-- HTTP 执行器的模块回归放在 core/src/test/java，资源放在 core/src/test/resources；admin 只保留示例应用的集成验证。新增测试不代表已执行；遵守用户关于不编译、不运行测试和不运行 YAML 属性绑定测试的要求。
+- HTTP 执行器的模块回归放在 http-client/src/test/java，资源放在 http-client/src/test/resources；admin 只保留示例应用的集成验证。新增测试不代表已执行；遵守用户关于不编译、不运行测试和不运行 YAML 属性绑定测试的要求。
 
 ---
 

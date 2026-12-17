@@ -1,4 +1,4 @@
-package com.yulinlin.data.core.http;
+package com.yulinlin.data.http;
 
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpMethod;

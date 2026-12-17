@@ -47,7 +47,7 @@ core 是统一的数据访问与执行协调层。业务入口是 `RouteSession`
 | EntityCounterManager / CounterUpdate / CounterInsert（common） | 链式或模型按主键聚合更新，或按非数字维度聚合插入；提交快照、数字求和、定时刷新与失败批次保留 | 分布式统计、严格分钟窗口、exactly-once；不能绕过 RouteSession |
 | cache-core | 缓存 SPI、CacheRegistry 注册/默认选择、CacheClient 命名路由、Key/TTL 与 namespace/partition 模型 | 解析 INode、Wrapper 或数据库表注解；自动串联多个 Provider |
 | core/cache | ORM 查询 Key 构造、表依赖解析和写后失效决策 | 实现 Caffeine、Ehcache 或 Redis 存储 |
-| core/http：HttpRequestClient / HttpRequest / HttpRequestData | 统一调用入口、请求快照、默认配置和 404 策略；HttpUtil 绑定 Spring 选定的客户端 | 直接实现网络调用、绕过用户 HttpExecutor Bean |
+| http-client：HttpRequestClient / HttpRequest / HttpRequestData | 统一调用入口、请求快照、默认配置和 404 策略；HttpUtil 绑定 Spring 选定的客户端 | 直接实现网络调用、绕过用户 HttpExecutor Bean |
 | HttpExecutor / RestClientHttpExecutor | 可替换的 HTTP 执行协议及默认适配；连接复用、流式 I/O、超时和资源释放；规范见[HTTP 执行器](../tools/http-executor.md) | ORM 事务、Session 路由；默认开启重试 |
 | SchemaEntityScanner | 包扫描和结构拥有者校验 | 生成各数据库 DDL、在每次 CRUD 前建表 |
 | SchemaManager / SchemaColumnAlter（jdbc） | 数据库元数据与 DDL；显式开启 alter-column-type 且 CREATE 时受限改类型/扩容，执行委托所属 Session | 自动确认业务数据可转换、删约束促成转换、跨表原子迁移或数据补偿 |
@@ -63,7 +63,7 @@ core 是统一的数据访问与执行协调层。业务入口是 `RouteSession`
 | JwtTokenCodec（security-jwt） | 可替换的 Token 生成和解析协议；必须验证真实性、时间和登录信息；JWT 注销不撤销旧凭证 | 代替业务认证、保存登录记录、猜测补齐旧 Token 来源 |
 | CryptoCodec（security） | 可替换的接口文本加解密协议；业务 Bean 优先，默认支持多设备 AES；保持请求解密与响应加密协议一致 | JSON 序列化、R 包装、登录验证；对自定义密文强制执行 Base64 修正 |
 | LoginInterceptor / 权限注解（security） | 自定义 LoginInterceptor Bean 自动替换并注册；有效凭证恢复身份；明确认证失败时按最终注解策略决定公开入口匿名继续或受保护入口 401；请求结束清理 SecurityContext | 替自定义拦截器验证凭证、吞掉基础设施异常、覆盖已写出的错误响应、自动清理业务另行维护的上下文、替代登录状态管理 |
-| core/http | 独立 HTTP 客户端工具 | 参与 ORM 路由、事务或数据库监听链 |
+| http-client | 独立 HTTP 客户端工具 | 参与 ORM 路由、事务或数据库监听链 |
 
 业务 CRUD 必须经过 RouteSession，Model Wrapper、Request 便利方法和事务切面均接入这一入口。具体 Session 是执行器和资源参与者，不作为独立业务事务入口；建表 SQL 预览、启动 Schema 初始化和解析器专项用例仍可以直接使用其底层能力。
 

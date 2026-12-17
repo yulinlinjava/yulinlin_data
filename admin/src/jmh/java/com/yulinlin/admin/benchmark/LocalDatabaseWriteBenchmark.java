@@ -7,7 +7,7 @@ import com.yulinlin.data.core.anno.JoinField;
 import com.yulinlin.data.core.anno.JoinIndex;
 import com.yulinlin.data.core.anno.JoinMeta;
 import com.yulinlin.data.core.anno.JoinTable;
-import com.yulinlin.data.core.http.HttpRequestClient;
+import com.yulinlin.data.http.HttpRequestClient;
 import com.yulinlin.data.core.request.ExecuteRequest;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;

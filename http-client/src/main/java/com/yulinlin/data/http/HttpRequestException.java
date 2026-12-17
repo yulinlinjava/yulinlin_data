@@ -1,4 +1,4 @@
-package com.yulinlin.data.core.http;
+package com.yulinlin.data.http;
 
 /**
  * Raised when an HTTP request cannot be completed or returns an error status.

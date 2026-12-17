@@ -19,13 +19,13 @@ public interface JwtTokenCodec {
     String generate(IUserDetails user, String deviceType, String authType);
 
     /**
-     * 带绑定声明的生成：开启环境绑定、Cookie 或 refresh 轮换时框架调用此方法。
+     * 带绑定声明的生成：开启环境检测、Cookie 或 refresh 轮换时框架调用此方法。
      * 实现必须把 bindings 原样签入 Token，并在 {@link #parse} 返回的 {@link TokenInfo#bindings()} 中原样还原；
      * 框架签发后会回读比对，不一致时登录失败。未覆盖此方法的 Codec 只能在没有绑定声明时使用。
      */
     default String generate(IUserDetails user, String deviceType, String authType, Map<String, String> bindings) {
         if (bindings == null || bindings.isEmpty()) return generate(user, deviceType, authType);
-        throw new IllegalStateException("当前 JwtTokenCodec 不支持绑定声明：开启 binding、cookie 或 refresh 时，"
+        throw new IllegalStateException("当前 JwtTokenCodec 不支持绑定声明：开启 env-check、cookie 或 refresh 时，"
                 + "请覆盖 generate(user, deviceType, authType, bindings) 并在 parse 中还原 bindings");
     }
 

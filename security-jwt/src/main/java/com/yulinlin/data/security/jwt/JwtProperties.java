@@ -22,10 +22,10 @@ public class JwtProperties {
     /** 短 access token + refresh token 轮换；默认关闭，保持原有单 Token 行为。 */
     private final Refresh refresh = new Refresh();
     /**
-     * 环境绑定：按 deviceType 列出要绑定的项，签发后任何一项变化 Token 即失效。
+     * 环境检测：按 deviceType 列出要检测的项，签发后任何一项变化 Token 即失效。
      * 每项是一个请求头名称（原值比较），或 country（服务端按 IP 判断的国家）。没列出或为空的端不检测。
      */
-    private Map<String, List<String>> binding = new LinkedHashMap<>();
+    private Map<String, List<String>> envCheck = new LinkedHashMap<>();
     /** 可选：可信代理写入的国家码请求头（如 CF-IPCountry），只在直连方属于 trusted-proxies 时读取。 */
     private String countryHeader;
     /** 浏览器端用 HttpOnly Cookie 保存 Token；默认关闭，按 deviceType 开启。 */
@@ -38,8 +38,8 @@ public class JwtProperties {
     public Duration getTtl() { return ttl; }
     public void setTtl(Duration ttl) { this.ttl = ttl; }
     public Refresh getRefresh() { return refresh; }
-    public Map<String, List<String>> getBinding() { return binding; }
-    public void setBinding(Map<String, List<String>> binding) { this.binding = binding == null ? new LinkedHashMap<>() : binding; }
+    public Map<String, List<String>> getEnvCheck() { return envCheck; }
+    public void setEnvCheck(Map<String, List<String>> envCheck) { this.envCheck = envCheck == null ? new LinkedHashMap<>() : envCheck; }
     public String getCountryHeader() { return countryHeader; }
     public void setCountryHeader(String countryHeader) { this.countryHeader = countryHeader; }
     public Cookie getCookie() { return cookie; }
@@ -68,10 +68,10 @@ public class JwtProperties {
             }
         }
         java.util.Set<String> devices = new java.util.HashSet<>();
-        binding.forEach((device, items) -> {
-            requireDevice(device, "yulinlin.security.jwt.binding");
-            if (!devices.add(deviceKey(device))) throw new IllegalArgumentException("yulinlin.security.jwt.binding 中端 " + device + " 重复");
-            requireItems(items, "yulinlin.security.jwt.binding." + device);
+        envCheck.forEach((device, items) -> {
+            requireDevice(device, "yulinlin.security.jwt.env-check");
+            if (!devices.add(deviceKey(device))) throw new IllegalArgumentException("yulinlin.security.jwt.env-check 中端 " + device + " 重复");
+            requireItems(items, "yulinlin.security.jwt.env-check." + device);
         });
         if (countryHeader != null && !countryHeader.isEmpty()) {
             requireName(countryHeader, "yulinlin.security.jwt.country-header");
@@ -105,27 +105,27 @@ public class JwtProperties {
         }
     }
 
-    /** 指定端要绑定的项；没列出的端返回 {@link BindingRule#NONE}。端名称不区分大小写。 */
-    public BindingRule bindingRule(String deviceType) {
-        if (deviceType == null) return BindingRule.NONE;
+    /** 指定端要检测的项；没列出的端返回 {@link EnvCheckRule#NONE}。端名称不区分大小写。 */
+    public EnvCheckRule envCheckRule(String deviceType) {
+        if (deviceType == null) return EnvCheckRule.NONE;
         String key = deviceKey(deviceType);
-        for (var entry : binding.entrySet()) {
+        for (var entry : envCheck.entrySet()) {
             if (entry.getKey() == null || !deviceKey(entry.getKey()).equals(key) || entry.getValue() == null) continue;
             boolean country = false;
             List<String> headers = new ArrayList<>();
             for (String item : entry.getValue()) {
                 if (item == null) continue;
-                if (item.strip().equalsIgnoreCase(BindingRule.COUNTRY)) country = true;
+                if (item.strip().equalsIgnoreCase(EnvCheckRule.COUNTRY)) country = true;
                 else headers.add(item.strip());
             }
-            return new BindingRule(country, List.copyOf(headers));
+            return new EnvCheckRule(country, List.copyOf(headers));
         }
-        return BindingRule.NONE;
+        return EnvCheckRule.NONE;
     }
 
-    /** 是否有任何端需要绑定国家；用于启动时检查是否接入了国家识别。 */
-    public boolean anyCountryBinding() {
-        for (String device : binding.keySet()) if (device != null && bindingRule(device).country()) return true;
+    /** 是否有任何端需要检测国家；用于启动时检查是否接入了国家识别。 */
+    public boolean anyCountryCheck() {
+        for (String device : envCheck.keySet()) if (device != null && envCheckRule(device).country()) return true;
         return false;
     }
 
@@ -174,11 +174,11 @@ public class JwtProperties {
         }
     }
 
-    /** 某个端要绑定的项：是否绑定国家，以及要绑定的请求头（原值比较）。 */
-    public record BindingRule(boolean country, List<String> headers) {
-        /** 绑定项中表示“国家”的保留名称，不区分大小写。 */
+    /** 某个端要检测的项：是否检测国家，以及要检测的请求头（原值比较）。 */
+    public record EnvCheckRule(boolean country, List<String> headers) {
+        /** 检测项中表示“国家”的保留名称，不区分大小写。 */
         public static final String COUNTRY = "country";
-        public static final BindingRule NONE = new BindingRule(false, List.of());
+        public static final EnvCheckRule NONE = new EnvCheckRule(false, List.of());
         public boolean enabled() { return country || !headers.isEmpty(); }
     }
 

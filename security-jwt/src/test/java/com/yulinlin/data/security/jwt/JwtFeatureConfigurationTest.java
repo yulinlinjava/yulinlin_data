@@ -47,31 +47,31 @@ class JwtFeatureConfigurationTest {
     }
 
     @Test void countryBindingWithoutResolverFailsAtStartup() {
-        runner.withPropertyValues("yulinlin.security.jwt.binding.android[0]=country")
+        runner.withPropertyValues("yulinlin.security.jwt.env-check.android[0]=country")
                 .run(context -> assertThat(context.getStartupFailure()).hasStackTraceContaining("CountryResolver"));
     }
 
     @Test void countryResolverBeanSatisfiesCountryBinding() {
-        runner.withPropertyValues("yulinlin.security.jwt.binding.android[0]=country")
+        runner.withPropertyValues("yulinlin.security.jwt.env-check.android[0]=country")
                 .withBean(CountryResolver.class, () -> (ip, request) -> "CN")
                 .run(context -> assertThat(context).hasNotFailed());
     }
 
     @Test void bindingListsBindFromYaml() {
-        runner.withPropertyValues("yulinlin.security.jwt.binding.android[0]=X-Device-Model",
-                        "yulinlin.security.jwt.binding.android[1]=X-Time-Zone",
-                        "yulinlin.security.jwt.binding.web=Accept-Language,X-Time-Zone")
+        runner.withPropertyValues("yulinlin.security.jwt.env-check.android[0]=X-Device-Model",
+                        "yulinlin.security.jwt.env-check.android[1]=X-Time-Zone",
+                        "yulinlin.security.jwt.env-check.web=Accept-Language,X-Time-Zone")
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     JwtProperties properties = context.getBean(JwtProperties.class);
-                    assertThat(properties.bindingRule("android").headers()).containsExactly("X-Device-Model", "X-Time-Zone");
-                    assertThat(properties.bindingRule("WEB").headers()).containsExactly("Accept-Language", "X-Time-Zone");
-                    assertThat(properties.bindingRule("ios").enabled()).isFalse();
+                    assertThat(properties.envCheckRule("android").headers()).containsExactly("X-Device-Model", "X-Time-Zone");
+                    assertThat(properties.envCheckRule("WEB").headers()).containsExactly("Accept-Language", "X-Time-Zone");
+                    assertThat(properties.envCheckRule("ios").enabled()).isFalse();
                 });
     }
 
     @Test void countryHeaderRequiresTrustedProxies() {
-        runner.withPropertyValues("yulinlin.security.jwt.binding.android[0]=country",
+        runner.withPropertyValues("yulinlin.security.jwt.env-check.android[0]=country",
                         "yulinlin.security.jwt.country-header=CF-IPCountry")
                 .run(context -> assertThat(context.getStartupFailure()).hasStackTraceContaining("trusted-proxies"));
     }

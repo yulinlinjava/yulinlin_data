@@ -1,8 +1,8 @@
-# JWT 防盗用：环境绑定、Cookie 与 refresh 轮换
+# JWT 防盗用：环境检测、Cookie 与 refresh 轮换
 
 [文档首页](../README.md) / [接口安全](README.md)
 
-让 Token 被偷后难以冒用：按端绑定国家和业务指定的请求头，浏览器改用 HttpOnly Cookie，短 access token 配合 refresh 轮换。三项默认全部关闭，可按 deviceType 分端开启。
+让 Token 被偷后难以冒用：按端检测国家和业务指定的请求头，浏览器改用 HttpOnly Cookie，短 access token 配合 refresh 轮换。三项默认全部关闭，可按 deviceType 分端开启。
 
 前置阅读：[无状态 JWT 登录](jwt.md)、[登录上下文](context.md)。客户端 IP 与可信代理见[限流与 IP 黑名单](rate-limit.md)。
 
@@ -10,7 +10,7 @@
 
 - [三项能力与默认值](#三项能力与默认值)
 - [完整配置示例](#完整配置示例)
-- [环境绑定](#环境绑定)
+- [环境检测](#环境检测)
 - [Cookie 与 CSRF](#cookie-与-csrf)
 - [refresh 轮换](#refresh-轮换)
 - [刷新与注销接口](#刷新与注销接口)
@@ -22,7 +22,7 @@
 
 | 能力 | 解决什么问题 | 开关 | 默认 |
 | --- | --- | --- | --- |
-| 环境绑定 | Token 被拿到别的国家，或绑定的请求头不同的设备上使用时失效 | `binding.<端>` 列出要绑定的项 | 关闭（不列即不检测） |
+| 环境检测 | Token 被拿到别的国家，或检测的请求头不同的设备上使用时失效 | `env-check.<端>` 列出要检测的项 | 关闭（不列即不检测） |
 | Cookie | 浏览器的 Token 放进 HttpOnly Cookie，脚本（含 XSS）读不到；写请求校验 CSRF | `cookie.enabled` + `cookie.device-types` | 关闭 |
 | refresh 轮换 | access token 只活 15 分钟；refresh token 每用一次换一枚新的，旧的被再次使用时作废该设备全部 Token；注销即失效 | `refresh.enabled` | 关闭 |
 
@@ -46,7 +46,7 @@ yulinlin:
         idle-timeout: 7d               # 超过 7 天没刷新即失效
         store: auto                    # auto：有 StringRedisTemplate 用 Redis，否则内存；也可写 memory / redis
         header: X-Refresh-Token        # 请求头端（安卓）刷新时传 refresh token 的请求头
-      binding:                         # 每个端列出要绑定的项，任一项变化即失效；没列出或为空的端不检测
+      env-check:                       # 每个端列出要检测的项，任一项变化即失效；没列出或为空的端不检测
         android: [country, Accept-Language, X-Time-Zone]
         web: [X-Time-Zone]
       # country-header: CF-IPCountry   # 可选：读取可信代理写入的国家码，代替 CountryResolver Bean
@@ -64,24 +64,24 @@ yulinlin:
         # domain: example.com
 ```
 
-所有项修改后重启生效。启动时会检查配置：例如开启国家绑定却没有国家识别方式、Cookie 模式没写 `device-types`、`same-site=None` 却没有 `secure`，都会直接启动失败并提示原因。
+所有项修改后重启生效。启动时会检查配置：例如开启国家检测却没有国家识别方式、Cookie 模式没写 `device-types`、`same-site=None` 却没有 `secure`，都会直接启动失败并提示原因。
 
-## 环境绑定
+## 环境检测
 
-按端（登录时的 deviceType）列出要绑定的项。签发时记录这些项的值，之后每个请求重新读取并比对，**任何一项变化**都判为失效。没列出、或列表为空的端不检测。签发时没取到的值记为“没有”，之后变成“有”也算变化。
+按端（登录时的 deviceType）列出要检测的项。签发时记录这些项的值，之后每个请求重新读取并比对，**任何一项变化**都判为失效。没列出、或列表为空的端不检测。签发时没取到的值记为“没有”，之后变成“有”也算变化。
 
 ```yaml
-yulinlin.security.jwt.binding:
+yulinlin.security.jwt.env-check:
   android: [country, Accept-Language, X-Time-Zone, X-Device-Model]
   web: [X-Time-Zone]
 ```
 
 每一项是下面两种之一：
 
-- **请求头名称**：绑定哪些头完全由业务决定，名称不区分大小写。去掉首尾空白后按原值比较；Token 里只保存哈希，不保存原值。同名头出现多次时按顺序拼接后比较；超过 1024 字符视为“没有”。
+- **请求头名称**：检测哪些头完全由业务决定，名称不区分大小写。去掉首尾空白后按原值比较；Token 里只保存哈希，不保存原值。同名头出现多次时按顺序拼接后比较；超过 1024 字符视为“没有”。
 - **`country`**（保留名称，不区分大小写）：国家，由服务端按客户端 IP 判断，客户端不用上报，规范成 ISO 3166-1 两位大写（如 `CN`）。需要接入国家识别，见下文。
 
-每个端最多 16 项。绑定的头要选客户端每次都会带、而且同一设备上不会变的值。像客户端版本号这种升级就会变的头，绑定后用户每次升级都要重新登录。
+每个端最多 16 项。列进来的头要选客户端每次都会带、而且同一设备上不会变的值。像客户端版本号这种升级就会变的头，列进来以后用户每次升级都要重新登录。
 
 客户端 IP 使用与限流、黑名单相同的 `IpResolver`，遵守 `trusted-proxies`。
 
@@ -97,7 +97,7 @@ CountryResolver countryResolver(GeoIpService geo) {
 
 `GeoIpService` 为示意的业务类，可以用 MaxMind GeoLite2、ip2region 或自有服务实现。如果入口在 Cloudflare、CloudFront 等会写国家码请求头的代理后面，也可以不写代码，配置 `yulinlin.security.jwt.country-header: CF-IPCountry`；该请求头只在 TCP 直连方属于 `trusted-proxies` 时读取，`trusted-proxies` 为空时启动失败。
 
-只想绑定请求头时，列表里不写 `country` 即可。没有当前 Web 请求（例如在定时任务里校验 Token）时无法比对，按失效处理。
+只想检测请求头时，列表里不写 `country` 即可。没有当前 Web 请求（例如在定时任务里校验 Token）时无法比对，按失效处理。
 
 ## Cookie 与 CSRF
 
@@ -110,7 +110,7 @@ CountryResolver countryResolver(GeoIpService geo) {
 
 开启 Cookie 后框架会自动使用 `JwtLoginInterceptor`。如果业务自定义了 `LoginInterceptor`，必须继承 `JwtLoginInterceptor`，否则启动失败。Cookie 端登录必须在 Web 请求里进行（需要写响应头）。
 
-前端与后端跨域部署时，需要 CORS 允许凭证（`allowCredentials`）并放行 `X-CSRF-Token` 和绑定用到的自定义请求头（如 `X-Time-Zone`），前端请求设置 `credentials: 'include'`；跨站部署还需要 `same-site: None`。
+前端与后端跨域部署时，需要 CORS 允许凭证（`allowCredentials`）并放行 `X-CSRF-Token` 和环境检测用到的自定义请求头（如 `X-Time-Zone`），前端请求设置 `credentials: 'include'`；跨站部署还需要 `same-site: None`。
 
 ## refresh 轮换
 
@@ -153,7 +153,7 @@ public class AuthController {
 }
 ```
 
-安卓也可以把 refresh token 放在请求体里，然后调用 `jwt.renew(refreshToken)`。刷新时同样校验环境绑定；环境变化的刷新请求会作废该设备的登录。
+安卓也可以把 refresh token 放在请求体里，然后调用 `jwt.renew(refreshToken)`。刷新时同样校验环境检测；环境变化的刷新请求会作废该设备的登录。
 
 ## 客户端对接
 
@@ -184,9 +184,9 @@ async function api(url, options = {}) {
 }
 ```
 
-浏览器会自动发送 `Accept-Language`；登录请求同样要带 `X-Time-Zone`。绑定了其他自定义头时，在同一处一并加上。
+浏览器会自动发送 `Accept-Language`；登录请求同样要带 `X-Time-Zone`。检测了其他自定义头时，在同一处一并加上。
 
-**安卓**：Token 仍放在 `Authorization` 请求头，同时上报绑定的请求头（OkHttp 默认不带 `Accept-Language`）。
+**安卓**：Token 仍放在 `Authorization` 请求头，同时上报要检测的请求头（OkHttp 默认不带 `Accept-Language`）。
 
 ```java
 OkHttpClient client = new OkHttpClient.Builder()
@@ -200,19 +200,19 @@ OkHttpClient client = new OkHttpClient.Builder()
         .build();
 ```
 
-`tokenStore` 为示意的 App 内部类，负责把 Token 保存在 EncryptedSharedPreferences 等安全存储里，并在刷新时以 `X-Refresh-Token` 请求头调用刷新接口。登录和刷新请求同样要带全部绑定的请求头。
+`tokenStore` 为示意的 App 内部类，负责把 Token 保存在 EncryptedSharedPreferences 等安全存储里，并在刷新时以 `X-Refresh-Token` 请求头调用刷新接口。登录和刷新请求同样要带全部要检测的请求头。
 
-**清空数据或重装**：浏览器清空 Cookie、App 清除数据或重装后，本地 Token 随之消失，用户重新登录即可，服务端不需要处理。旧 Token 如果之前被复制，仍受环境绑定和 refresh 轮换的约束。
+**清空数据或重装**：浏览器清空 Cookie、App 清除数据或重装后，本地 Token 随之消失，用户重新登录即可，服务端不需要处理。旧 Token 如果之前被复制，仍受环境检测和 refresh 轮换的约束。
 
-严格模式下，用户出国、切换 VPN 节点、修改系统语言或时区（或其他绑定头的值变化），都需要重新登录。
+严格模式下，用户出国、切换 VPN 节点、修改系统语言或时区（或其他检测项的值变化），都需要重新登录。
 
 ## 校验失败时收到什么
 
-绑定或轮换校验失败时抛出 `TokenRejectedException`（继承 `LoginException`），处理方式与 Token 过期相同：受保护接口返回 401，公开接口按匿名放行。刷新接口里 `renew()` 抛出的异常如果没有被业务的全局异常处理器接管，MVC 直接返回 401；接管 `LoginException` 的项目请同样返回 401。需要区分提示时读取 `reason()`：
+环境检测、CSRF 或轮换校验失败时抛出 `TokenRejectedException`（继承 `LoginException`），处理方式与 Token 过期相同：受保护接口返回 401，公开接口按匿名放行。刷新接口里 `renew()` 抛出的异常如果没有被业务的全局异常处理器接管，MVC 直接返回 401；接管 `LoginException` 的项目请同样返回 401。需要区分提示时读取 `reason()`：
 
 | reason | 含义 |
 | --- | --- |
-| `ENVIRONMENT_CHANGED` | 国家或绑定的请求头变化；`detail()` 为 `country` 或变化的请求头名称 |
+| `ENVIRONMENT_CHANGED` | 国家或检测的请求头变化；`detail()` 为 `country` 或变化的请求头名称 |
 | `CSRF_INVALID` | Cookie 端的写请求缺少或带错 CSRF 值 |
 | `TOKEN_SOURCE_MISMATCH` | Token 的传递方式与该端配置不符 |
 | `SESSION_REVOKED` | 所属登录已注销或被撤销，或 Token 签发于开启 refresh 之前 |
@@ -225,7 +225,7 @@ OkHttpClient client = new OkHttpClient.Builder()
 ## 升级与兼容
 
 - 三项全部默认关闭，升级后行为不变。
-- 某个端开启环境绑定后，该端之前签发的 Token 全部失效；开启 refresh 后，之前签发的 access token 全部失效。用户需要重新登录一次。
+- 某个端开启环境检测后，该端之前签发的 Token 全部失效；开启 refresh 后，之前签发的 access token 全部失效。用户需要重新登录一次。
 - `LoginResult` 新增 `refreshToken`、`refreshExpiresAt` 两个字段，未开启 refresh 时为 `null`；原有四参数构造方法保留。
 - 自定义 `JwtTokenCodec` 时，开启任一项都需要支持绑定声明，见[自定义 Token 生成与解析](token-codec.md)；否则登录时报错。
 - 环境、CSRF 哈希和登录标识以明文签在 JWT 里，只防篡改、不加密，不要依赖它们保密。

@@ -3,8 +3,8 @@ package com.yulinlin.data.security.jwt;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * 按客户端 IP 判断国家，供环境绑定使用。框架不内置 IP 库：注册一个此类型的 Bean，
- * 用 MaxMind、ip2region 或自有服务实现；也可配置 yulinlin.security.jwt.binding.country-header
+ * 按客户端 IP 判断国家，供环境检测使用。框架不内置 IP 库：注册一个此类型的 Bean，
+ * 用 MaxMind、ip2region 或自有服务实现；也可配置 yulinlin.security.jwt.country-header
  * 读取可信代理（如 Cloudflare 的 CF-IPCountry）写入的国家码。实现必须线程安全且足够快，每个请求都会调用。
  */
 @FunctionalInterface

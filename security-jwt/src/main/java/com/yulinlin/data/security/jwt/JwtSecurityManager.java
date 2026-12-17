@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
  * JWT 安全管理器。默认是纯无状态 JWT：Token 格式和验签委托 JwtTokenCodec，通过 userId 加载当前用户，
  * 不保存登录记录。以下能力默认关闭，按配置开启：
  * <ul>
- *     <li>环境绑定（binding）：按端列出要绑定的请求头或国家，签发后任何一项变化 Token 即失效；</li>
+ *     <li>环境检测（env-check）：按端列出要检测的请求头或国家，签发后任何一项变化 Token 即失效；</li>
  *     <li>Cookie（cookie）：指定端用 HttpOnly Cookie 下发和读取 Token，写请求校验 CSRF；</li>
  *     <li>refresh 轮换（refresh）：短 access token + 服务端保存的 refresh token，旧 refresh 被重用时作废该设备的全部 Token。</li>
  * </ul>
@@ -55,7 +55,7 @@ public final class JwtSecurityManager extends AbstractUserSecurityManager {
 
     private final JwtTokenCodec tokens;
     private final JwtProperties properties;
-    private final EnvironmentBinding environment;
+    private final EnvironmentCheck environment;
     private final JwtCookies cookies;
     private final RefreshTokenStore refreshTokens;
 
@@ -75,12 +75,12 @@ public final class JwtSecurityManager extends AbstractUserSecurityManager {
         this.tokens = Objects.requireNonNull(tokens, "JwtTokenCodec 不能为空");
         this.properties = properties;
         Extensions options = extensions == null ? Extensions.NONE : extensions;
-        if (properties.anyCountryBinding() && options.countries() == null) {
-            throw new IllegalStateException("yulinlin.security.jwt.binding 中有端绑定了 country，但没有国家识别方式："
+        if (properties.anyCountryCheck() && options.countries() == null) {
+            throw new IllegalStateException("yulinlin.security.jwt.env-check 中有端列了 country，但没有国家识别方式："
                     + "请注册 CountryResolver Bean，或配置 yulinlin.security.jwt.country-header，或去掉 country");
         }
         IpResolver ips = options.ipResolver();
-        this.environment = new EnvironmentBinding(options.countries(), request -> {
+        this.environment = new EnvironmentCheck(options.countries(), request -> {
             String ip = ips == null ? null : ips.resolve(request);
             return ip == null || ip.isBlank() ? request.getRemoteAddr() : ip;
         });
@@ -94,7 +94,7 @@ public final class JwtSecurityManager extends AbstractUserSecurityManager {
     protected LoginResult createLogin(IUserDetails user, String deviceType, String authType) {
         HttpServletRequest request = currentRequest();
         Map<String, String> bound = new TreeMap<>();
-        environment.capture(properties.bindingRule(deviceType), request, bound);
+        environment.capture(properties.envCheckRule(deviceType), request, bound);
         Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         String familyId = refreshTokens == null ? null : randomToken(16);
         Instant familyExpiresAt = refreshTokens == null ? null : now.plus(properties.getRefresh().getTtl());
@@ -169,7 +169,7 @@ public final class JwtSecurityManager extends AbstractUserSecurityManager {
             if (fromCookie != properties.usesCookie(info.deviceType())) throw reject(Reason.TOKEN_SOURCE_MISMATCH, null);
             if (fromCookie) checkCsrf(request, bound.get(CSRF));
         }
-        String changed = environment.changed(properties.bindingRule(info.deviceType()), bound, request);
+        String changed = environment.changed(properties.envCheckRule(info.deviceType()), bound, request);
         if (changed != null) throw reject(Reason.ENVIRONMENT_CHANGED, changed);
         if (refreshTokens != null) {
             String familyId = bound.get(SESSION);
@@ -226,7 +226,7 @@ public final class JwtSecurityManager extends AbstractUserSecurityManager {
         if (!record.expiresAt(properties.getRefresh().getIdleTimeout()).isAfter(now)) throw reject(Reason.REFRESH_EXPIRED, null);
         if (fromCookie != properties.usesCookie(record.deviceType())) throw reject(Reason.TOKEN_SOURCE_MISMATCH, null);
         if (fromCookie) checkCsrf(request, record.bindings().get(CSRF));
-        String changed = environment.changed(properties.bindingRule(record.deviceType()), record.bindings(), request);
+        String changed = environment.changed(properties.envCheckRule(record.deviceType()), record.bindings(), request);
         if (changed != null) {
             // 环境变化的 refresh 请求只可能来自持有 refresh token 的一方，按泄露处理，作废整个设备的登录。
             refreshTokens.revokeFamily(record.familyId(), remaining);

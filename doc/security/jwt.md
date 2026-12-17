@@ -32,7 +32,7 @@ yulinlin:
 
 登录响应包含 authType，后续使用 `SecurityContext.getAuthType()` 或 `SecurityUtil.getAuthType()` 读取。缺少 deviceType/authType 的 Token 一律拒绝；不根据当前请求猜测或补齐认证方式。
 
-默认配置下本模块提供**纯无状态 JWT**，没有服务端登录记录、Token 黑名单或按用户撤销能力。注销后客户端应删除 Token，但已发出的 Token 仍可能有效。需要防止 Token 被偷后冒用时，可按端开启环境绑定（国家和业务按端指定的请求头）、浏览器 HttpOnly Cookie + CSRF、短 access token + refresh 轮换（开启后注销立即撤销该设备的 Token），三项默认关闭，见 [JWT 防盗用](jwt-hardening.md)。保持签名密钥和校验配置稳定即可在应用重启后使用未过期 JWT，前提是 `UserStore` 仍允许该用户访问。
+默认配置下本模块提供**纯无状态 JWT**，没有服务端登录记录、Token 黑名单或按用户撤销能力。注销后客户端应删除 Token，但已发出的 Token 仍可能有效。需要防止 Token 被偷后冒用时，可按端开启环境检测（国家和业务按端指定的请求头）、浏览器 HttpOnly Cookie + CSRF、短 access token + refresh 轮换（开启后注销立即撤销该设备的 Token），三项默认关闭，见 [JWT 防盗用](jwt-hardening.md)。保持签名密钥和校验配置稳定即可在应用重启后使用未过期 JWT，前提是 `UserStore` 仍允许该用户访问。
 
 JWT 默认不参与统一会话管理，不需要额外配置 `yulinlin.security.session.enabled=false`。显式 false 也允许；显式 true 会在启动时提示不支持，JWT 不需要注册会话管理器。
 

@@ -238,7 +238,7 @@
       },
       {
         "file": "security/jwt-hardening.md",
-        "title": "JWT 防盗用：环境绑定、Cookie 与 refresh 轮换"
+        "title": "JWT 防盗用：环境检测、Cookie 与 refresh 轮换"
       },
       {
         "file": "security/token-codec.md",

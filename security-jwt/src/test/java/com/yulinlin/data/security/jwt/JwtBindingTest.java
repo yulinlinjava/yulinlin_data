@@ -34,7 +34,7 @@ class JwtBindingTest {
         SecurityContext.clear();
     }
 
-    // ---------- 环境绑定 ----------
+    // ---------- 环境检测 ----------
 
     @Test void defaultsKeepOldBehaviourWithoutBindingClaims() {
         JwtSecurityManager manager = manager(properties());
@@ -47,14 +47,14 @@ class JwtBindingTest {
 
     @Test void unlistedOrEmptyDeviceIsNotChecked() {
         JwtProperties properties = properties();
-        properties.setBinding(Map.of("web", List.of()));
-        assertThat(properties.bindingRule("web").enabled()).isFalse();
-        assertThat(properties.bindingRule("android").enabled()).isFalse();
+        properties.setEnvCheck(Map.of("web", List.of()));
+        assertThat(properties.envCheckRule("web").enabled()).isFalse();
+        assertThat(properties.envCheckRule("android").enabled()).isFalse();
     }
 
     @Test void anyEnvironmentChangeInvalidatesToken() {
         JwtProperties properties = properties();
-        properties.setBinding(Map.of("android", List.of("country", "Accept-Language", "X-Time-Zone")));
+        properties.setEnvCheck(Map.of("android", List.of("country", "Accept-Language", "X-Time-Zone")));
         JwtSecurityManager manager = manager(properties);
         bind(envRequest("POST", "zh-CN,zh;q=0.9", "Asia/Shanghai"));
         String token = manager.login(new UserIdLogin("u1", "android")).token();
@@ -78,7 +78,7 @@ class JwtBindingTest {
 
     @Test void missingValueAtLoginMustStayMissing() {
         JwtProperties properties = properties();
-        properties.setBinding(Map.of("web", List.of("Accept-Language", "X-Time-Zone")));
+        properties.setEnvCheck(Map.of("web", List.of("Accept-Language", "X-Time-Zone")));
         JwtSecurityManager manager = manager(properties);
         bind(envRequest("POST", null, "Asia/Shanghai"));
         String token = manager.login(new UserIdLogin("u1", "web")).token();
@@ -90,7 +90,7 @@ class JwtBindingTest {
 
     @Test void eachDeviceHasItsOwnItems() {
         JwtProperties properties = properties();
-        properties.setBinding(Map.of("Android", List.of("X-Time-Zone"), "web", List.of()));
+        properties.setEnvCheck(Map.of("Android", List.of("X-Time-Zone"), "web", List.of()));
         JwtSecurityManager manager = new JwtSecurityManager(users(), new DefaultJwtTokenCodec(properties), properties,
                 registry(), JwtSecurityManager.Extensions.NONE);
 
@@ -106,7 +106,7 @@ class JwtBindingTest {
 
     @Test void customHeaderValuesAreStoredAsHash() {
         JwtProperties properties = properties();
-        properties.setBinding(Map.of("android", List.of("X-Device-Model")));
+        properties.setEnvCheck(Map.of("android", List.of("X-Device-Model")));
         JwtSecurityManager manager = manager(properties);
         MockHttpServletRequest login = request("POST");
         login.addHeader("X-Device-Model", "Pixel 9");
@@ -128,8 +128,8 @@ class JwtBindingTest {
 
     @Test void countryBindingWithoutResolverFailsFast() {
         JwtProperties properties = properties();
-        properties.setBinding(Map.of("android", List.of("Country")));
-        assertThat(properties.anyCountryBinding()).isTrue();
+        properties.setEnvCheck(Map.of("android", List.of("Country")));
+        assertThat(properties.anyCountryCheck()).isTrue();
         assertThatThrownBy(() -> new JwtSecurityManager(users(), new DefaultJwtTokenCodec(properties), properties, registry()))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("CountryResolver");
     }
@@ -137,7 +137,7 @@ class JwtBindingTest {
     @Test void tokenWithoutBindingIsRejectedAfterBindingEnabled() {
         String token = manager(properties()).login(new UserIdLogin("u1", "android")).token();
         JwtProperties strict = properties();
-        strict.setBinding(Map.of("android", List.of("X-Time-Zone")));
+        strict.setEnvCheck(Map.of("android", List.of("X-Time-Zone")));
         bind(envRequest("GET", null, "Asia/Shanghai"));
         assertRejected(() -> manager(strict).resolveSession(token), Reason.ENVIRONMENT_CHANGED, null);
     }
@@ -344,7 +344,7 @@ class JwtBindingTest {
 
     @Test void refreshKeepsEnvironmentBindingAndRevokesOnChange() {
         JwtProperties properties = refreshProperties();
-        properties.setBinding(Map.of("android", List.of("country", "X-Time-Zone")));
+        properties.setEnvCheck(Map.of("android", List.of("country", "X-Time-Zone")));
         JwtSecurityManager manager = manager(properties);
         bind(envRequest("POST", "zh-CN", "Asia/Shanghai"));
         LoginResult first = manager.login(new UserIdLogin("u1", "android"));
@@ -369,10 +369,10 @@ class JwtBindingTest {
         refresh.getRefresh().setAccessTtl(java.time.Duration.ofDays(8));
         assertThatThrownBy(refresh::validate).isInstanceOf(IllegalArgumentException.class);
         JwtProperties duplicate = properties();
-        duplicate.setBinding(Map.of("android", List.of("X-A", "x-a")));
+        duplicate.setEnvCheck(Map.of("android", List.of("X-A", "x-a")));
         assertThatThrownBy(duplicate::validate).hasMessageContaining("重复");
         JwtProperties badName = properties();
-        badName.setBinding(Map.of("android", List.of("X A")));
+        badName.setEnvCheck(Map.of("android", List.of("X A")));
         assertThatThrownBy(badName::validate).isInstanceOf(IllegalArgumentException.class);
     }
 

@@ -14,7 +14,7 @@ import java.util.Objects;
 @ResponseStatus(HttpStatus.UNAUTHORIZED)
 public class TokenRejectedException extends LoginException {
     public enum Reason {
-        /** 国家或绑定的请求头与签发时不同。 */
+        /** 国家或检测的请求头与签发时不同。 */
         ENVIRONMENT_CHANGED("登录环境已变化，请重新登录"),
         /** Cookie 方式的写请求缺少或带错了 CSRF Token。 */
         CSRF_INVALID("CSRF 校验失败，请刷新页面后重试"),

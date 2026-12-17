@@ -266,7 +266,7 @@ BOM 只锁定框架自身模块的版本，不导入 Spring Boot 的依赖管理
 | `lang.json` | JsonUtil、YulinlinSimpModule、DateTimeJsonFormat、DateTimeStrJsonSerializer、MoneyJsonFormat、CoinJsonFormat、LongAdderJsonFormat、DoubleAdderJsonFormat、EnumFormat、EnumSerializer | Jackson 转换与扩展 |
 | `lang.lambda` | LambdaPropertyFunction、LambdaUtils | 可序列化属性方法引用解析 |
 | `lang.lazy` | SmartCache | 首次同步、过期异步刷新的单值缓存 |
-| `lang.reflection` | ReflectionUtil、GenericUtil、AnnotationUtil、SerializableUtil、MethodHandlesUtil、ProxyUtil、ReflectAsmUtil | 反射、泛型、注解、序列化和代理 |
+| `lang.reflection` | ReflectionUtil、GenericUtil、AnnotationUtil、MethodHandlesUtil、ProxyUtil、ReflectAsmUtil | 反射、泛型、注解和代理 |
 | `lang.security` | CryptoDataResponse | security 模块响应加密 SPI |
 | `lang.tuple` | Triple、MutablePair、MutableTriple | 轻量位置容器 |
 | `lang.util` | DateTime、Page、StringUtil、RandomUtil、Snowflake、WeightedSelector、SegmentLock、ThreadUtil、ListString、CodeObject、Currency、Money、Coin、ClassUtil、ScanUtils、BaseGeneric、GenericClass、GenericField、GenericMethod | 通用值、并发、扫描和泛型工具 |
@@ -1242,23 +1242,11 @@ lang 序列化和框架扩展工具；缓存序列化见缓存专题。
 ### 本页导航
 
 - [序列化、元组与框架扩展](#ai-tools-serialization-序列化元组与框架扩展)
-- [Java 序列化](#ai-tools-serialization-java-序列化)
 - [元组](#ai-tools-serialization-元组)
 - [框架扩展 SPI](#ai-tools-serialization-框架扩展-spi)
 
 <a id="ai-tools-serialization-序列化元组与框架扩展"></a>
 ### 序列化、元组与框架扩展
-
-<a id="ai-tools-serialization-java-序列化"></a>
-#### Java 序列化
-
-```java
-byte[] bytes = SerializableUtil.serialize(value);
-Object restored = SerializableUtil.unSerialize(bytes);
-SerializableType copy = SerializableUtil.clone(value);
-```
-
-整个对象图必须实现 `Serializable`。Java 原生序列化通常比专用编码慢、体积大，且反序列化不可信字节存在安全风险；只处理本进程生成且可信的数据，不作为 HTTP、消息队列或跨语言协议。普通克隆使用 `ReflectionUtil.deepClone`。
 
 <a id="ai-tools-serialization-元组"></a>
 #### 元组

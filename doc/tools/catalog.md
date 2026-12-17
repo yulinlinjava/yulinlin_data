@@ -43,7 +43,7 @@
 | `lang.json` | JsonUtil、YulinlinSimpModule、DateTimeJsonFormat、DateTimeStrJsonSerializer、MoneyJsonFormat、CoinJsonFormat、LongAdderJsonFormat、DoubleAdderJsonFormat、EnumFormat、EnumSerializer | Jackson 转换与扩展 |
 | `lang.lambda` | LambdaPropertyFunction、LambdaUtils | 可序列化属性方法引用解析 |
 | `lang.lazy` | SmartCache | 首次同步、过期异步刷新的单值缓存 |
-| `lang.reflection` | ReflectionUtil、GenericUtil、AnnotationUtil、SerializableUtil、MethodHandlesUtil、ProxyUtil、ReflectAsmUtil | 反射、泛型、注解、序列化和代理 |
+| `lang.reflection` | ReflectionUtil、GenericUtil、AnnotationUtil、MethodHandlesUtil、ProxyUtil、ReflectAsmUtil | 反射、泛型、注解和代理 |
 | `lang.security` | CryptoDataResponse | security 模块响应加密 SPI |
 | `lang.tuple` | Triple、MutablePair、MutableTriple | 轻量位置容器 |
 | `lang.util` | DateTime、Page、StringUtil、RandomUtil、Snowflake、WeightedSelector、SegmentLock、ThreadUtil、ListString、CodeObject、Currency、Money、Coin、ClassUtil、ScanUtils、BaseGeneric、GenericClass、GenericField、GenericMethod | 通用值、并发、扫描和泛型工具 |

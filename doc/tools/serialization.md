@@ -7,21 +7,10 @@ lang 序列化和框架扩展工具；缓存序列化见缓存专题。
 ## 本页导航
 
 - [序列化、元组与框架扩展](#序列化元组与框架扩展)
-- [Java 序列化](#java-序列化)
 - [元组](#元组)
 - [框架扩展 SPI](#框架扩展-spi)
 
 ## 序列化、元组与框架扩展
-
-### Java 序列化
-
-```java
-byte[] bytes = SerializableUtil.serialize(value);
-Object restored = SerializableUtil.unSerialize(bytes);
-SerializableType copy = SerializableUtil.clone(value);
-```
-
-整个对象图必须实现 `Serializable`。Java 原生序列化通常比专用编码慢、体积大，且反序列化不可信字节存在安全风险；只处理本进程生成且可信的数据，不作为 HTTP、消息队列或跨语言协议。普通克隆使用 `ReflectionUtil.deepClone`。
 
 ### 元组
 

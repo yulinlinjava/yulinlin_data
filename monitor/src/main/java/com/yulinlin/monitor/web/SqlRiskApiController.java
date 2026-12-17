@@ -1,4 +1,7 @@
-package com.yulinlin.monitor;
+package com.yulinlin.monitor.web;
+
+import com.yulinlin.monitor.SqlRiskMonitor;
+import com.yulinlin.monitor.SqlRiskRecord;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;

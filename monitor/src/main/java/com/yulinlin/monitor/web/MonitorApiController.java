@@ -1,4 +1,8 @@
-package com.yulinlin.monitor;
+package com.yulinlin.monitor.web;
+
+import com.yulinlin.monitor.DatabaseMonitor;
+import com.yulinlin.monitor.DatabaseMonitorSnapshot;
+import com.yulinlin.monitor.MonitorProperties;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;

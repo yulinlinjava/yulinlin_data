@@ -23,6 +23,8 @@
 </dependency>
 ```
 
+monitor 包含内置页面和只读接口，会传递引入 monitor-core 和 Spring MVC。只需要慢操作采集与 SQL 风险检测、不要页面时，改为引入 `monitor-core`，配置项和开关不变。
+
 ```yaml
 yulinlin:
   monitor:

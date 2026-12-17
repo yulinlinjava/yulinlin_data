@@ -1,4 +1,4 @@
-package com.yulinlin.monitor;
+package com.yulinlin.monitor.web;
 
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;

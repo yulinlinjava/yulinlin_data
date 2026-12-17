@@ -1,4 +1,4 @@
-package com.yulinlin.monitor;
+package com.yulinlin.monitor.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -9,8 +9,8 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /** Protects monitor data while allowing the page to display its login dialog. */
-final class MonitorLoginInterceptor implements HandlerInterceptor {
-    static final String SESSION_ATTRIBUTE = MonitorLoginInterceptor.class.getName() + ".authenticated";
+public final class MonitorLoginInterceptor implements HandlerInterceptor {
+    public static final String SESSION_ATTRIBUTE = MonitorLoginInterceptor.class.getName() + ".authenticated";
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)

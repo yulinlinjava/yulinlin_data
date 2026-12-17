@@ -1,4 +1,4 @@
-package com.yulinlin.monitor;
+package com.yulinlin.monitor.web;
 
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;

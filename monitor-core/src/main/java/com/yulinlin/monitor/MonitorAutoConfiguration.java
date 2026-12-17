@@ -5,10 +5,8 @@ import com.yulinlin.jdbc.DataJdbcApplication;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 
 @AutoConfiguration(after = {YulinlinCoreAutoConfig.class, DataJdbcApplication.class})
 @EnableConfigurationProperties(MonitorProperties.class)
@@ -43,31 +41,4 @@ public class MonitorAutoConfiguration {
         return new MonitorExecutionListener(monitor);
     }
 
-    @Configuration(proxyBeanMethods = false)
-    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-    static class WebConfiguration {
-        @Bean
-        @ConditionalOnMissingBean
-        SqlRiskApiController sqlRiskApiController(SqlRiskMonitor monitor) {
-            return new SqlRiskApiController(monitor);
-        }
-
-        @Bean
-        @ConditionalOnMissingBean
-        MonitorWebMvcConfigurer monitorWebMvcConfigurer() {
-            return new MonitorWebMvcConfigurer();
-        }
-
-        @Bean
-        @ConditionalOnMissingBean
-        MonitorApiController monitorApiController(DatabaseMonitor monitor, MonitorProperties properties) {
-            return new MonitorApiController(monitor, properties);
-        }
-
-        @Bean
-        @ConditionalOnMissingBean
-        MonitorPageController monitorPageController() {
-            return new MonitorPageController();
-        }
-    }
 }

@@ -63,6 +63,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 - 表结构通过启动扫描和显式 `autoSchema=true` 参与；一张物理表只能有一个完整结构的拥有者。
 - 字符串主键默认 32 字符，显式长度按注解。
 - 修改已有列的类型默认关闭，需要人工确认后才能开启。
+- BigDecimal 自动建成 `DECIMAL/NUMERIC(38,10)`，金额字段用 `@JoinField(precision, scale)` 显式声明精度；`Money`/`Coin` 建成整数列（分、角）。SQLite 的 BigDecimal 仍是 TEXT，不能直接按数值比较。
 
 <a id="ai-start-ai-rules-事务同步与缓存"></a>
 ### 事务、同步与缓存
@@ -404,6 +405,7 @@ yulinlin:
 
 - [启动扫描与表结构拥有者](#ai-datasources-schema-启动扫描与表结构拥有者)
 - [文本列、长度与说明](#ai-datasources-schema-文本列长度与说明)
+- [数值列：BigDecimal 与 Money/Coin](#ai-datasources-schema-数值列bigdecimal-与-moneycoin)
 - [显式允许修改列类型](#ai-datasources-schema-显式允许修改列类型)
 - [表结构错误排查](#ai-datasources-schema-表结构错误排查)
 - [预览建表 SQL](#ai-datasources-schema-预览建表-sql)
@@ -500,11 +502,45 @@ MySQL/PostgreSQL/H2 会约束 VARCHAR 长度，SQLite 只保留 `VARCHAR(n)` 声
 
 这些选项只服务于启动 Schema 描述，不改变运行期 SQL 编解码器，也不会在 Java 端截断或校验字符串。MySQL/PostgreSQL/H2 对显式 VARCHAR 长度只检查已有列容量是否足够，实际可写长度由数据库列决定；SQLite 不执行或校验 VARCHAR 长度限制，确需强制长度应使用业务校验或自行添加 CHECK 约束。
 
-SQLite 的整数/布尔值对应 INTEGER，浮点数对应 REAL，其余默认 TEXT。日期、枚举、BigDecimal、JSON 对象等使用 TEXT；字符串与数字仍由 JDBC 编解码器恢复 Java 字段。日期范围依赖统一、可按字典序排序的固定格式与时区；TEXT BigDecimal 的字符串比较不等于数值比较，数值范围或统计需要适当列类型或显式 SQL CAST。
+SQLite 的整数/布尔值和 `Money`/`Coin` 对应 INTEGER，浮点数对应 REAL，其余默认 TEXT。日期、枚举、BigDecimal、JSON 对象等使用 TEXT；字符串与数字仍由 JDBC 编解码器恢复 Java 字段。日期范围依赖统一、可按字典序排序的固定格式与时区；SQLite 上 TEXT BigDecimal 的字符串比较不等于数值比较，数值范围或统计需要显式 SQL CAST，原因见[数值列](#ai-datasources-schema-数值列bigdecimal-与-moneycoin)。
 
 自动 Schema 默认不会修改已有列类型。时间字段的已有列是 VARCHAR/TEXT 时，会报告类型不兼容；可以先通过数据库迁移脚本转换，或在人工确认格式与数据可转换后按下文显式启用改列。SQLite 的时间仍使用 TEXT，不需要该类型迁移。
 
 启动完成后，CRUD 和自定义 SQL 均不检查或修改 Schema。`BaseRequest.fromClass` 为 null、Object.class 或任意类型都不会触发 DDL；它只影响映射与路由。自定义 SQL 涉及的表若不在扫描实体中，应由迁移脚本或其他初始化流程创建。
+
+<a id="ai-datasources-schema-数值列bigdecimal-与-moneycoin"></a>
+### 数值列：BigDecimal 与 Money/Coin
+
+金额和定点数字段自动建成数值列，范围查询、排序和 SUM 按数值计算：
+
+| Java 类型 | MySQL | PostgreSQL | H2 | SQLite |
+| --- | --- | --- | --- | --- |
+| `BigDecimal` | `DECIMAL(38,10)` | `NUMERIC(38,10)` | `NUMERIC(38,10)` | `TEXT` |
+| `BigDecimal` + `@JoinField(precision = p, scale = s)` | `DECIMAL(p,s)` | `NUMERIC(p,s)` | `NUMERIC(p,s)` | `TEXT`（注解不生效） |
+| `Money`、`Coin` | `BIGINT` | `BIGINT` | `BIGINT` | `INTEGER` |
+| `BigInteger` | `VARCHAR(255)` | `VARCHAR(255)` | `CHARACTER VARYING` | `TEXT` |
+
+```java
+@JoinField(precision = 12, scale = 2, description = "订单金额")
+private BigDecimal amount;     // DECIMAL(12,2) / NUMERIC(12,2)
+
+private BigDecimal rate;       // 默认 DECIMAL(38,10) / NUMERIC(38,10)
+
+private Money price;           // BIGINT，按分存整数；Coin 按角存
+```
+
+- `precision` 取 1～65，`scale` 取 0～30 且不大于 `precision`；只设其中一个时，另一个用默认值（38、10，scale 不超过 precision）。只能用于 `BigDecimal` 字段，不能和 `textType`/`textLength` 同时使用，配置错误在启动时报出。
+- 数据库按 `scale` 保存和返回：默认 10 位时 `12.5` 读回为 `12.5000000000`，`scale = 2` 时读回为 `12.50`。金额类字段建议显式写 `scale`。超出位数的小数由数据库四舍五入。
+- 显式 `textType` 或 `textLength` 的 BigDecimal 仍按文本建列，需要保留原文本格式时可以这样声明。
+- `Money`/`Coin` 编码成整数（分、角），条件参数同样编码，例如 `.gte("price", Money.of(1.99))` 比较的是 `199`。
+- SQLite 的 BigDecimal 保持 TEXT：SQLite 没有精确定点数，NUMERIC affinity 会把值转成 8 字节浮点，`12.50` 读回为 `12.5`，超过 15 位有效数字会丢精度。需要按数值比较时在可信 SQL 中显式 `CAST`，或改用 `Money`/`Coin`。
+
+**已有的文本列。** 以前版本把这些类型建成文本列（MySQL `VARCHAR(255)`/`LONGTEXT`，PostgreSQL `VARCHAR`/`TEXT`，H2 `CHARACTER VARYING`，SQLite `TEXT`）。升级后这些老列继续兼容，照常启动和读写，不报类型不一致；但文本列上的范围和排序仍按字符串计算。要迁移成数值列：
+
+- MySQL、PostgreSQL、H2：备份后开启下文的 `alter-column-type`，在 `CREATE` 模式启动时自动改成上表的数值类型，已有数据按数据库规则转换（`'12.50'` → `12.50`，`'1234'` → `1234`）。无法转换的值（空串、非数字文本）会让 DDL 失败并中止启动，不会静默截断；MySQL 要求严格 SQL 模式。H2 的 CLOB 列不能直接转成 BIGINT，需要手动迁移。
+- SQLite 不支持改列类型，老列保持 TEXT；需要迁移时手动重建表。
+
+已有的 DECIMAL/NUMERIC 列按定点数识别，不按 precision/scale 校验；H2 上 `Double` 字段对应已有 NUMERIC 列仍兼容。
 
 <a id="ai-datasources-schema-显式允许修改列类型"></a>
 ### 显式允许修改列类型
@@ -529,6 +565,7 @@ yulinlin:
 | 现有结构与实体目标 | 开关开启后的 CREATE 行为 |
 | --- | --- |
 | 列存储类型不同 | 按实体当前 Schema 映射生成改类型 DDL，执行后重新读取结构校验 |
+| BigDecimal、Money/Coin 的已有文本列 | 改成数值列（见[数值列](#ai-datasources-schema-数值列bigdecimal-与-moneycoin)）；未开启时按兼容处理，不报错 |
 | 同为字符串，显式要求 64，已有 32 | 扩容至 64 |
 | 同为字符串，要求 32，已有 128 | 保留 128，不缩短 |
 | 未显式指定长度 | 不因默认长度变化而修改旧列长度 |
@@ -540,7 +577,7 @@ yulinlin:
 - MySQL 使用 `MODIFY COLUMN`，读取并保留已有非空、普通字面量默认值、注释，以及仍为文本时的字符集/排序规则；不以注解中的新 description 覆盖已有注释。要求连接启用严格 SQL 模式。含表达式默认值、ON UPDATE、不可见、UNSIGNED/ZEROFILL、ENUM/SET 等复杂属性的待修改列，保守拒绝自动修改。
 - PostgreSQL 使用 `ALTER COLUMN TYPE ... USING CAST(...)`；H2 使用 `ALTER COLUMN ... SET DATA TYPE ...`。不主动删除默认值、注释、主键或索引来促成转换；默认值、约束、视图或依赖对象不能适配新类型时停止启动，请手动迁移。
 - 三个支持的数据库均拒绝自动修改自增/标识列、生成列、引用外键或被外键引用的列。其他索引与约束交给数据库原生改列语句保留，数据库拒绝时不会自动删约束重试。
-- 目标类型沿用现有实体映射，不新增 `columnDefinition` 或任意 `USING` 表达式配置；例如 String 改为 Long 才对应字符串转 BIGINT，BigDecimal 仍遵循各模块既有文本存储规则。
+- 目标类型沿用现有实体映射，不新增 `columnDefinition` 或任意 `USING` 表达式配置；例如 String 改为 Long 才对应字符串转 BIGINT，BigDecimal 转为 `DECIMAL/NUMERIC(precision, scale)`，`Money`/`Coin` 转为 BIGINT。
 
 转换可能改变数据含义，例如 `"001"` 变成 `1`、小数转整数、时间解析、类型转换后唯一键冲突。需人工确认值域、格式、精度和唯一性，框架不保证无损。不执行同类字符串的长度缩短，但其他类型转换仍可能有精度/值域变化。
 
@@ -713,7 +750,7 @@ ModelInsertWrapper.newInstance("h2", user).execute();
 
 H2 在 Session Bean 初始化时扫描配置包。schema-mode 的含义是：CREATE 创建缺失表、普通列和声明的索引并校验，VALIDATE 只校验且缺失时报错，NONE 完全跳过。自动增量只执行安全的 `ADD COLUMN`：不会自动增加或变更主键，不改已有列类型，也不删除旧列或旧索引。字段改名会被视为新增列，旧数据不会自动搬迁，必须使用版本迁移脚本。
 
-普通字段默认映射为 BOOLEAN、INTEGER、BIGINT、DOUBLE PRECISION 或 CHARACTER VARYING；日期时间字段使用上文列出的 DATE、TIME、TIMESTAMP，`Date` / `DateTime` / `LocalDateTime` 按无时区时间绑定，其中 `Date` 按 JVM 默认时区提取日期时间数字。枚举、BigDecimal/BigInteger、byte[] 与 JSON 对象继续经过公共编码器存为文本；文本数字范围和统计需要显式 CAST。JDBC 模块不做 JSON 路径查询和局部更新，只做整字段编解码；确需路径操作时使用可信的 H2 自定义 SQL，见 [JSON 能力边界](orm.md#ai-orm-raw-sql-json-raw-sql)。
+普通字段默认映射为 BOOLEAN、INTEGER、BIGINT、DOUBLE PRECISION、NUMERIC 或 CHARACTER VARYING（BigDecimal 为 `NUMERIC(38,10)`，Money/Coin 为 BIGINT，见[数值列](#ai-datasources-schema-数值列bigdecimal-与-moneycoin)）；日期时间字段使用上文列出的 DATE、TIME、TIMESTAMP，`Date` / `DateTime` / `LocalDateTime` 按无时区时间绑定，其中 `Date` 按 JVM 默认时区提取日期时间数字。枚举、BigInteger、byte[] 与 JSON 对象继续经过公共编码器存为文本；文本数字范围和统计需要显式 CAST。JDBC 模块不做 JSON 路径查询和局部更新，只做整字段编解码；确需路径操作时使用可信的 H2 自定义 SQL，见 [JSON 能力边界](orm.md#ai-orm-raw-sql-json-raw-sql)。
 
 H2 的 DDL 会自动提交，因此启动创建表或索引使用独立直连连接，不会提交业务事务连接；相应地，这些结构变更也不随业务回滚。普通 CRUD、SELECT FOR UPDATE、日期/区间统计使用 H2 专用解析器。
 
@@ -940,7 +977,7 @@ yulinlin:
 
 模块创建 `postgresqlSessionFactory` 和 `postgresqlSession`，默认 group 为 `postgresql`，实际会话类型为 PostgresqlSession。`schema-mode` 默认 `NONE`；设为 `CREATE` 后会扫描实体并自动创建缺失表、普通列和声明索引，`VALIDATE` 只校验。`@JoinTable` 可使用普通表名，也可使用 `schema.table`，两段都会独立引用。
 
-现有编码器可能把枚举、BigDecimal 或对象编码为字符串；已支持的日期时间类型由 JDBC 编码器以对应类型绑定，`DateTime` / `LocalDateTime` 不依赖 `stringtype=unspecified`。该参数让驱动按目标列或 SQL 上下文推断字符串类型；它不是框架自动添加的参数，也不解决所有类型问题。无明确类型上下文时可在可信 SQL 中显式 CAST，例如 `CAST(#{payload} AS jsonb)`。不要推定原生 enum、UUID、数组、空间类型已有完整专用编解码支持。
+现有编码器可能把枚举、BigDecimal 或对象编码为字符串（BigDecimal 写入自动建表的 `NUMERIC` 列依赖该参数推断类型，见[数值列](#ai-datasources-schema-数值列bigdecimal-与-moneycoin)）；已支持的日期时间类型由 JDBC 编码器以对应类型绑定，`DateTime` / `LocalDateTime` 不依赖 `stringtype=unspecified`。该参数让驱动按目标列或 SQL 上下文推断字符串类型；它不是框架自动添加的参数，也不解决所有类型问题。无明确类型上下文时可在可信 SQL 中显式 CAST，例如 `CAST(#{payload} AS jsonb)`。不要推定原生 enum、UUID、数组、空间类型已有完整专用编解码支持。
 
 漏配该参数时，Map/对象字段写入 json、jsonb 列会报 `column ... is of type jsonb but expression is of type character varying`（SQLState 42804）。框架不会改连接参数，但会在两处提示：`schema-mode` 不为 `NONE` 时，启动建表会检查连接并打印 WARN；执行时遇到这类 42804 错误，ORM 异常信息末尾会附上加 `stringtype=unspecified` 的说明。
 
@@ -1142,6 +1179,10 @@ var page = request.selectPage();   // 内部自行调用 count，再按原查询
 ### 查询能力边界
 
 框架提供普通字段条件与 `and/or/not` 分组，不提供 nested 查询入口。
+
+写入文档、更新脚本参数和查询条件值都先经过框架编码器，与读取时的解码规则一致：`LocalDateTime`、`Date`、`DateTime` 写成 `yyyy-MM-dd HH:mm:ss` 文本（Mapping 为 `keyword`，范围条件按同一格式比较），枚举、`Money`/`Coin` 按编码值存储；普通数字和布尔值原样写入，`inc`/`dec` 脚本和数值聚合不受影响。查询结果按字段列名读回后映射到实体属性，下划线列名（`joined_at` → `joinedAt`）和 `@JoinField(name=...)` 同样适用。按主键更新时，普通字段都会写入；只有显式 `@JoinMeta(rw = false)` 的字段跳过。
+
+ES 不参与 ORM 事务：`@JoinTransaction` 或手动事务回滚时，已经写进 ES 的文档不会撤销。写入后需要立即查到时，由业务按需 refresh 索引。
 
 点路径字段仍作为普通字段解析，例如 `.eq("profile.name", "Alice")` 生成普通 term 条件，不会自动包装为 nested 查询。条件分组只表示布尔组合，不表示数组元素的关联匹配。
 

@@ -60,7 +60,7 @@ yulinlin:
 
 模块创建 `postgresqlSessionFactory` 和 `postgresqlSession`，默认 group 为 `postgresql`，实际会话类型为 PostgresqlSession。`schema-mode` 默认 `NONE`；设为 `CREATE` 后会扫描实体并自动创建缺失表、普通列和声明索引，`VALIDATE` 只校验。`@JoinTable` 可使用普通表名，也可使用 `schema.table`，两段都会独立引用。
 
-现有编码器可能把枚举、BigDecimal 或对象编码为字符串；已支持的日期时间类型由 JDBC 编码器以对应类型绑定，`DateTime` / `LocalDateTime` 不依赖 `stringtype=unspecified`。该参数让驱动按目标列或 SQL 上下文推断字符串类型；它不是框架自动添加的参数，也不解决所有类型问题。无明确类型上下文时可在可信 SQL 中显式 CAST，例如 `CAST(#{payload} AS jsonb)`。不要推定原生 enum、UUID、数组、空间类型已有完整专用编解码支持。
+现有编码器可能把枚举、BigDecimal 或对象编码为字符串（BigDecimal 写入自动建表的 `NUMERIC` 列依赖该参数推断类型，见[数值列](schema.md#数值列bigdecimal-与-moneycoin)）；已支持的日期时间类型由 JDBC 编码器以对应类型绑定，`DateTime` / `LocalDateTime` 不依赖 `stringtype=unspecified`。该参数让驱动按目标列或 SQL 上下文推断字符串类型；它不是框架自动添加的参数，也不解决所有类型问题。无明确类型上下文时可在可信 SQL 中显式 CAST，例如 `CAST(#{payload} AS jsonb)`。不要推定原生 enum、UUID、数组、空间类型已有完整专用编解码支持。
 
 漏配该参数时，Map/对象字段写入 json、jsonb 列会报 `column ... is of type jsonb but expression is of type character varying`（SQLState 42804）。框架不会改连接参数，但会在两处提示：`schema-mode` 不为 `NONE` 时，启动建表会检查连接并打印 WARN；执行时遇到这类 42804 错误，ORM 异常信息末尾会附上加 `stringtype=unspecified` 的说明。
 

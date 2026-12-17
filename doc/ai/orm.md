@@ -63,6 +63,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 - 表结构通过启动扫描和显式 `autoSchema=true` 参与；一张物理表只能有一个完整结构的拥有者。
 - 字符串主键默认 32 字符，显式长度按注解。
 - 修改已有列的类型默认关闭，需要人工确认后才能开启。
+- BigDecimal 自动建成 `DECIMAL/NUMERIC(38,10)`，金额字段用 `@JoinField(precision, scale)` 显式声明精度；`Money`/`Coin` 建成整数列（分、角）。SQLite 的 BigDecimal 仍是 TEXT，不能直接按数值比较。
 
 <a id="ai-start-ai-rules-事务同步与缓存"></a>
 ### 事务、同步与缓存
@@ -1692,6 +1693,7 @@ afterRow、afterWrite 都返回 void，不能替换整个 List/Page 或改写 co
 ### 本页导航
 
 - [Repository 接口](#ai-orm-repository-repository-接口-1)
+- [方法名规则](#ai-orm-repository-方法名规则)
 - [Service 与 Repository 的职责边界](#ai-orm-repository-service-与-repository-的职责边界)
 
 <a id="ai-orm-repository-repository-接口-1"></a>
@@ -1743,6 +1745,43 @@ public interface DemoUserRepository extends BaseRepository<DemoUser> {
 ```
 
 Repository 必须从 Spring 容器注入后调用，不能自行创建代理。显式 Request group 仍高于注解；最终选中的 group 和 cluster 会进入查询缓存 Key，因此不同数据源不会共用查询缓存。
+
+<a id="ai-orm-repository-方法名规则"></a>
+#### 方法名规则
+
+方法名由前缀和条件组成，条件写成“字段名 + 条件关键字”，多个条件用 `And` / `Or` 连接：
+
+| 前缀 | 操作 | 参数 | 返回 |
+| --- | --- | --- | --- |
+| `findBy`、`selectBy`、`searchBy`、`find` | 查询 | 按条件顺序 | `List<E>` 返回列表，其他类型返回单个对象或 null |
+| `deleteBy`、`removeBy` | 按条件删除 | 按条件顺序 | 影响行数 |
+| `updateBy` | 按条件更新 | 第一个参数是要写入的实体，之后按条件顺序 | 影响行数 |
+| `insert`、`update` | 插入、按主键更新（`BaseRepository` 自带） | 实体或集合 | 影响行数 |
+
+条件关键字：`Eq`、`Ne`、`Gt`、`Gte`、`Lt`、`Lte`、`Like`、`LikeRight`、`Match`、`In`、`Between`、`IsNull`。字段名写 Java 属性名、首字母大写，例如 `findByCreateTimeGte`。
+
+```java
+public interface DemoUserRepository extends BaseRepository<DemoUser> {
+    List<DemoUser> findByStatusEqAndAgeGte(Integer status, Integer age);
+
+    // And 优先于 Or：(name like 'a%' and age > ?) or age is null
+    List<DemoUser> findByNameLikeRightAndAgeGtOrAgeIsNull(String prefix, Integer age);
+
+    // Not 放在条件前面，只取反紧跟的一个条件：not(name = ?) and age >= ?
+    List<DemoUser> findByNotNameEqAndAgeGte(String name, Integer age);
+
+    int deleteByStatusEq(Integer status);
+
+    // patch 中非空字段写入所有 status = ? 的行
+    int updateByStatusEq(DemoUser patch, Integer status);
+}
+```
+
+- `IsNull` 不消耗参数，其他关键字各消耗一个参数；`In` 传集合，`Between` 传两个元素的集合。
+- 关键字按最长匹配，`Gte`、`Lte`、`LikeRight` 不会被拆成 `Gt`、`Lt`、`Like`。
+- 方法名写错会在调用时直接报错，不会静默丢掉条件：例如字段后缺少关键字（`findByNameEqAge`）、参数个数不够、`Not` 后面没有条件。
+- 字段名本身以 `And`、`Or`、`Not`、`In` 等关键字开头时（如 `order`、`index`、`notes`）会被误判，这类条件改用 Wrapper 或给方法传 `IConditionWrapper`。
+- 子接口声明的删除、计数类方法（返回 `int`/`long`）从 `BaseRepository<E>` 的泛型取实体类型，接口不需要再写泛型。
 
 <a id="ai-orm-repository-service-与-repository-的职责边界"></a>
 #### Service 与 Repository 的职责边界

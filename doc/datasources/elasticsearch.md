@@ -68,6 +68,10 @@ var page = request.selectPage();   // 内部自行调用 count，再按原查询
 
 框架提供普通字段条件与 `and/or/not` 分组，不提供 nested 查询入口。
 
+写入文档、更新脚本参数和查询条件值都先经过框架编码器，与读取时的解码规则一致：`LocalDateTime`、`Date`、`DateTime` 写成 `yyyy-MM-dd HH:mm:ss` 文本（Mapping 为 `keyword`，范围条件按同一格式比较），枚举、`Money`/`Coin` 按编码值存储；普通数字和布尔值原样写入，`inc`/`dec` 脚本和数值聚合不受影响。查询结果按字段列名读回后映射到实体属性，下划线列名（`joined_at` → `joinedAt`）和 `@JoinField(name=...)` 同样适用。按主键更新时，普通字段都会写入；只有显式 `@JoinMeta(rw = false)` 的字段跳过。
+
+ES 不参与 ORM 事务：`@JoinTransaction` 或手动事务回滚时，已经写进 ES 的文档不会撤销。写入后需要立即查到时，由业务按需 refresh 索引。
+
 点路径字段仍作为普通字段解析，例如 `.eq("profile.name", "Alice")` 生成普通 term 条件，不会自动包装为 nested 查询。条件分组只表示布尔组合，不表示数组元素的关联匹配。
 
 确需 nested 查询时，可以使用下文的[原生查询命令](#原生查询命令)（经过 ORM 路由和结果编解码），或直接使用 Elasticsearch 原生客户端并自行维护相应 Mapping 和查询语义；自动配置会提供 `ElasticsearchClient`。直接用客户端的调用直接访问 ES，不经过 ORM 的路由、结果编解码或查询缓存，不能假定享有 Wrapper 的执行行为。

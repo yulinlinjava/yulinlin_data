@@ -10,7 +10,7 @@ JDK 25+、Spring Boot 4.1.x（基于 4.1.3 构建，Jackson 3）、制品 4.0，
 
 - 外部 AI 接入（MCP）：先读[快速接入](doc/mcp/integration.md)，再按需读[业务工具](doc/mcp/tools.md)、[提示词模板](doc/mcp/prompts.md)、[令牌管理](doc/mcp/tokens.md)、[AI 运维（mcp-tools-ops）](doc/mcp/ops.md)、[数据查询/写入/服务端分析（mcp-tools-data、mcp-tools-script）](doc/mcp/data.md)、[配置与协议](doc/mcp/configuration.md)、[扩展点](doc/mcp/extension.md)。
 
-- 接入数据库：[数据源目录](doc/datasources/README.md)、[路由与默认组](doc/datasources/routing.md)、[Schema](doc/datasources/schema.md)。
+- 接入数据库：[数据源目录](doc/datasources/README.md)、[路由与默认组](doc/datasources/routing.md)、[Schema](doc/datasources/schema.md)（含 BigDecimal、Money/Coin 数值列和老表迁移）。
 - CRUD：[实体](doc/orm/entity.md)、[增删改](doc/orm/crud.md)、[查询条件](doc/orm/query.md)、[原生 SQL](doc/orm/raw-sql.md)、[统计分析](doc/orm/analytics.md)、[全文搜索](doc/orm/search.md)、[Repository](doc/orm/repository.md)。
 - 关联与自动更新：[JoinQuery](doc/relations/query.md)、[懒加载](doc/relations/lazy.md)、[事务](doc/relations/transactions.md)、[代理更新](doc/relations/auto-update.md)。
 - 批量和同步：[批量](doc/write-sync/batch.md)、[队列](doc/write-sync/queue.md)、[EntityCounter](doc/write-sync/counter.md)、[增量](doc/write-sync/incremental.md)、[人工全量续传](doc/write-sync/full.md)。
@@ -22,7 +22,7 @@ JDK 25+、Spring Boot 4.1.x（基于 4.1.3 构建，Jackson 3）、制品 4.0，
 - 业务开发：[公共实体/PagePo/R](doc/practice/models.md)、[通用 Service](doc/practice/service.md)、[完整 CRUD](doc/practice/crud-example.md)、[Admin RBAC](doc/practice/rbac.md)、[规范](doc/practice/conventions.md)。
 - 运维：[日志](doc/operations/sql-log.md)、[慢操作监控](doc/operations/monitor.md)、[本地库性能报告](doc/operations/local-benchmark.md)。
 - 框架维护先读：[组件职责](doc/internal/architecture.md)、[执行链](doc/internal/execution.md)、[事务连接资源](doc/internal/transactions.md)、[维护约定](doc/internal/maintenance.md)；新增数据源再读[扩展流程](doc/internal/extension.md)与[JDBC 示例](doc/internal/jdbc.md)。
-- Boot 4 适配见[4.0 迁移规划](doc/internal/boot4-plan.md)（待实施），当前支持范围查[模块选择与版本](doc/start/modules.md)。
+- Boot 4 适配进度见[4.0 迁移规划](doc/internal/boot4-plan.md)（ORM 与各数据源已在真实库上验证，应用验证和发布准备进行中），当前支持范围查[模块选择与版本](doc/start/modules.md)。
 
 ## 写代码前必读
 

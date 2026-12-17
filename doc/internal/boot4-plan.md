@@ -31,7 +31,7 @@
 | 0. 模块精简（仍在 Boot 3.5） | 移除 `security-sa-token`、`oracle`、`generate` 及旧 `mcp-data`、`mcp-script`；版本号改为 4.0；同步文档 | 构建清单与文档不再引用已删模块；业务在 Boot 3.5 上验证可用 | 已提交 `5cf9874`，未编译、未测试；`security-risk` 待重新设计 |
 | 1. 固定基线 | 确定分支起点，留存 3.x 的依赖树、业务样例和脱敏数据，再调整父 POM 和模块版本 | 3.x 样例可以复现，4.x 各模块解析到同一套内部制品，列出待迁移依赖 | 已提交 `e3a559c`、`9983731`、`fba2ce8`：内部依赖改用 `${project.version}`，`security-risk` 暂不参与构建，父 POM 升到 Boot 4.1.3，根级 starter 拆到各模块，换包的自动配置类同步修改。3.x 依赖树与样例留存未做 |
 | 2. 公共 JSON | 从 `lang` 的编解码模块入手，调整 `core` 的 HTTP 与 JSON 入口，核对 `common` 的传递依赖和 `starter` 的装配顺序 | 独立使用、Boot 默认装配、业务自定义 mapper 三种场景均符合格式约定 | 已提交 `3d359ea`：全部改用 Jackson 3，starter 改为注册模块交给 Boot 的 JsonMapper。JDK 25 全量编译通过，984 个单测 3 个失败（Boot 3.5 基线同样失败）。三种接入场景的 JSON 格式对比未做 |
-| 3. ORM 与数据源 | 迁移 `jdbc`、各数据库、`elasticsearch`、`repository`、`data-sync` 的依赖及自动配置 | 本地库和外部数据源均按配置装配，事务只进入一次，历史 JSON 字段可回读 | 过滤器类名已随 `fba2ce8` 更新，`OrmTransactionAutoConfigurationTest` 通过。外部数据源、历史 JSON 回读待验证 |
+| 3. ORM 与数据源 | 迁移 `jdbc`、各数据库、`elasticsearch`、`repository`、`data-sync` 的依赖及自动配置 | 本地库和外部数据源均按配置装配，事务只进入一次，历史 JSON 字段可回读 | 过滤器类名已随 `fba2ce8` 更新，`OrmTransactionAutoConfigurationTest` 通过。`f53d267` 起在真实 MySQL 8.0、PostgreSQL 16、SQLite 文件库、Elasticsearch 9.5.8、Redis 7 上跑 Boot 4 端到端测试，全量通过；同时修复 Repository 方法名解析和 ES 读写值编码。`254b842`、`ecd9d5c` 把 BigDecimal、Money/Coin 自动建成数值列。历史 JSON 回读待验证 |
 | 4. 缓存、安全协议与监控 | 分离安全协议与可选 JWT 实现（Sa-Token 已在阶段 0 移除）。适配缓存编解码、Web MVC 和 SQL 监控 | 仅协议、JWT、业务自定义三种接入方式分别验证，受保护入口有实际鉴权。明确缓存共用或隔离方案 | 编译和单测通过（Redis/Ehcache 编解码已改用 Jackson 3）。跨版本缓存读取、安全协议与 JWT 拆分待做 |
 | 5. MCP | 按 API、协议与认证、存储、Starter、工具模块的顺序迁移 | 自定义扩展能编译，客户端能发现与调用工具，权限和错误响应保持一致 | 编译和单测通过，networknt 升到 3.0.9。客户端联调待做 |
 | 6. 应用验证 | 检查 `admin` 和最小业务工程，执行 Boot 4.0.x 回归 | 完成下方验收矩阵，记录未覆盖的外部服务，验证回退 | 待实施；`admin` 主代码可编译，测试依赖本地未入库的 `UserInfoEntity` |

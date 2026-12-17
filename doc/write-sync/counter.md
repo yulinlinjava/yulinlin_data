@@ -115,7 +115,7 @@ EntityCounter.update("mysql", delta).submit();
 - 在 `execute/submit` 时读取快照，随后修改实体或原子类不会改变已提交数据；同一对象重复提交仍会重复累计。不要并发修改同一个模型来期待多字段整体原子快照。
 - 仅生成数字加减和主键条件，不调用实体 `updateBefore`，不自动更新时间或执行版本号乐观锁逻辑。无需通过无参构造器复制实体。
 - 所有增量为空/零时 `execute()` 返回 0，`submit()` 不入队；同一窗口相反增量抵消后不执行 SQL。主键不存在则更新 0 行，不会自动插入。
-- SQL 更新字段必须是支持算术运算的数据库数字列。BigDecimal/BigInteger 自动建表仍沿用原存储规则；如果列为 TEXT/VARCHAR，尤其 PostgreSQL，需要业务先迁移为合适的 NUMERIC 列，本功能不自动改列。最终数值范围/精度由数据库决定；列值为 NULL 时也不自动补零。
+- SQL 更新字段必须是支持算术运算的数据库数字列。MySQL/PostgreSQL/H2 自动建表已把 BigDecimal 建成 DECIMAL/NUMERIC、Money/Coin 建成整数列；BigInteger、SQLite 的 BigDecimal 和以前版本建的老文本列仍是 TEXT/VARCHAR，尤其 PostgreSQL，需要先迁移为数值列（可用 `alter-column-type`，见[数值列](../datasources/schema.md#数值列bigdecimal-与-moneycoin)），本功能不自动改列。最终数值范围/精度由数据库决定；列值为 NULL 时也不自动补零。
 - 模型和链式计数更新共享刷新间隔、阈值、缓存策略和失败恢复机制；`execute()` 可加入当前事务，`submit()` 必须在事务外调用。进程内聚合不是可靠消息队列。
 
 ### 按维度聚合插入统计数据

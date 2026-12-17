@@ -9,6 +9,7 @@
 ## 本页导航
 
 - [Repository 接口](#repository-接口-1)
+- [方法名规则](#方法名规则)
 - [Service 与 Repository 的职责边界](#service-与-repository-的职责边界)
 
 ## Repository 接口
@@ -59,6 +60,42 @@ public interface DemoUserRepository extends BaseRepository<DemoUser> {
 ```
 
 Repository 必须从 Spring 容器注入后调用，不能自行创建代理。显式 Request group 仍高于注解；最终选中的 group 和 cluster 会进入查询缓存 Key，因此不同数据源不会共用查询缓存。
+
+### 方法名规则
+
+方法名由前缀和条件组成，条件写成“字段名 + 条件关键字”，多个条件用 `And` / `Or` 连接：
+
+| 前缀 | 操作 | 参数 | 返回 |
+| --- | --- | --- | --- |
+| `findBy`、`selectBy`、`searchBy`、`find` | 查询 | 按条件顺序 | `List<E>` 返回列表，其他类型返回单个对象或 null |
+| `deleteBy`、`removeBy` | 按条件删除 | 按条件顺序 | 影响行数 |
+| `updateBy` | 按条件更新 | 第一个参数是要写入的实体，之后按条件顺序 | 影响行数 |
+| `insert`、`update` | 插入、按主键更新（`BaseRepository` 自带） | 实体或集合 | 影响行数 |
+
+条件关键字：`Eq`、`Ne`、`Gt`、`Gte`、`Lt`、`Lte`、`Like`、`LikeRight`、`Match`、`In`、`Between`、`IsNull`。字段名写 Java 属性名、首字母大写，例如 `findByCreateTimeGte`。
+
+```java
+public interface DemoUserRepository extends BaseRepository<DemoUser> {
+    List<DemoUser> findByStatusEqAndAgeGte(Integer status, Integer age);
+
+    // And 优先于 Or：(name like 'a%' and age > ?) or age is null
+    List<DemoUser> findByNameLikeRightAndAgeGtOrAgeIsNull(String prefix, Integer age);
+
+    // Not 放在条件前面，只取反紧跟的一个条件：not(name = ?) and age >= ?
+    List<DemoUser> findByNotNameEqAndAgeGte(String name, Integer age);
+
+    int deleteByStatusEq(Integer status);
+
+    // patch 中非空字段写入所有 status = ? 的行
+    int updateByStatusEq(DemoUser patch, Integer status);
+}
+```
+
+- `IsNull` 不消耗参数，其他关键字各消耗一个参数；`In` 传集合，`Between` 传两个元素的集合。
+- 关键字按最长匹配，`Gte`、`Lte`、`LikeRight` 不会被拆成 `Gt`、`Lt`、`Like`。
+- 方法名写错会在调用时直接报错，不会静默丢掉条件：例如字段后缺少关键字（`findByNameEqAge`）、参数个数不够、`Not` 后面没有条件。
+- 字段名本身以 `And`、`Or`、`Not`、`In` 等关键字开头时（如 `order`、`index`、`notes`）会被误判，这类条件改用 Wrapper 或给方法传 `IConditionWrapper`。
+- 子接口声明的删除、计数类方法（返回 `int`/`long`）从 `BaseRepository<E>` 的泛型取实体类型，接口不需要再写泛型。
 
 ### Service 与 Repository 的职责边界
 

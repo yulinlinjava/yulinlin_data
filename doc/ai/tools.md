@@ -64,6 +64,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 - 表结构通过启动扫描和显式 `autoSchema=true` 参与；一张物理表只能有一个完整结构的拥有者。
 - 字符串主键默认 32 字符，显式长度按注解。
 - 修改已有列的类型默认关闭，需要人工确认后才能开启。
+- BigDecimal 自动建成 `DECIMAL/NUMERIC(38,10)`，金额字段用 `@JoinField(precision, scale)` 显式声明精度；`Money`/`Coin` 建成整数列（分、角）。SQLite 的 BigDecimal 仍是 TEXT，不能直接按数值比较。
 
 <a id="ai-start-ai-rules-事务同步与缓存"></a>
 ### 事务、同步与缓存
@@ -920,7 +921,7 @@ Coin coin = Coin.of(8.5);
 long coinStored = coin.encode();    // 85
 ```
 
-`Money` 固定两位缩放，`Coin` 固定一位缩放；两者都继承 `Currency<Double>` 并实现 `CodeObject<Long>`。由于内部是 `Double`，不适合要求严格十进制精度、超大金额或复杂舍入的财务场景，这些场景使用 `BigDecimal`。
+`Money` 固定两位缩放，`Coin` 固定一位缩放，编码按十进制字面值截断（`Money.of(0.29)` 编码为 `29`，`1.239` 为 `123`），自动建表时存为整数列；两者都继承 `Currency<Double>` 并实现 `CodeObject<Long>`。由于内部是 `Double`，不适合要求严格十进制精度、超大金额或复杂舍入的财务场景，这些场景使用 `BigDecimal`。
 
 `CodeObject<T>` 是数据库值编解码约定：`encode` 输出持久化值，`decode` 把持久化值写回当前对象。
 

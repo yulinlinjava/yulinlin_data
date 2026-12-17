@@ -8,6 +8,7 @@
 
 - [启动扫描与表结构拥有者](#启动扫描与表结构拥有者)
 - [文本列、长度与说明](#文本列长度与说明)
+- [数值列：BigDecimal 与 Money/Coin](#数值列bigdecimal-与-moneycoin)
 - [显式允许修改列类型](#显式允许修改列类型)
 - [表结构错误排查](#表结构错误排查)
 - [预览建表 SQL](#预览建表-sql)
@@ -102,11 +103,44 @@ MySQL/PostgreSQL/H2 会约束 VARCHAR 长度，SQLite 只保留 `VARCHAR(n)` 声
 
 这些选项只服务于启动 Schema 描述，不改变运行期 SQL 编解码器，也不会在 Java 端截断或校验字符串。MySQL/PostgreSQL/H2 对显式 VARCHAR 长度只检查已有列容量是否足够，实际可写长度由数据库列决定；SQLite 不执行或校验 VARCHAR 长度限制，确需强制长度应使用业务校验或自行添加 CHECK 约束。
 
-SQLite 的整数/布尔值对应 INTEGER，浮点数对应 REAL，其余默认 TEXT。日期、枚举、BigDecimal、JSON 对象等使用 TEXT；字符串与数字仍由 JDBC 编解码器恢复 Java 字段。日期范围依赖统一、可按字典序排序的固定格式与时区；TEXT BigDecimal 的字符串比较不等于数值比较，数值范围或统计需要适当列类型或显式 SQL CAST。
+SQLite 的整数/布尔值和 `Money`/`Coin` 对应 INTEGER，浮点数对应 REAL，其余默认 TEXT。日期、枚举、BigDecimal、JSON 对象等使用 TEXT；字符串与数字仍由 JDBC 编解码器恢复 Java 字段。日期范围依赖统一、可按字典序排序的固定格式与时区；SQLite 上 TEXT BigDecimal 的字符串比较不等于数值比较，数值范围或统计需要显式 SQL CAST，原因见[数值列](#数值列bigdecimal-与-moneycoin)。
 
 自动 Schema 默认不会修改已有列类型。时间字段的已有列是 VARCHAR/TEXT 时，会报告类型不兼容；可以先通过数据库迁移脚本转换，或在人工确认格式与数据可转换后按下文显式启用改列。SQLite 的时间仍使用 TEXT，不需要该类型迁移。
 
 启动完成后，CRUD 和自定义 SQL 均不检查或修改 Schema。`BaseRequest.fromClass` 为 null、Object.class 或任意类型都不会触发 DDL；它只影响映射与路由。自定义 SQL 涉及的表若不在扫描实体中，应由迁移脚本或其他初始化流程创建。
+
+## 数值列：BigDecimal 与 Money/Coin
+
+金额和定点数字段自动建成数值列，范围查询、排序和 SUM 按数值计算：
+
+| Java 类型 | MySQL | PostgreSQL | H2 | SQLite |
+| --- | --- | --- | --- | --- |
+| `BigDecimal` | `DECIMAL(38,10)` | `NUMERIC(38,10)` | `NUMERIC(38,10)` | `TEXT` |
+| `BigDecimal` + `@JoinField(precision = p, scale = s)` | `DECIMAL(p,s)` | `NUMERIC(p,s)` | `NUMERIC(p,s)` | `TEXT`（注解不生效） |
+| `Money`、`Coin` | `BIGINT` | `BIGINT` | `BIGINT` | `INTEGER` |
+| `BigInteger` | `VARCHAR(255)` | `VARCHAR(255)` | `CHARACTER VARYING` | `TEXT` |
+
+```java
+@JoinField(precision = 12, scale = 2, description = "订单金额")
+private BigDecimal amount;     // DECIMAL(12,2) / NUMERIC(12,2)
+
+private BigDecimal rate;       // 默认 DECIMAL(38,10) / NUMERIC(38,10)
+
+private Money price;           // BIGINT，按分存整数；Coin 按角存
+```
+
+- `precision` 取 1～65，`scale` 取 0～30 且不大于 `precision`；只设其中一个时，另一个用默认值（38、10，scale 不超过 precision）。只能用于 `BigDecimal` 字段，不能和 `textType`/`textLength` 同时使用，配置错误在启动时报出。
+- 数据库按 `scale` 保存和返回：默认 10 位时 `12.5` 读回为 `12.5000000000`，`scale = 2` 时读回为 `12.50`。金额类字段建议显式写 `scale`。超出位数的小数由数据库四舍五入。
+- 显式 `textType` 或 `textLength` 的 BigDecimal 仍按文本建列，需要保留原文本格式时可以这样声明。
+- `Money`/`Coin` 编码成整数（分、角），条件参数同样编码，例如 `.gte("price", Money.of(1.99))` 比较的是 `199`。
+- SQLite 的 BigDecimal 保持 TEXT：SQLite 没有精确定点数，NUMERIC affinity 会把值转成 8 字节浮点，`12.50` 读回为 `12.5`，超过 15 位有效数字会丢精度。需要按数值比较时在可信 SQL 中显式 `CAST`，或改用 `Money`/`Coin`。
+
+**已有的文本列。** 以前版本把这些类型建成文本列（MySQL `VARCHAR(255)`/`LONGTEXT`，PostgreSQL `VARCHAR`/`TEXT`，H2 `CHARACTER VARYING`，SQLite `TEXT`）。升级后这些老列继续兼容，照常启动和读写，不报类型不一致；但文本列上的范围和排序仍按字符串计算。要迁移成数值列：
+
+- MySQL、PostgreSQL、H2：备份后开启下文的 `alter-column-type`，在 `CREATE` 模式启动时自动改成上表的数值类型，已有数据按数据库规则转换（`'12.50'` → `12.50`，`'1234'` → `1234`）。无法转换的值（空串、非数字文本）会让 DDL 失败并中止启动，不会静默截断；MySQL 要求严格 SQL 模式。H2 的 CLOB 列不能直接转成 BIGINT，需要手动迁移。
+- SQLite 不支持改列类型，老列保持 TEXT；需要迁移时手动重建表。
+
+已有的 DECIMAL/NUMERIC 列按定点数识别，不按 precision/scale 校验；H2 上 `Double` 字段对应已有 NUMERIC 列仍兼容。
 
 ## 显式允许修改列类型
 
@@ -130,6 +164,7 @@ yulinlin:
 | 现有结构与实体目标 | 开关开启后的 CREATE 行为 |
 | --- | --- |
 | 列存储类型不同 | 按实体当前 Schema 映射生成改类型 DDL，执行后重新读取结构校验 |
+| BigDecimal、Money/Coin 的已有文本列 | 改成数值列（见[数值列](#数值列bigdecimal-与-moneycoin)）；未开启时按兼容处理，不报错 |
 | 同为字符串，显式要求 64，已有 32 | 扩容至 64 |
 | 同为字符串，要求 32，已有 128 | 保留 128，不缩短 |
 | 未显式指定长度 | 不因默认长度变化而修改旧列长度 |
@@ -141,7 +176,7 @@ yulinlin:
 - MySQL 使用 `MODIFY COLUMN`，读取并保留已有非空、普通字面量默认值、注释，以及仍为文本时的字符集/排序规则；不以注解中的新 description 覆盖已有注释。要求连接启用严格 SQL 模式。含表达式默认值、ON UPDATE、不可见、UNSIGNED/ZEROFILL、ENUM/SET 等复杂属性的待修改列，保守拒绝自动修改。
 - PostgreSQL 使用 `ALTER COLUMN TYPE ... USING CAST(...)`；H2 使用 `ALTER COLUMN ... SET DATA TYPE ...`。不主动删除默认值、注释、主键或索引来促成转换；默认值、约束、视图或依赖对象不能适配新类型时停止启动，请手动迁移。
 - 三个支持的数据库均拒绝自动修改自增/标识列、生成列、引用外键或被外键引用的列。其他索引与约束交给数据库原生改列语句保留，数据库拒绝时不会自动删约束重试。
-- 目标类型沿用现有实体映射，不新增 `columnDefinition` 或任意 `USING` 表达式配置；例如 String 改为 Long 才对应字符串转 BIGINT，BigDecimal 仍遵循各模块既有文本存储规则。
+- 目标类型沿用现有实体映射，不新增 `columnDefinition` 或任意 `USING` 表达式配置；例如 String 改为 Long 才对应字符串转 BIGINT，BigDecimal 转为 `DECIMAL/NUMERIC(precision, scale)`，`Money`/`Coin` 转为 BIGINT。
 
 转换可能改变数据含义，例如 `"001"` 变成 `1`、小数转整数、时间解析、类型转换后唯一键冲突。需人工确认值域、格式、精度和唯一性，框架不保证无损。不执行同类字符串的长度缩短，但其他类型转换仍可能有精度/值域变化。
 

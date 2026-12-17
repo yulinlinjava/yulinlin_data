@@ -59,6 +59,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 - 表结构通过启动扫描和显式 `autoSchema=true` 参与；一张物理表只能有一个完整结构的拥有者。
 - 字符串主键默认 32 字符，显式长度按注解。
 - 修改已有列的类型默认关闭，需要人工确认后才能开启。
+- BigDecimal 自动建成 `DECIMAL/NUMERIC(38,10)`，金额字段用 `@JoinField(precision, scale)` 显式声明精度；`Money`/`Coin` 建成整数列（分、角）。SQLite 的 BigDecimal 仍是 TEXT，不能直接按数值比较。
 
 <a id="ai-start-ai-rules-事务同步与缓存"></a>
 ### 事务、同步与缓存

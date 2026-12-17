@@ -1,6 +1,7 @@
 package com.yulinlin.data.elasticsearch.parse;
 
 import co.elastic.clients.elasticsearch.core.CountRequest;
+import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -62,15 +63,27 @@ public class EsCommandParse implements IParse<CommandNode<Object>> {
         try {
             if (kind == EsCommand.Kind.COUNT) {
                 CountRequest count = new CountRequest.Builder().withJson(new StringReader(body)).index(indices).build();
+                rejectCustom("query", count.query());
                 result = new EsCommand(kind, index, indices, null, count);
             } else {
                 SearchRequest search = new SearchRequest.Builder().withJson(new StringReader(body)).index(indices).build();
+                rejectCustom("query", search.query());
+                rejectCustom("post_filter", search.postFilter());
                 result = new EsCommand(kind, index, indices, search, null);
             }
         } catch (RuntimeException invalid) {
             throw new ParseException("Elasticsearch 原生命令的请求体无效：" + invalid.getMessage());
         }
         return new ParseResult(node.getType(), result, params);
+    }
+
+    /**
+     * ES 客户端把不认识的查询类型当作插件扩展（custom）接受，拼写错误要到服务端才报错。
+     * 原生命令只支持客户端内置的查询类型，在发送前拒绝。
+     */
+    private static void rejectCustom(String field, Query query) {
+        if (query != null && query._isCustom())
+            throw new ParseException("Elasticsearch 原生命令的 " + field + " 使用了未知的查询类型：" + query._customKind());
     }
 
     private static ObjectNode toObject(Object expression) {

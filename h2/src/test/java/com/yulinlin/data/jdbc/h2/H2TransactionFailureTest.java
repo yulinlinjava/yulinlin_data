@@ -307,33 +307,37 @@ class H2TransactionFailureTest {
         }
     }
 
-    @Test void transactionRejectsAnotherDatasourceBeforeItsWrite() throws Exception {
+    // 一次 ORM 事务可以登记多个 JDBC 数据源组，逐组提交（见 doc/internal/transactions.md）。
+    @Test void transactionEnlistsAnotherDatasourceAndCommitsBoth() throws Exception {
         try (var f = new Fixture(""); var other = new Fixture("")) {
             other.session.setGroup("other");
             f.route.registerSession(other.session);
             new SessionUtil(f.route);
             f.route.transaction(() -> {
                 ModelInsertWrapper.newInstance("h2", new Row(1)).execute();
-                assertThrows(OrmException.class, () -> ModelInsertWrapper.newInstance("other", new Row(2)).execute());
+                ModelInsertWrapper.newInstance("other", new Row(2)).execute();
                 ModelInsertWrapper.newInstance("h2", new Row(3)).execute();
                 return null;
             });
             assertEquals(List.of(1, 3), f.ids());
-            assertTrue(other.ids().isEmpty());
+            assertEquals(List.of(2), other.ids());
+            assertFalse(f.session.isOpenTransaction());
             assertFalse(other.session.isOpenTransaction());
         }
     }
 
-    @Test void backendWithoutTransactionsKeepsIndependentWritesButRejectsExplicitScope() throws Exception {
+    // 不支持事务的后端在事务内不登记、直接执行，回滚不会撤销已执行的写入。
+    @Test void backendWithoutTransactionsExecutesWritesDirectlyInsideScope() throws Exception {
         try (var f = new Fixture("")) {
             f.session.transactionsSupported = false;
             f.insert(1);
-            assertThrows(OrmException.class, () -> f.route.transaction(() -> {
+            assertThrows(IllegalStateException.class, () -> f.route.transaction(() -> {
                 f.insert(2);
-                return null;
+                throw new IllegalStateException("rollback");
             }));
-            assertEquals(List.of(1), f.ids());
+            assertEquals(List.of(1, 2), f.ids());
             assertFalse(f.session.isOpenTransaction());
+            assertFalse(f.route.isOpenTransaction());
         }
     }
 

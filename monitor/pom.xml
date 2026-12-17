@@ -26,7 +26,7 @@
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>mysql</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -37,7 +37,7 @@
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>jdbc</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

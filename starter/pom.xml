@@ -27,7 +27,7 @@
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>common</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
         </dependency>
 
 

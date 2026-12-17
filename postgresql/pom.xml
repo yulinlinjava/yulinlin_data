@@ -15,7 +15,7 @@
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>jdbc</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>org.postgresql</groupId>

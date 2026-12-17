@@ -21,7 +21,7 @@
     <dependency>
         <groupId>com.yulinlin</groupId>
         <artifactId>cache-core</artifactId>
-        <version>${yulinlin.version}</version>
+        <version>${project.version}</version>
     </dependency>
 
     <dependency>
@@ -42,7 +42,7 @@
     <dependency>
         <groupId>com.yulinlin</groupId>
         <artifactId>lang</artifactId>
-        <version>${yulinlin.version}</version>
+        <version>${project.version}</version>
     </dependency>
 
 

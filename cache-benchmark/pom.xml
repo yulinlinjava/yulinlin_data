@@ -28,12 +28,12 @@
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>cache-caffeine</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>cache-redis</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>org.openjdk.jmh</groupId>

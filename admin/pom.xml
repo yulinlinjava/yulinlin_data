@@ -15,12 +15,12 @@
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>security</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>repository</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -29,7 +29,7 @@
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>monitor</artifactId>
-            <version>4.0</version>
+            <version>${project.version}</version>
         </dependency>
         <dependency>
             <groupId>com.alibaba</groupId>
@@ -57,13 +57,13 @@
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>starter</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
         </dependency>
 
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>h2</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
         </dependency>
 
 
@@ -77,20 +77,20 @@
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>security-risk</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <!-- 本地历史库回放使用对应 ORM 方言，不改变 admin 运行时数据源。 -->
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>mysql</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>postgresql</artifactId>
-            <version>${yulinlin.version}</version>
+            <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
 

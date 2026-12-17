@@ -69,6 +69,13 @@ public class RouteSession extends RegisterSession implements TransactionSession 
     /** 事务协调（开启、登记、嵌套保存点、顺序提交、回滚）；只是拆出的代码位置，语义不变。 */
     private final RouteTransactionCoordinator transactions = new RouteTransactionCoordinator(this);
 
+    /** 写入路径与写后缓存失效，见 RouteWriteExecutor；同样只是拆出的代码位置。 */
+    private final RouteWriteExecutor writes = new RouteWriteExecutor(this);
+
+    IFilterManager filterManager() { return filterManager; }
+    boolean clearOnWrite() { return clearOnWrite; }
+    TransactionContext currentTransaction() { return context(); }
+
     void checkNotConsumingRows() {
         if (consumingRows.isSet())
             throw new IllegalStateException("selectEach 消费者内不能重入 ORM 查询、写入或事务操作；请在消费结束后执行");
@@ -210,17 +217,12 @@ public class RouteSession extends RegisterSession implements TransactionSession 
                 }
                 return (E) Integer.valueOf(writeQueueManager.submit(prepared.session(), req));
             }
-            return (E) executeNow(prepared.session(), req, false);
+            return (E) writes.executeNow(prepared.session(), req, false);
 
         }finally {
             release(prepared);
         }
 
-    }
-
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private Integer executeNow(EntitySession session, ExecuteRequest<?> request, boolean delayed) {
-        return executeNow(session, request, delayed, false);
     }
 
     /**
@@ -241,7 +243,7 @@ public class RouteSession extends RegisterSession implements TransactionSession 
         EntitySession target = session(targetGroup, JoinCluster.master);
         pushSession(target);
         try {
-            return executeNow(target, request, false, true);
+            return writes.executeNow(target, request, false, true);
         } finally {
             popSession();
         }
@@ -252,106 +254,13 @@ public class RouteSession extends RegisterSession implements TransactionSession 
         WriteCacheInvalidator.invalidateEntity(queryCache(), target, entityClass);
     }
 
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private Integer executeNow(EntitySession session, ExecuteRequest<?> request, boolean delayed, boolean replay) {
-        if (!isOpenTransaction()) {
-            if (session.supportsTransactions() && !request.isBatch())
-                return transaction(() -> executeNow(session, request, delayed, replay));
-            return executeIndependent(session, request, delayed, replay);
-        }
-        TransactionContext context = TransactionContext.current();
-        boolean executing = false;
-        try {
-            enlist(session);
-            CacheInvalidation invalidation = resolveInvalidation(session, request);
-            // 失败的批次也可能已有部分写入；业务捕获异常后提交时仍需失效缓存。
-            scheduleInvalidation(invalidation);
-            executing = true;
-            Integer affected = switch (request.getRequestType()) {
-                case insert -> session.insert((ExecuteRequest) request);
-                case delete -> session.delete((ExecuteRequest) request);
-                case update -> session.update((ExecuteRequest) request);
-                default -> throw new IllegalArgumentException("Not a write request: " + request.getRequestType());
-            };
-            executing = false;
-            if (affected == null) return null;
-            if (replay) {
-                return affected;
-            }
-            if (!delayed) {
-                filterManager.afterWrite(session.group(), request, affected);
-                return affected;
-            }
-            try {
-                filterManager.afterWrite(session.group(), request, affected);
-                return affected;
-            } catch (RuntimeException error) {
-                // 不能仅因通知失败而重试已经执行的 Node，避免计数、自增等业务重复写入。
-                log.error("延迟写执行成功，但写后过滤器执行失败", error);
-                return affected;
-            }
-        } catch (RuntimeException | Error error) {
-            // 执行错误由 Session 判断资源是否仍可提交，不覆盖 JDBC 的语句级错误策略。
-            if (!executing && TransactionContext.current() == context) {
-                try { setRollbackOnly(); }
-                catch (Throwable cleanup) { if (cleanup != error) error.addSuppressed(cleanup); }
-            }
-            throw error;
-        }
-    }
-
-    @SuppressWarnings({"rawtypes", "unchecked"})
-    private Integer executeIndependent(EntitySession session, ExecuteRequest<?> request, boolean delayed, boolean replay) {
-        CacheInvalidation invalidation = resolveInvalidation(session, request);
-        try {
-            Integer affected = switch (request.getRequestType()) {
-                case insert -> session.insert((ExecuteRequest) request);
-                case update -> session.update((ExecuteRequest) request);
-                case delete -> session.delete((ExecuteRequest) request);
-                default -> throw new IllegalArgumentException("Not a write request: " + request.getRequestType());
-            };
-            if (affected == null || replay) return affected;
-            try {
-                filterManager.afterWrite(session.group(), request, affected);
-                return affected;
-            }
-            catch (RuntimeException error) {
-                if (!delayed) throw error;
-                log.error("独立写入已完成，但写后过滤器失败", error);
-                return affected;
-            }
-        } finally {
-            // 各任务已经全部收尾；即使部分失败，已成功的独立写入也需要失效缓存。
-            try { scheduleInvalidation(invalidation); }
-            catch (RuntimeException error) { log.error("独立写入完成后缓存失效失败", error); }
-        }
-    }
-
-    private int executeQueued(EntitySession session, ExecuteRequest<?> request) {
-        pushSession(session);
-        try {
-            return executeNow(session, request, true);
-        } finally {
-            popSession();
-        }
-    }
-
     public void setWriteQueueManager(WriteQueueManager writeQueueManager) {
         this.writeQueueManager = writeQueueManager;
-        if (writeQueueManager != null) writeQueueManager.setExecutor(this::executeQueued);
+        if (writeQueueManager != null) writeQueueManager.setExecutor(writes::executeQueued);
     }
 
     public void setClearOnWrite(boolean clearOnWrite) {
         this.clearOnWrite = clearOnWrite;
-    }
-
-    private CacheInvalidation resolveInvalidation(EntitySession session, ExecuteRequest<?> request) {
-        return WriteCacheInvalidator.resolve(queryCache(), clearOnWrite, session, request);
-    }
-
-    private void scheduleInvalidation(CacheInvalidation invalidation) {
-        if (invalidation == null || invalidation.empty()) return;
-        WriteCacheInvalidator.schedule(queryCache(), context(), invalidation);
     }
 
 

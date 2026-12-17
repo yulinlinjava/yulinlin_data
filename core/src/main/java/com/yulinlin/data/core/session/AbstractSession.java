@@ -51,12 +51,12 @@ import java.util.stream.Collectors;
 
 public abstract class AbstractSession extends LoadBalanceSession implements EntitySession {
 
-    private static final Logger CACHE_LOG = LoggerFactory.getLogger("com.yulinlin.data.cache.QueryCache");
 
     private EntitySessionProperties sessionProperties = new EntitySessionProperties();
 
-    private static final Logger EXECUTION_LOG = LoggerFactory.getLogger(AbstractSession.class);
-    private volatile List<SessionExecutionListener> executionListeners = List.of();
+    /** 查询缓存与执行上报分别见 QueryCacheSupport、SessionExecutionReporter。 */
+    private final QueryCacheSupport cacheSupport = new QueryCacheSupport(this);
+    private final SessionExecutionReporter executionReporter = new SessionExecutionReporter(this);
 
     private IParseManager parseManager;
 
@@ -167,72 +167,9 @@ public abstract class AbstractSession extends LoadBalanceSession implements Enti
         return sessionProperties;
     }
 
-    /** Cache partition metadata must follow the same entity mapping and coder path as SQL parameters. */
-    String cacheColumn(Class<?> sourceClass, String field) {
-        return AliasContent.newInstance(sourceClass, isMapUnderscoreToCamelCase()).toColumn(field);
-    }
-
-    Object cachePartitionValue(Object value) {
-        return coderManager.createEncoderBuffer().encode(value);
-    }
-
-    /** 结果超过这个行数时不登记具体行，绑定到“任意行”标记，表内任何写入都会失效。 */
-    static final int MAX_CACHE_ROWS = 64;
-
-    private static final java.util.Map<Class<?>, java.util.Optional<String>> CACHE_PRIMARY_KEYS =
-            new java.util.concurrent.ConcurrentHashMap<>();
-
-    /** 实体唯一的主键属性名；没有主键或有多个主键时返回 null。 */
-    static String cachePrimaryKey(Class<?> entityClass) {
-        if (entityClass == null) return null;
-        return CACHE_PRIMARY_KEYS.computeIfAbsent(entityClass, type -> {
-            String found = null;
-            for (java.lang.reflect.Field field : ReflectionUtil.getAllDeclaredFields(type)) {
-                JoinMeta meta = org.springframework.core.annotation.AnnotationUtils.findAnnotation(field, JoinMeta.class);
-                if (meta == null || !meta.primaryKey()) continue;
-                if (found != null) return java.util.Optional.empty();
-                found = field.getName();
-            }
-            return java.util.Optional.ofNullable(found);
-        }).orElse(null);
-    }
-
-    /** 主键对应的缓存列名，与分区条件字段使用同一套映射；无法确定时返回 null。 */
-    String cachePrimaryKeyColumn(Class<?> entityClass, Class<?> sourceClass) {
-        String property = cachePrimaryKey(entityClass);
-        if (property == null) return null;
-        try {
-            String column = cacheColumn(sourceClass, property);
-            return column != null && column.matches("[A-Za-z_][A-Za-z0-9_$]*")
-                    ? column.toLowerCase(java.util.Locale.ROOT) : null;
-        } catch (RuntimeException ignored) {
-            return null;
-        }
-    }
-
-    /**
-     * 结果包含的主键行（{@link CachePartition#valueKey()} 形式）。空结果返回空集合；
-     * 行数过多、没有主键或主键值无法编码时返回 null。
-     */
-    Set<String> cacheRows(Object value, CachePartition partition, String primaryKeyColumn, Class<?> entityClass) {
-        if (!(value instanceof Collection<?> list)) return null;
-        if (list.isEmpty()) return Set.of();
-        if (primaryKeyColumn == null || list.size() > MAX_CACHE_ROWS) return null;
-        String property = cachePrimaryKey(entityClass);
-        Set<String> rows = new java.util.LinkedHashSet<>();
-        try {
-            for (Object row : list) {
-                if (row == null) return null;
-                Object id = ReflectionUtil.invokeGetter(row, property);
-                CachePartition bucket = CachePartition.of(partition.namespace(), primaryKeyColumn,
-                        cachePartitionValue(id)).orElse(null);
-                if (bucket == null) return null;
-                rows.add(bucket.valueKey());
-            }
-        } catch (RuntimeException ignored) {
-            return null;
-        }
-        return rows;
+    /** 写后失效需要与查询使用同一套列名和参数编码，由 WriteCacheInvalidator 通过它取得。 */
+    QueryCacheSupport cacheSupport() {
+        return cacheSupport;
     }
 
     public static int batchSize = 5*512*1024;
@@ -437,122 +374,9 @@ public abstract class AbstractSession extends LoadBalanceSession implements Enti
         return val;
     }
 
-    final SegmentLock segmentLock = new SegmentLock();
-
-    private record RowRegistration(RowScope scope, CachePartition partition, String primaryKeyColumn,
-                                   Class<?> entityClass) {
+    protected final <E> E getCacheValue(QueryRequest<?> request, ParseResult result, Supplier<E> callable) {
+        return cacheSupport.getCacheValue(request, result, callable);
     }
-
-    private boolean registerRows(RowRegistration registration, Object value) {
-        if (registration == null) return true;
-        Set<String> rows = cacheRows(value, registration.partition(), registration.primaryKeyColumn(),
-                registration.entityClass());
-        return cacheManager.registerRows(registration.scope(), rows);
-    }
-
-
-
-    protected final <E> E getCacheValue(QueryRequest<?> request, ParseResult result, Supplier<E> callable ){
-
-        CacheMode mode = request.getCacheMode();
-        if (mode == CacheMode.NONE) return callable.get();
-
-        boolean lockQuery = result.getType() == ParseType.select
-                && request.getWrapper() instanceof AbstractSelectWrapper<?> select
-                && select.isLock();
-        boolean transactionActive = isOpenTransaction();
-        if (lockQuery || transactionActive) {
-            if (mode == CacheMode.CACHE_ONLY) {
-                throw new CacheMissException(lockQuery
-                        ? "行锁查询不能从缓存获取，CACHE_ONLY 无法执行"
-                        : "事务内查询不会访问全局缓存，CACHE_ONLY 无法执行");
-            }
-            cacheBypassDebug(result, lockQuery ? "lock-query" : "transaction");
-            return callable.get();
-        }
-
-        if (!cacheManager.available()) {
-            if (mode == CacheMode.CACHE_ONLY) {
-                throw new CacheMissException("未配置查询缓存提供者，CACHE_ONLY 无法执行");
-            }
-            cacheBypassDebug(result, "no-provider");
-            return callable.get();
-        }
-
-        CacheKey cacheKey = OrmCacheKeyFactory.query(
-                group(), cluster(), getClass(), request.getEntityClass(),
-                request.getFromClass(), result.getType(), request.getWrapper(), request.getIndexHint());
-        Set<CacheNamespace> namespaces = CacheNamespaceResolver.resolve(
-                getClass(), group(), request.getFromClass(), request.getWrapper(),
-                request.getCacheNamespaces());
-        Duration cacheTtl = cacheManager.resolveTtl(request.getCacheTtl(), namespaces);
-        CachePartition partition = null;
-        RowScope rowScope = null;
-        if (result.getType() == ParseType.select && namespaces.size() == 1) {
-            CacheNamespace namespace = namespaces.iterator().next();
-            partition = CachePartitionResolver.query(namespace, request.getWrapper(),
-                    field -> cacheColumn(request.getFromClass(), field),
-                    this::cachePartitionValue).orElse(null);
-        }
-        String primaryKeyColumn = null;
-        if (partition != null) {
-            primaryKeyColumn = cachePrimaryKeyColumn(request.getEntityClass(), request.getFromClass());
-            rowScope = cacheManager.scopeRows(cacheKey, partition, primaryKeyColumn, cacheTtl);
-        }
-        if (rowScope != null) cacheKey = rowScope.key();
-        else cacheKey = partition == null
-                ? cacheManager.scope(cacheKey, namespaces, cacheTtl)
-                : cacheManager.scopePartition(cacheKey, partition, cacheTtl);
-        RowRegistration registration = rowScope == null ? null
-                : new RowRegistration(rowScope, partition, primaryKeyColumn, request.getEntityClass());
-        CacheValueType valueType = result.getType() == ParseType.count
-                ? CacheValueType.scalar(Integer.class)
-                : CacheValueType.listOf(request.getEntityClass());
-
-        if (mode == CacheMode.REFRESH) {
-            E value = callable.get();
-            if (registerRows(registration, value)) {
-                cacheManager.put(cacheKey, valueType, value, cacheTtl);
-                cacheDebug("REFRESH", cacheKey, result);
-            } else {
-                cacheDebug("SKIP_PUT", cacheKey, result);
-            }
-            return value;
-        }
-
-        CacheLookup lookup = cacheManager.get(cacheKey, valueType);
-        if (lookup.hit()) {
-            cacheDebug("HIT", cacheKey, result);
-            return (E) lookup.value();
-        }
-        cacheDebug("MISS", cacheKey, result);
-        if (mode == CacheMode.CACHE_ONLY) {
-            throw new CacheMissException("缓存未命中，CACHE_ONLY 不允许访问数据源: " + cacheKey.value());
-        }
-
-        Lock cacheLock = segmentLock.getLock(cacheKey);
-        cacheLock.lock();
-        try {
-            lookup = cacheManager.get(cacheKey, valueType);
-            if (lookup.hit()) {
-                cacheDebug("HIT_AFTER_WAIT", cacheKey, result);
-                return (E) lookup.value();
-            }
-            E value = callable.get();
-            if (registerRows(registration, value)) {
-                cacheManager.put(cacheKey, valueType, value, cacheTtl);
-                cacheDebug("PUT", cacheKey, result);
-            } else {
-                // 回源期间结果涉及的行被修改过，这次结果可能已经过期，不写缓存
-                cacheDebug("SKIP_PUT", cacheKey, result);
-            }
-            return value;
-        } finally {
-            cacheLock.unlock();
-        }
-    }
-
-
 
     @Override
     public <E> List<E> select(QueryRequest<E> request) {
@@ -652,7 +476,7 @@ public abstract class AbstractSession extends LoadBalanceSession implements Enti
     @Override public boolean isRollbackOnly() { return Boolean.TRUE.equals(resourceRollbackOnly.get()); }
 
     private void logBatch(List<ParseResult> results, long started, int affected, Throwable error) {
-        completedExecution(results, started, error == null ? affected : null, error, true);
+        executionReporter.batch(results, started, affected, error);
     }
 
     /** 数据库模块直接打印自己的请求格式；无需注册日志 Bean。 */
@@ -661,62 +485,16 @@ public abstract class AbstractSession extends LoadBalanceSession implements Enti
 
     private void completedExecution(List<ParseResult> results, long started, Integer affected,
                                     Throwable error, boolean batch) {
-        SessionExecution execution = new SessionExecution(this, results,
-                System.nanoTime() - started, affected, error, batch);
-        try {
-            printExecution(execution);
-        } catch (RuntimeException failure) {
-            reportObserverFailure("日志打印", failure);
-        }
-        for (SessionExecutionListener listener : executionListeners) {
-            try {
-                listener.afterExecution(execution);
-            } catch (RuntimeException failure) {
-                reportObserverFailure("执行监听器 " + listener.getClass().getName(), failure);
-            }
-        }
-    }
-
-    private static void reportObserverFailure(String observer, RuntimeException failure) {
-        try {
-            EXECUTION_LOG.warn("{}失败，已与数据源执行隔离", observer, failure);
-        } catch (RuntimeException ignored) {
-            // 日志后端异常也不能覆盖原始执行结果。
-        }
+        executionReporter.completed(results, started, affected, error, batch);
     }
 
     /** 工厂初始化时传入可选监听器；空列表表示不启用监听。 */
     public void setExecutionListeners(List<? extends SessionExecutionListener> listeners) {
-        executionListeners = listeners == null ? List.of() : List.copyOf(listeners);
-    }
-
-    private void cacheDebug(String event, CacheKey key, ParseResult result) {
-        try {
-            if (CACHE_LOG.isDebugEnabled()) {
-                CACHE_LOG.debug("缓存访问 event={} group={} type={} key={}", event, group(),
-                        result == null ? "unknown" : result.getType(), key == null ? "unknown" : key.value());
-            }
-        } catch (RuntimeException ignored) {
-            // Cache observability must never change a query's result.
-        }
-    }
-
-    private void cacheBypassDebug(ParseResult result, String reason) {
-        try {
-            if (CACHE_LOG.isDebugEnabled()) {
-                CACHE_LOG.debug("缓存已跳过 group={} type={} reason={}", group(),
-                        result == null ? "unknown" : result.getType(), reason);
-            }
-        } catch (RuntimeException ignored) {
-            // Cache observability must never change a query's result.
-        }
+        executionReporter.setListeners(listeners);
     }
 
     private static Throwable unwrapCompletion(Throwable error) {
-        if (error instanceof CompletionException completion && completion.getCause() != null) {
-            return completion.getCause();
-        }
-        return error;
+        return SessionExecutionReporter.unwrapCompletion(error);
     }
 
     public void setCoderManager(ICoderManager coderManager) {

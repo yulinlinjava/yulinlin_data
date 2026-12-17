@@ -44,8 +44,8 @@ final class WriteCacheInvalidator {
             for (com.yulinlin.data.core.node.INode wrapper : request.getWrappers()) {
                 CacheRowChange change = session instanceof AbstractSession abstractSession
                         ? CachePartitionResolver.change(namespace, wrapper,
-                                field -> abstractSession.cacheColumn(request.getFromClass(), field),
-                                abstractSession::cachePartitionValue).orElse(null)
+                                field -> abstractSession.cacheSupport().cacheColumn(request.getFromClass(), field),
+                                abstractSession.cacheSupport()::cachePartitionValue).orElse(null)
                         : CachePartitionResolver.change(namespace, wrapper,
                                 java.util.function.Function.identity(), java.util.function.Function.identity()).orElse(null);
                 if (change == null) {

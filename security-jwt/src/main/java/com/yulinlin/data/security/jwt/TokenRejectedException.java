@@ -14,7 +14,7 @@ import java.util.Objects;
 @ResponseStatus(HttpStatus.UNAUTHORIZED)
 public class TokenRejectedException extends LoginException {
     public enum Reason {
-        /** 国家、语言或时区与签发时不同。 */
+        /** 国家或绑定的请求头与签发时不同。 */
         ENVIRONMENT_CHANGED("登录环境已变化，请重新登录"),
         /** Cookie 方式的写请求缺少或带错了 CSRF Token。 */
         CSRF_INVALID("CSRF 校验失败，请刷新页面后重试"),
@@ -48,6 +48,6 @@ public class TokenRejectedException extends LoginException {
 
     public Reason reason() { return reason; }
 
-    /** 例如环境变化时为 country / language / timeZone；其他情况可能为 null。 */
+    /** 环境变化时为 country 或变化的请求头名称；其他情况可能为 null。 */
     public String detail() { return detail; }
 }

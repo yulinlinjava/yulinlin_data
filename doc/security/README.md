@@ -18,7 +18,7 @@
 | [登录防爆破](login-guard.md) | 失败次数统计与临时锁定：账号 + IP、单 IP，默认开启，可替换为分布式实现。 |
 | [会话管理与数量限制](user.md#session-management) | 会话分页、计数、踢人、自定义管理器与分布式使用边界。 |
 | [无状态 JWT 登录](jwt.md) | 最小接入和请求身份恢复；注销不会撤销已发出的 JWT。 |
-| [JWT 防盗用](jwt-hardening.md) | 环境绑定（国家/语言/时区）、浏览器 HttpOnly Cookie + CSRF、refresh 轮换与重用检测，默认关闭、按端开启。 |
+| [JWT 防盗用](jwt-hardening.md) | 环境绑定（国家与业务指定的请求头）、浏览器 HttpOnly Cookie + CSRF、refresh 轮换与重用检测，默认关闭、按端开启。 |
 | [自定义 Token 生成与解析](token-codec.md) | 替换 JwtTokenCodec，统一生成与解析协议。 |
 | [自定义安全实现与拦截器](extension.md) | 有 LoginInterceptor Bean 就使用用户实现，否则自动提供默认实现。 |
 | [登录上下文生命周期](context.md) | Token 请求头配置、公开接口可选登录、静态资源放行与请求上下文清理。 |

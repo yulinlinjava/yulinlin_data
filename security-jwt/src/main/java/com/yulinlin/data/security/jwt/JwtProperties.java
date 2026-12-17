@@ -21,7 +21,7 @@ public class JwtProperties {
     private Duration ttl = Duration.ofHours(2);
     /** 短 access token + refresh token 轮换；默认关闭，保持原有单 Token 行为。 */
     private final Refresh refresh = new Refresh();
-    /** Token 绑定签发时的国家、语言、时区；默认关闭，可按 deviceType 分端开启。 */
+    /** Token 绑定签发时的国家和业务配置的请求头（默认语言、时区）；默认关闭，可按 deviceType 分端开启。 */
     private final Binding binding = new Binding();
     /** 浏览器端用 HttpOnly Cookie 保存 Token；默认关闭，按 deviceType 开启。 */
     private final Cookie cookie = new Cookie();
@@ -59,7 +59,10 @@ public class JwtProperties {
                 throw new IllegalArgumentException("yulinlin.security.jwt.refresh.store 只能是 auto、memory 或 redis");
             }
         }
-        requireName(binding.timeZoneHeader, "yulinlin.security.jwt.binding.time-zone-header");
+        requireHeaders(binding.headers, "yulinlin.security.jwt.binding.headers");
+        binding.devices.forEach((device, override) -> {
+            if (override.headers != null) requireHeaders(override.headers, "yulinlin.security.jwt.binding.devices." + device + ".headers");
+        });
         if (binding.countryHeader != null && !binding.countryHeader.isEmpty()) {
             requireName(binding.countryHeader, "yulinlin.security.jwt.binding.country-header");
         }
@@ -98,10 +101,8 @@ public class JwtProperties {
         DeviceBinding device = deviceType == null ? null : binding.devices.get(deviceKey(deviceType));
         boolean enabled = pick(device == null ? null : device.enabled, binding.enabled);
         if (!enabled) return BindingRule.NONE;
-        return new BindingRule(
-                pick(device == null ? null : device.country, binding.country),
-                pick(device == null ? null : device.language, binding.language),
-                pick(device == null ? null : device.timeZone, binding.timeZone));
+        List<HeaderBinding> headers = device == null || device.headers == null ? binding.headers : device.headers;
+        return new BindingRule(pick(device == null ? null : device.country, binding.country), List.copyOf(headers));
     }
 
     /** 是否有任何端需要绑定国家；用于启动时检查是否接入了国家识别。 */
@@ -133,6 +134,20 @@ public class JwtProperties {
         }
     }
 
+    private static void requireHeaders(List<HeaderBinding> headers, String name) {
+        if (headers == null) throw new IllegalArgumentException(name + " 不能为 null，不绑定请求头请写空列表 []");
+        if (headers.size() > 16) throw new IllegalArgumentException(name + " 最多 16 个请求头");
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (HeaderBinding header : headers) {
+            if (header == null) throw new IllegalArgumentException(name + " 中有空项");
+            requireName(header.name, name + ".name");
+            if (header.match == null) throw new IllegalArgumentException(name + ".match 只能是 exact、language 或 time-zone");
+            if (!seen.add(header.name.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException(name + " 中请求头 " + header.name + " 重复");
+            }
+        }
+    }
+
     private static void requireDevice(String value, String name) {
         if (value == null || value.isBlank() || value.length() > 64) {
             throw new IllegalArgumentException(name + " 中的 deviceType 不能为空且不超过 64 个字符");
@@ -145,10 +160,38 @@ public class JwtProperties {
         }
     }
 
-    /** 某个端最终生效的环境绑定项。 */
-    public record BindingRule(boolean country, boolean language, boolean timeZone) {
-        public static final BindingRule NONE = new BindingRule(false, false, false);
-        public boolean enabled() { return country || language || timeZone; }
+    /** 某个端最终生效的环境绑定项：是否绑定国家，以及要绑定的请求头。 */
+    public record BindingRule(boolean country, List<HeaderBinding> headers) {
+        public static final BindingRule NONE = new BindingRule(false, List.of());
+        public boolean enabled() { return country || !headers.isEmpty(); }
+    }
+
+    /** 请求头的比较方式。 */
+    public enum Match {
+        /** 原值比较（去掉首尾空白）；Token 中只保存哈希。适合 App 渠道、设备型号等自定义头。 */
+        EXACT,
+        /** 按 Accept-Language 规则取权重最高的语言，规范成 zh-CN 这样的标签后比较。 */
+        LANGUAGE,
+        /** 按 IANA 时区（如 Asia/Shanghai）规范化后比较，非法值视为没有。 */
+        TIME_ZONE
+    }
+
+    /** 一个要绑定的请求头。 */
+    public static class HeaderBinding {
+        private String name;
+        private Match match = Match.EXACT;
+
+        public HeaderBinding() { }
+
+        public HeaderBinding(String name, Match match) {
+            this.name = name;
+            this.match = match;
+        }
+
+        public String getName() { return name; }
+        public void setName(String name) { this.name = name; }
+        public Match getMatch() { return match; }
+        public void setMatch(Match match) { this.match = match; }
     }
 
     public static class Refresh {
@@ -185,11 +228,12 @@ public class JwtProperties {
     public static class Binding {
         /** 全局开关；devices 中可按端覆盖。 */
         private boolean enabled;
+        /** 是否绑定国家（服务端按 IP 判断，需要 CountryResolver 或 country-header）。 */
         private boolean country = true;
-        private boolean language = true;
-        private boolean timeZone = true;
-        /** 客户端上报 IANA 时区（如 Asia/Shanghai）的请求头。 */
-        private String timeZoneHeader = "X-Time-Zone";
+        /** 要绑定的请求头，业务自行决定；默认 Accept-Language（按语言比较）和 X-Time-Zone（按时区比较）。 */
+        private List<HeaderBinding> headers = new ArrayList<>(List.of(
+                new HeaderBinding("Accept-Language", Match.LANGUAGE),
+                new HeaderBinding("X-Time-Zone", Match.TIME_ZONE)));
         /** 可选：可信代理写入的国家码请求头（如 CF-IPCountry），只在直连方属于 trusted-proxies 时读取。 */
         private String countryHeader;
         /** 按 deviceType 覆盖；未写的项继承全局值。 */
@@ -199,12 +243,8 @@ public class JwtProperties {
         public void setEnabled(boolean enabled) { this.enabled = enabled; }
         public boolean isCountry() { return country; }
         public void setCountry(boolean country) { this.country = country; }
-        public boolean isLanguage() { return language; }
-        public void setLanguage(boolean language) { this.language = language; }
-        public boolean isTimeZone() { return timeZone; }
-        public void setTimeZone(boolean timeZone) { this.timeZone = timeZone; }
-        public String getTimeZoneHeader() { return timeZoneHeader; }
-        public void setTimeZoneHeader(String timeZoneHeader) { this.timeZoneHeader = timeZoneHeader; }
+        public List<HeaderBinding> getHeaders() { return headers; }
+        public void setHeaders(List<HeaderBinding> headers) { this.headers = headers; }
         public String getCountryHeader() { return countryHeader; }
         public void setCountryHeader(String countryHeader) { this.countryHeader = countryHeader; }
         public Map<String, DeviceBinding> getDevices() { return devices; }
@@ -219,17 +259,15 @@ public class JwtProperties {
     public static class DeviceBinding {
         private Boolean enabled;
         private Boolean country;
-        private Boolean language;
-        private Boolean timeZone;
+        /** 不写则继承全局 headers；写了则整体替换（写 [] 表示该端不绑定任何请求头）。 */
+        private List<HeaderBinding> headers;
 
         public Boolean getEnabled() { return enabled; }
         public void setEnabled(Boolean enabled) { this.enabled = enabled; }
         public Boolean getCountry() { return country; }
         public void setCountry(Boolean country) { this.country = country; }
-        public Boolean getLanguage() { return language; }
-        public void setLanguage(Boolean language) { this.language = language; }
-        public Boolean getTimeZone() { return timeZone; }
-        public void setTimeZone(Boolean timeZone) { this.timeZone = timeZone; }
+        public List<HeaderBinding> getHeaders() { return headers; }
+        public void setHeaders(List<HeaderBinding> headers) { this.headers = headers; }
     }
 
     public static class Cookie {

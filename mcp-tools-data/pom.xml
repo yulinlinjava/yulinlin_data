@@ -12,6 +12,11 @@
         按数据源组授权（data:{group}:read|write），支持项目中的 JDBC 与 Elasticsearch 数据源；配置 yulinlin.mcp.tools.data.groups 后启用。</description>
     <dependencies>
         <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-jackson</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>mcp-api</artifactId>
             <version>${project.version}</version>

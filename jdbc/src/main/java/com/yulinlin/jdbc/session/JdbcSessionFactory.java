@@ -12,7 +12,7 @@ import com.yulinlin.jdbc.JdbcSessionProperties;
 import com.yulinlin.jdbc.coder.JdbcCoderManager;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceProperties;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceProperties;
 
 import javax.sql.DataSource;
 

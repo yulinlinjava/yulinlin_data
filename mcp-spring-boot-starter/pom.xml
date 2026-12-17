@@ -11,6 +11,10 @@
     <description>MCP v2 Spring Boot 接入：Servlet 传输适配、自动配置、注解工具扫描、管理 REST、对接 security 模块 RBAC。</description>
     <dependencies>
         <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-jackson</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>mcp-server</artifactId>
             <version>${project.version}</version>

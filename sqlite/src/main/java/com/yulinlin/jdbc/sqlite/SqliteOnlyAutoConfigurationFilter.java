@@ -18,7 +18,7 @@ public final class SqliteOnlyAutoConfigurationFilter implements AutoConfiguratio
                 && !StringUtils.hasText(environment.getProperty("spring.datasource.jndi-name"));
         boolean[] matches = new boolean[autoConfigurations.length];
         for (int i = 0; i < matches.length; i++) {
-            matches[i] = !fileOnly || !"org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration".equals(autoConfigurations[i]);
+            matches[i] = !fileOnly || !"org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration".equals(autoConfigurations[i]);
         }
         return matches;
     }

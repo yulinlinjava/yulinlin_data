@@ -19,7 +19,7 @@ public final class H2OnlyAutoConfigurationFilter implements AutoConfigurationImp
         boolean[] matches = new boolean[autoConfigurations.length];
         for (int index = 0; index < matches.length; index++) {
             matches[index] = !localOnly
-                    || !"org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration"
+                    || !"org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration"
                     .equals(autoConfigurations[index]);
         }
         return matches;

@@ -12,6 +12,11 @@
         按实例授权（host:{instanceId}:exec 等），yulinlin.mcp.tools.ops.command / process / monitor 开关默认全部关闭。</description>
     <dependencies>
         <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-jackson</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>com.yulinlin</groupId>
             <artifactId>mcp-api</artifactId>
             <version>${project.version}</version>

@@ -94,7 +94,7 @@ public class LocalDatabaseWriteBenchmark {
                         "spring.main.log-startup-info=false",
                         "spring.main.register-shutdown-hook=false",
                         "spring.jmx.enabled=false",
-                        "spring.autoconfigure.exclude=org.springframework.boot.autoconfigure.web.client.RestClientAutoConfiguration",
+                        "spring.autoconfigure.exclude=org.springframework.boot.restclient.autoconfigure.RestClientAutoConfiguration",
                         "logging.level.root=ERROR",
                         "log=false",
                         "yulinlin.sqlite.file=" + sqliteFile,

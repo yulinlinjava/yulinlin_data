@@ -8,7 +8,7 @@ public final class OrmTransactionAutoConfigurationFilter implements AutoConfigur
     @Override public boolean[] match(String[] classes, AutoConfigurationMetadata metadata) {
         boolean[] matches = new boolean[classes.length];
         for (int i = 0; i < classes.length; i++)
-            matches[i] = !"org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration".equals(classes[i]);
+            matches[i] = !"org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration".equals(classes[i]);
         return matches;
     }
 }

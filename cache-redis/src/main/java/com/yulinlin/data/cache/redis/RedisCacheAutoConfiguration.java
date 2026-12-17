@@ -5,12 +5,12 @@ import com.yulinlin.data.core.cache.QueryCacheProperties;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 
-@AutoConfiguration(after = RedisAutoConfiguration.class,
+@AutoConfiguration(after = DataRedisAutoConfiguration.class,
         beforeName = "com.yulinlin.data.core.YulinlinCoreAutoConfig")
 @EnableConfigurationProperties({QueryCacheProperties.class, RedisCacheProperties.class})
 public class RedisCacheAutoConfiguration {

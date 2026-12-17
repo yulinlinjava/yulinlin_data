@@ -81,7 +81,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 - **禁止**认证器递归调用登录入口；**禁止**把密码、API Key 放进用户 DTO。
 - `UserIdLogin` 只供上游已验证身份的服务端使用，**禁止**开放成“传任意用户 ID 即可登录”的接口。
 - 默认配置下 JWT 注销不会撤销已签发的 Token；JWT 必须签名携带 deviceType 和 authType。需要注销即失效时开启 `yulinlin.security.jwt.refresh.enabled`，需要完整会话管理时自定义有状态实现。
-- 环境绑定、Cookie、refresh 轮换默认全部关闭，按 deviceType 分端开启，见[JWT 防盗用](security.md#ai-security-jwt-hardening)。开启国家绑定**必须**注册 `CountryResolver` Bean 或配置 `binding.country-header`，**禁止**在框架内硬编码某个 IP 库服务。
+- 环境绑定、Cookie、refresh 轮换默认全部关闭，按 deviceType 分端开启，见[JWT 防盗用](security.md#ai-security-jwt-hardening)。环境绑定写成 `binding.<端>: [要绑定的请求头, country]`，不列即不检测；列了 `country` **必须**注册 `CountryResolver` Bean 或配置 `jwt.country-header`，**禁止**在框架内硬编码某个 IP 库服务。
 - Cookie 端的 Token **不会**出现在登录响应体，**禁止**再把 `SecurityUtil.getToken()` 写回响应；写请求**必须**带 CSRF 请求头。自定义 `LoginInterceptor` 在 Cookie 模式下**必须**继承 `JwtLoginInterceptor`。
 - refresh 多实例部署**必须**使用 Redis 或自定义 `RefreshTokenStore`；客户端同一时间只能发起一次刷新，否则会被判定为重用而作废该设备的登录。
 - 外部身份没有可信来源时 authType 为 null，不要猜测；会话登录可以没有可返回的 Token。

@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | [core.md](ai/core.md) | AI 使用规则、模块选择 | 约 9 千字符 |
 | [start.md](ai/start.md) | 快速开始：技术选型与开发成本对比 | 约 15 千字符 |
-| [datasources.md](ai/datasources.md) | 数据源：MySQL 接入、SQLite 接入、自动建表、列类型与索引、H2 接入、本地数据库选型、PostgreSQL 接入、Elasticsearch 接入、多数据源与默认组、数据源配置速查 | 约 65 千字符 |
+| [datasources.md](ai/datasources.md) | 数据源：MySQL 接入、SQLite 接入、自动建表、列类型与索引、H2 接入、本地数据库选型、PostgreSQL 接入、Elasticsearch 接入、多数据源与默认组、数据源配置速查 | 约 66 千字符 |
 | [orm.md](ai/orm.md) | ORM 开发：实体映射与最小模型、插入、更新与删除、查询条件、分页与结果、全文检索与高亮、SQL JOIN、自定义 SQL、统计分析、请求与结果过滤器、Repository 接口 | 约 72 千字符 |
 | [relations.md](ai/relations.md) | 关联与事务：事务与提交后回调、关联查询、懒加载与批量预加载、代理自动更新 | 约 30 千字符 |
 | [write-sync.md](ai/write-sync.md) | 批量与同步：增量同步、人工全量同步与续传、批量与多连接写入、EntityCounter 聚合插入与更新、延迟写队列 | 约 32 千字符 |

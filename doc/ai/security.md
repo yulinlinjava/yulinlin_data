@@ -87,7 +87,7 @@ AI 用本框架写业务代码前先读本页。这里只列硬性规则，细�
 - **禁止**认证器递归调用登录入口；**禁止**把密码、API Key 放进用户 DTO。
 - `UserIdLogin` 只供上游已验证身份的服务端使用，**禁止**开放成“传任意用户 ID 即可登录”的接口。
 - 默认配置下 JWT 注销不会撤销已签发的 Token；JWT 必须签名携带 deviceType 和 authType。需要注销即失效时开启 `yulinlin.security.jwt.refresh.enabled`，需要完整会话管理时自定义有状态实现。
-- 环境绑定、Cookie、refresh 轮换默认全部关闭，按 deviceType 分端开启，见[JWT 防盗用](#ai-security-jwt-hardening)。开启国家绑定**必须**注册 `CountryResolver` Bean 或配置 `binding.country-header`，**禁止**在框架内硬编码某个 IP 库服务。
+- 环境绑定、Cookie、refresh 轮换默认全部关闭，按 deviceType 分端开启，见[JWT 防盗用](#ai-security-jwt-hardening)。环境绑定写成 `binding.<端>: [要绑定的请求头, country]`，不列即不检测；列了 `country` **必须**注册 `CountryResolver` Bean 或配置 `jwt.country-header`，**禁止**在框架内硬编码某个 IP 库服务。
 - Cookie 端的 Token **不会**出现在登录响应体，**禁止**再把 `SecurityUtil.getToken()` 写回响应；写请求**必须**带 CSRF 请求头。自定义 `LoginInterceptor` 在 Cookie 模式下**必须**继承 `JwtLoginInterceptor`。
 - refresh 多实例部署**必须**使用 Redis 或自定义 `RefreshTokenStore`；客户端同一时间只能发起一次刷新，否则会被判定为重用而作废该设备的登录。
 - 外部身份没有可信来源时 authType 为 null，不要猜测；会话登录可以没有可返回的 Token。
@@ -2140,7 +2140,7 @@ JWT 默认不参与统一会话管理，不需要额外配置 `yulinlin.security
 
 | 能力 | 解决什么问题 | 开关 | 默认 |
 | --- | --- | --- | --- |
-| 环境绑定 | Token 被拿到别的国家，或绑定的请求头（由业务按端配置）不同的设备上使用时失效 | 在 `binding.devices` 下列出要绑定的端 | 关闭 |
+| 环境绑定 | Token 被拿到别的国家，或绑定的请求头不同的设备上使用时失效 | `binding.<端>` 列出要绑定的项 | 关闭（不列即不检测） |
 | Cookie | 浏览器的 Token 放进 HttpOnly Cookie，脚本（含 XSS）读不到；写请求校验 CSRF | `cookie.enabled` + `cookie.device-types` | 关闭 |
 | refresh 轮换 | access token 只活 15 分钟；refresh token 每用一次换一枚新的，旧的被再次使用时作废该设备全部 Token；注销即失效 | `refresh.enabled` | 关闭 |
 
@@ -2165,20 +2165,10 @@ yulinlin:
         idle-timeout: 7d               # 超过 7 天没刷新即失效
         store: auto                    # auto：有 StringRedisTemplate 用 Redis，否则内存；也可写 memory / redis
         header: X-Refresh-Token        # 请求头端（安卓）刷新时传 refresh token 的请求头
-      binding:
-        # country-header: CF-IPCountry # 可选：读取可信代理写入的国家码
-        devices:                       # 列在这里的端即开启绑定，任一项变化即失效；没列出的端不绑定
-          android:
-            country: true              # 国家由服务端按 IP 判断，默认 true
-            headers:                   # 绑定哪些请求头由业务决定，默认不绑定任何请求头
-              - name: Accept-Language
-                match: language        # exact（默认，原值比较）/ language / time-zone
-              - name: X-Time-Zone
-                match: time-zone
-          web:
-            headers:
-              - name: X-Time-Zone
-                match: time-zone
+      binding:                         # 每个端列出要绑定的项，任一项变化即失效；没列出或为空的端不检测
+        android: [country, Accept-Language, X-Time-Zone]
+        web: [X-Time-Zone]
+      # country-header: CF-IPCountry   # 可选：读取可信代理写入的国家码，代替 CountryResolver Bean
       cookie:
         enabled: true
         device-types: [web]            # 只有这些端用 Cookie，其余端仍用请求头
@@ -2198,22 +2188,20 @@ yulinlin:
 <a id="ai-security-jwt-hardening-环境绑定"></a>
 ### 环境绑定
 
-按端（登录时的 deviceType）配置：在 `binding.devices` 下列出的端即开启绑定，没列出的端不绑定。签发时记录该端配置的国家和请求头，之后每个请求重新读取并比对，**任何一项变化**都判为失效。签发时没取到的值记为“没有”，之后变成“有”也算变化。
+按端（登录时的 deviceType）列出要绑定的项。签发时记录这些项的值，之后每个请求重新读取并比对，**任何一项变化**都判为失效。没列出、或列表为空的端不检测。签发时没取到的值记为“没有”，之后变成“有”也算变化。
 
-- **国家**：服务端按客户端 IP 判断，客户端不用上报，规范成 ISO 3166-1 两位大写（如 `CN`）。默认 `true`，写 `country: false` 关闭。
-- **请求头**：默认不绑定任何请求头，绑定哪些头完全由业务配置，每个端最多 16 个，名称不区分大小写。每个头选一种比较方式：
+```yaml
+yulinlin.security.jwt.binding:
+  android: [country, Accept-Language, X-Time-Zone, X-Device-Model]
+  web: [X-Time-Zone]
+```
 
-| match | 比较方式 | 适合 |
-| --- | --- | --- |
-| `exact`（默认） | 去掉首尾空白后原值比较；Token 里只保存哈希，不保存原值 | App 渠道、设备型号、客户端版本等自定义头 |
-| `language` | 按 `Accept-Language` 规则取权重最高的一项，规范成 `zh-CN` 这样的标签 | `Accept-Language` |
-| `time-zone` | 按 IANA 时区规范化（如 `Asia/Shanghai`，`UTC` 与 `Z` 视为相同），非法值视为“没有” | 客户端上报的时区头 |
+每一项是下面两种之一：
 
-同名头出现多次时按顺序拼接后比较；单个头超过 1024 字符视为“没有”。
+- **请求头名称**：绑定哪些头完全由业务决定，名称不区分大小写。去掉首尾空白后按原值比较；Token 里只保存哈希，不保存原值。同名头出现多次时按顺序拼接后比较；超过 1024 字符视为“没有”。
+- **`country`**（保留名称，不区分大小写）：国家，由服务端按客户端 IP 判断，客户端不用上报，规范成 ISO 3166-1 两位大写（如 `CN`）。需要接入国家识别，见下文。
 
-`binding` 下也可以直接写 `country`、`headers` 作为各端的公共默认值，`devices.<端>` 中没写的项继承它们（`headers` 写了就整体替换）。想让没列出的端也按公共默认值绑定，设 `binding.enabled: true`；列出的端想暂时关闭，写 `enabled: false`。
-
-绑定的头要选客户端每次都会带、而且同一设备上不会变的值。像客户端版本号这种升级就会变的头，绑定后用户每次升级都要重新登录。
+每个端最多 16 项。绑定的头要选客户端每次都会带、而且同一设备上不会变的值。像客户端版本号这种升级就会变的头，绑定后用户每次升级都要重新登录。
 
 客户端 IP 使用与限流、黑名单相同的 `IpResolver`，遵守 `trusted-proxies`。
 
@@ -2227,9 +2215,9 @@ CountryResolver countryResolver(GeoIpService geo) {
 }
 ```
 
-`GeoIpService` 为示意的业务类，可以用 MaxMind GeoLite2、ip2region 或自有服务实现。如果入口在 Cloudflare、CloudFront 等会写国家码请求头的代理后面，也可以不写代码，配置 `binding.country-header: CF-IPCountry`；该请求头只在 TCP 直连方属于 `trusted-proxies` 时读取，`trusted-proxies` 为空时启动失败。
+`GeoIpService` 为示意的业务类，可以用 MaxMind GeoLite2、ip2region 或自有服务实现。如果入口在 Cloudflare、CloudFront 等会写国家码请求头的代理后面，也可以不写代码，配置 `yulinlin.security.jwt.country-header: CF-IPCountry`；该请求头只在 TCP 直连方属于 `trusted-proxies` 时读取，`trusted-proxies` 为空时启动失败。
 
-只想绑定请求头时，把 `country` 设为 `false`。没有当前 Web 请求（例如在定时任务里校验 Token）时无法比对，按失效处理。
+只想绑定请求头时，列表里不写 `country` 即可。没有当前 Web 请求（例如在定时任务里校验 Token）时无法比对，按失效处理。
 
 <a id="ai-security-jwt-hardening-cookie-与-csrf"></a>
 ### Cookie 与 CSRF

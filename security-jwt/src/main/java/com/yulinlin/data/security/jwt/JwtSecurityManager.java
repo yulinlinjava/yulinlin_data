@@ -35,7 +35,7 @@ import java.util.regex.Pattern;
  * JWT 安全管理器。默认是纯无状态 JWT：Token 格式和验签委托 JwtTokenCodec，通过 userId 加载当前用户，
  * 不保存登录记录。以下能力默认关闭，按配置开启：
  * <ul>
- *     <li>环境绑定（binding）：签发时记录国家和业务配置的请求头，之后任何一项变化 Token 即失效；</li>
+ *     <li>环境绑定（binding）：按端列出要绑定的请求头或国家，签发后任何一项变化 Token 即失效；</li>
  *     <li>Cookie（cookie）：指定端用 HttpOnly Cookie 下发和读取 Token，写请求校验 CSRF；</li>
  *     <li>refresh 轮换（refresh）：短 access token + 服务端保存的 refresh token，旧 refresh 被重用时作废该设备的全部 Token。</li>
  * </ul>
@@ -76,8 +76,8 @@ public final class JwtSecurityManager extends AbstractUserSecurityManager {
         this.properties = properties;
         Extensions options = extensions == null ? Extensions.NONE : extensions;
         if (properties.anyCountryBinding() && options.countries() == null) {
-            throw new IllegalStateException("已开启国家绑定（yulinlin.security.jwt.binding.country），但没有国家识别方式："
-                    + "请注册 CountryResolver Bean，或配置 yulinlin.security.jwt.binding.country-header，或把 country 设为 false");
+            throw new IllegalStateException("yulinlin.security.jwt.binding 中有端绑定了 country，但没有国家识别方式："
+                    + "请注册 CountryResolver Bean，或配置 yulinlin.security.jwt.country-header，或去掉 country");
         }
         IpResolver ips = options.ipResolver();
         this.environment = new EnvironmentBinding(options.countries(), request -> {

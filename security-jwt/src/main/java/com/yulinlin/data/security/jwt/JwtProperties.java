@@ -21,8 +21,13 @@ public class JwtProperties {
     private Duration ttl = Duration.ofHours(2);
     /** 短 access token + refresh token 轮换；默认关闭，保持原有单 Token 行为。 */
     private final Refresh refresh = new Refresh();
-    /** Token 绑定签发时的国家和业务配置的请求头（默认语言、时区）；默认关闭，可按 deviceType 分端开启。 */
-    private final Binding binding = new Binding();
+    /**
+     * 环境绑定：按 deviceType 列出要绑定的项，签发后任何一项变化 Token 即失效。
+     * 每项是一个请求头名称（原值比较），或 country（服务端按 IP 判断的国家）。没列出或为空的端不检测。
+     */
+    private Map<String, List<String>> binding = new LinkedHashMap<>();
+    /** 可选：可信代理写入的国家码请求头（如 CF-IPCountry），只在直连方属于 trusted-proxies 时读取。 */
+    private String countryHeader;
     /** 浏览器端用 HttpOnly Cookie 保存 Token；默认关闭，按 deviceType 开启。 */
     private final Cookie cookie = new Cookie();
 
@@ -33,7 +38,10 @@ public class JwtProperties {
     public Duration getTtl() { return ttl; }
     public void setTtl(Duration ttl) { this.ttl = ttl; }
     public Refresh getRefresh() { return refresh; }
-    public Binding getBinding() { return binding; }
+    public Map<String, List<String>> getBinding() { return binding; }
+    public void setBinding(Map<String, List<String>> binding) { this.binding = binding == null ? new LinkedHashMap<>() : binding; }
+    public String getCountryHeader() { return countryHeader; }
+    public void setCountryHeader(String countryHeader) { this.countryHeader = countryHeader; }
     public Cookie getCookie() { return cookie; }
 
     /** 默认 Codec 实际使用的 access token 有效期：开启 refresh 时为 refresh.access-ttl。 */
@@ -59,14 +67,15 @@ public class JwtProperties {
                 throw new IllegalArgumentException("yulinlin.security.jwt.refresh.store 只能是 auto、memory 或 redis");
             }
         }
-        requireHeaders(binding.headers, "yulinlin.security.jwt.binding.headers");
-        binding.devices.forEach((device, override) -> {
-            if (override.headers != null) requireHeaders(override.headers, "yulinlin.security.jwt.binding.devices." + device + ".headers");
+        java.util.Set<String> devices = new java.util.HashSet<>();
+        binding.forEach((device, items) -> {
+            requireDevice(device, "yulinlin.security.jwt.binding");
+            if (!devices.add(deviceKey(device))) throw new IllegalArgumentException("yulinlin.security.jwt.binding 中端 " + device + " 重复");
+            requireItems(items, "yulinlin.security.jwt.binding." + device);
         });
-        if (binding.countryHeader != null && !binding.countryHeader.isEmpty()) {
-            requireName(binding.countryHeader, "yulinlin.security.jwt.binding.country-header");
+        if (countryHeader != null && !countryHeader.isEmpty()) {
+            requireName(countryHeader, "yulinlin.security.jwt.country-header");
         }
-        for (String device : binding.devices.keySet()) requireDevice(device, "yulinlin.security.jwt.binding.devices");
         if (cookie.isEnabled()) {
             if (cookie.deviceTypes.isEmpty()) {
                 throw new IllegalArgumentException("已开启 yulinlin.security.jwt.cookie.enabled，请在 cookie.device-types 中列出使用 Cookie 的端，例如 web");
@@ -96,22 +105,27 @@ public class JwtProperties {
         }
     }
 
-    /**
-     * 指定端的环境绑定规则。devices 中列出的端默认启用（可写 enabled: false 关闭），未写的项继承全局值；
-     * 没列出的端按全局 enabled 决定。
-     */
+    /** 指定端要绑定的项；没列出的端返回 {@link BindingRule#NONE}。端名称不区分大小写。 */
     public BindingRule bindingRule(String deviceType) {
-        DeviceBinding device = deviceType == null ? null : binding.devices.get(deviceKey(deviceType));
-        boolean enabled = device == null ? binding.enabled : pick(device.enabled, true);
-        if (!enabled) return BindingRule.NONE;
-        List<HeaderBinding> headers = device == null || device.headers == null ? binding.headers : device.headers;
-        return new BindingRule(pick(device == null ? null : device.country, binding.country), List.copyOf(headers));
+        if (deviceType == null) return BindingRule.NONE;
+        String key = deviceKey(deviceType);
+        for (var entry : binding.entrySet()) {
+            if (entry.getKey() == null || !deviceKey(entry.getKey()).equals(key) || entry.getValue() == null) continue;
+            boolean country = false;
+            List<String> headers = new ArrayList<>();
+            for (String item : entry.getValue()) {
+                if (item == null) continue;
+                if (item.strip().equalsIgnoreCase(BindingRule.COUNTRY)) country = true;
+                else headers.add(item.strip());
+            }
+            return new BindingRule(country, List.copyOf(headers));
+        }
+        return BindingRule.NONE;
     }
 
     /** 是否有任何端需要绑定国家；用于启动时检查是否接入了国家识别。 */
     public boolean anyCountryBinding() {
-        if (bindingRule(null).country()) return true;
-        for (String device : binding.devices.keySet()) if (bindingRule(device).country()) return true;
+        for (String device : binding.keySet()) if (device != null && bindingRule(device).country()) return true;
         return false;
     }
 
@@ -125,8 +139,6 @@ public class JwtProperties {
 
     static String deviceKey(String deviceType) { return deviceType.strip().toLowerCase(Locale.ROOT); }
 
-    private static boolean pick(Boolean override, boolean fallback) { return override == null ? fallback : override; }
-
     private static void requireRange(Duration value, Duration min, Duration max, String message) {
         if (value == null || value.compareTo(min) < 0 || value.compareTo(max) > 0) throw new IllegalArgumentException(message);
     }
@@ -137,16 +149,15 @@ public class JwtProperties {
         }
     }
 
-    private static void requireHeaders(List<HeaderBinding> headers, String name) {
-        if (headers == null) throw new IllegalArgumentException(name + " 不能为 null，不绑定请求头请写空列表 []");
-        if (headers.size() > 16) throw new IllegalArgumentException(name + " 最多 16 个请求头");
+    private static void requireItems(List<String> items, String name) {
+        if (items == null) return;
+        if (items.size() > 16) throw new IllegalArgumentException(name + " 最多 16 项");
         java.util.Set<String> seen = new java.util.HashSet<>();
-        for (HeaderBinding header : headers) {
-            if (header == null) throw new IllegalArgumentException(name + " 中有空项");
-            requireName(header.name, name + ".name");
-            if (header.match == null) throw new IllegalArgumentException(name + ".match 只能是 exact、language 或 time-zone");
-            if (!seen.add(header.name.toLowerCase(Locale.ROOT))) {
-                throw new IllegalArgumentException(name + " 中请求头 " + header.name + " 重复");
+        for (String item : items) {
+            if (item == null || item.isBlank()) throw new IllegalArgumentException(name + " 中有空项");
+            requireName(item.strip(), name);
+            if (!seen.add(item.strip().toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException(name + " 中 " + item.strip() + " 重复");
             }
         }
     }
@@ -163,38 +174,12 @@ public class JwtProperties {
         }
     }
 
-    /** 某个端最终生效的环境绑定项：是否绑定国家，以及要绑定的请求头。 */
-    public record BindingRule(boolean country, List<HeaderBinding> headers) {
+    /** 某个端要绑定的项：是否绑定国家，以及要绑定的请求头（原值比较）。 */
+    public record BindingRule(boolean country, List<String> headers) {
+        /** 绑定项中表示“国家”的保留名称，不区分大小写。 */
+        public static final String COUNTRY = "country";
         public static final BindingRule NONE = new BindingRule(false, List.of());
         public boolean enabled() { return country || !headers.isEmpty(); }
-    }
-
-    /** 请求头的比较方式。 */
-    public enum Match {
-        /** 原值比较（去掉首尾空白）；Token 中只保存哈希。适合 App 渠道、设备型号等自定义头。 */
-        EXACT,
-        /** 按 Accept-Language 规则取权重最高的语言，规范成 zh-CN 这样的标签后比较。 */
-        LANGUAGE,
-        /** 按 IANA 时区（如 Asia/Shanghai）规范化后比较，非法值视为没有。 */
-        TIME_ZONE
-    }
-
-    /** 一个要绑定的请求头。 */
-    public static class HeaderBinding {
-        private String name;
-        private Match match = Match.EXACT;
-
-        public HeaderBinding() { }
-
-        public HeaderBinding(String name, Match match) {
-            this.name = name;
-            this.match = match;
-        }
-
-        public String getName() { return name; }
-        public void setName(String name) { this.name = name; }
-        public Match getMatch() { return match; }
-        public void setMatch(Match match) { this.match = match; }
     }
 
     public static class Refresh {
@@ -226,50 +211,6 @@ public class JwtProperties {
         public void setRedisKeyPrefix(String redisKeyPrefix) { this.redisKeyPrefix = redisKeyPrefix; }
         public String getHeader() { return header; }
         public void setHeader(String header) { this.header = header; }
-    }
-
-    public static class Binding {
-        /** 没在 devices 中列出的端是否启用；列出的端默认启用。 */
-        private boolean enabled;
-        /** 是否绑定国家（服务端按 IP 判断，需要 CountryResolver 或 country-header）。 */
-        private boolean country = true;
-        /** 全局要绑定的请求头，默认不绑定任何请求头；通常在 devices 下按端配置。 */
-        private List<HeaderBinding> headers = new ArrayList<>();
-        /** 可选：可信代理写入的国家码请求头（如 CF-IPCountry），只在直连方属于 trusted-proxies 时读取。 */
-        private String countryHeader;
-        /** 按 deviceType 配置；列出的端默认启用，未写的项继承全局值。 */
-        private Map<String, DeviceBinding> devices = new LinkedHashMap<>();
-
-        public boolean isEnabled() { return enabled; }
-        public void setEnabled(boolean enabled) { this.enabled = enabled; }
-        public boolean isCountry() { return country; }
-        public void setCountry(boolean country) { this.country = country; }
-        public List<HeaderBinding> getHeaders() { return headers; }
-        public void setHeaders(List<HeaderBinding> headers) { this.headers = headers; }
-        public String getCountryHeader() { return countryHeader; }
-        public void setCountryHeader(String countryHeader) { this.countryHeader = countryHeader; }
-        public Map<String, DeviceBinding> getDevices() { return devices; }
-        public void setDevices(Map<String, DeviceBinding> devices) {
-            Map<String, DeviceBinding> normalized = new LinkedHashMap<>();
-            if (devices != null) devices.forEach((key, value) -> normalized.put(
-                    key == null ? null : deviceKey(key), value == null ? new DeviceBinding() : value));
-            this.devices = normalized;
-        }
-    }
-
-    public static class DeviceBinding {
-        /** 不写为 true：列在 devices 下即启用。 */
-        private Boolean enabled;
-        private Boolean country;
-        /** 不写则继承全局 headers；写了则整体替换（写 [] 表示该端不绑定任何请求头）。 */
-        private List<HeaderBinding> headers;
-
-        public Boolean getEnabled() { return enabled; }
-        public void setEnabled(Boolean enabled) { this.enabled = enabled; }
-        public Boolean getCountry() { return country; }
-        public void setCountry(Boolean country) { this.country = country; }
-        public List<HeaderBinding> getHeaders() { return headers; }
-        public void setHeaders(List<HeaderBinding> headers) { this.headers = headers; }
     }
 
     public static class Cookie {

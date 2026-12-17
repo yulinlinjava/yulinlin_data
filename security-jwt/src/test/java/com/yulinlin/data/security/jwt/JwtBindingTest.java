@@ -45,44 +45,40 @@ class JwtBindingTest {
         assertThat(new DefaultJwtTokenCodec(properties()).parse(token).bindings()).isEmpty();
     }
 
-    @Test void defaultBindsNoHeaders() {
+    @Test void unlistedOrEmptyDeviceIsNotChecked() {
         JwtProperties properties = properties();
-        assertThat(properties.getBinding().getHeaders()).isEmpty();
-        properties.getBinding().setCountry(false);
-        properties.getBinding().setEnabled(true);
+        properties.setBinding(Map.of("web", List.of()));
+        assertThat(properties.bindingRule("web").enabled()).isFalse();
         assertThat(properties.bindingRule("android").enabled()).isFalse();
     }
 
     @Test void anyEnvironmentChangeInvalidatesToken() {
         JwtProperties properties = properties();
-        properties.getBinding().setEnabled(true);
-        standardHeaders(properties);
+        properties.setBinding(Map.of("android", List.of("country", "Accept-Language", "X-Time-Zone")));
         JwtSecurityManager manager = manager(properties);
         bind(envRequest("POST", "zh-CN,zh;q=0.9", "Asia/Shanghai"));
         String token = manager.login(new UserIdLogin("u1", "android")).token();
 
-        bind(envRequest("GET", "zh-CN,zh;q=0.9,en;q=0.5", "Asia/Shanghai"));
-        assertThat(manager.resolveSession(token)).isNotNull();
+        bind(envRequest("GET", " zh-CN,zh;q=0.9 ", "Asia/Shanghai"));
+        assertThat(manager.resolveSession(token)).as("只忽略首尾空白").isNotNull();
 
-        bind(envRequest("GET", "en-US", "Asia/Shanghai"));
+        bind(envRequest("GET", "zh-CN,zh;q=0.9,en;q=0.5", "Asia/Shanghai"));
         assertRejected(() -> manager.resolveSession(token), Reason.ENVIRONMENT_CHANGED, "Accept-Language");
 
-        bind(envRequest("GET", "zh-CN", "Asia/Tokyo"));
+        bind(envRequest("GET", "zh-CN,zh;q=0.9", "Asia/Tokyo"));
         assertRejected(() -> manager.resolveSession(token), Reason.ENVIRONMENT_CHANGED, "X-Time-Zone");
 
-        bind(envRequest("GET", "zh-CN", null));
+        bind(envRequest("GET", "zh-CN,zh;q=0.9", null));
         assertRejected(() -> manager.resolveSession(token), Reason.ENVIRONMENT_CHANGED, "X-Time-Zone");
 
         country.set("US");
-        bind(envRequest("GET", "zh-CN", "Asia/Shanghai"));
+        bind(envRequest("GET", "zh-CN,zh;q=0.9", "Asia/Shanghai"));
         assertRejected(() -> manager.resolveSession(token), Reason.ENVIRONMENT_CHANGED, "country");
     }
 
     @Test void missingValueAtLoginMustStayMissing() {
         JwtProperties properties = properties();
-        properties.getBinding().setEnabled(true);
-        standardHeaders(properties);
-        properties.getBinding().setCountry(false);
+        properties.setBinding(Map.of("web", List.of("Accept-Language", "X-Time-Zone")));
         JwtSecurityManager manager = manager(properties);
         bind(envRequest("POST", null, "Asia/Shanghai"));
         String token = manager.login(new UserIdLogin("u1", "web")).token();
@@ -92,12 +88,9 @@ class JwtBindingTest {
         assertRejected(() -> manager.resolveSession(token), Reason.ENVIRONMENT_CHANGED, "Accept-Language");
     }
 
-    @Test void perDeviceRulesOverrideGlobal() {
+    @Test void eachDeviceHasItsOwnItems() {
         JwtProperties properties = properties();
-        properties.getBinding().setCountry(false);
-        JwtProperties.DeviceBinding android = new JwtProperties.DeviceBinding();
-        android.setHeaders(List.of(new JwtProperties.HeaderBinding("X-Time-Zone", JwtProperties.Match.TIME_ZONE)));
-        properties.getBinding().setDevices(Map.of("Android", android));
+        properties.setBinding(Map.of("Android", List.of("X-Time-Zone"), "web", List.of()));
         JwtSecurityManager manager = new JwtSecurityManager(users(), new DefaultJwtTokenCodec(properties), properties,
                 registry(), JwtSecurityManager.Extensions.NONE);
 
@@ -105,70 +98,38 @@ class JwtBindingTest {
         String androidToken = manager.login(new UserIdLogin("u1", "android")).token();
         String webToken = manager.login(new UserIdLogin("u1", "web")).token();
         bind(envRequest("GET", "en-US", "Asia/Shanghai"));
-        assertThat(manager.resolveSession(androidToken)).as("列在 devices 下即启用，但安卓没绑定语言").isNotNull();
+        assertThat(manager.resolveSession(androidToken)).as("安卓没列语言").isNotNull();
         bind(envRequest("GET", "zh-CN", "Europe/London"));
         assertRejected(() -> manager.resolveSession(androidToken), Reason.ENVIRONMENT_CHANGED, "X-Time-Zone");
-        assertThat(manager.resolveSession(webToken)).as("web 未开启绑定").isNotNull();
+        assertThat(manager.resolveSession(webToken)).as("web 列表为空，不检测").isNotNull();
     }
 
-    @Test void businessDefinedHeadersAreBound() {
+    @Test void customHeaderValuesAreStoredAsHash() {
         JwtProperties properties = properties();
-        properties.getBinding().setEnabled(true);
-        properties.getBinding().setCountry(false);
-        properties.getBinding().setHeaders(List.of(
-                new JwtProperties.HeaderBinding("X-App-Channel", JwtProperties.Match.EXACT),
-                new JwtProperties.HeaderBinding("X-Tz", JwtProperties.Match.TIME_ZONE)));
+        properties.setBinding(Map.of("android", List.of("X-Device-Model")));
         JwtSecurityManager manager = manager(properties);
         MockHttpServletRequest login = request("POST");
-        login.addHeader("X-App-Channel", "huawei");
-        login.addHeader("X-Tz", "UTC");
-        login.addHeader("Accept-Language", "zh-CN");
+        login.addHeader("X-Device-Model", "Pixel 9");
         bind(login);
         String token = manager.login(new UserIdLogin("u1", "android")).token();
         assertThat(new DefaultJwtTokenCodec(properties).parse(token).bindings())
-                .as("原值只保存哈希").doesNotContainValue("huawei").containsEntry("env.h.x-tz", "Z");
+                .as("原值只保存哈希").containsOnlyKeys("env.h.x-device-model").doesNotContainValue("Pixel 9");
 
         MockHttpServletRequest same = request("GET");
-        same.addHeader("x-app-channel", " huawei ");
-        same.addHeader("X-Tz", "Z");
-        same.addHeader("Accept-Language", "en-US");
+        same.addHeader("x-device-model", "Pixel 9");
         bind(same);
-        assertThat(manager.resolveSession(token)).as("没配置的头不参与比较").isNotNull();
+        assertThat(manager.resolveSession(token)).isNotNull();
 
         MockHttpServletRequest changed = request("GET");
-        changed.addHeader("X-App-Channel", "xiaomi");
-        changed.addHeader("X-Tz", "UTC");
+        changed.addHeader("X-Device-Model", "Pixel 8");
         bind(changed);
-        assertRejected(() -> manager.resolveSession(token), Reason.ENVIRONMENT_CHANGED, "X-App-Channel");
-    }
-
-    @Test void eachDeviceHasItsOwnConfiguration() {
-        JwtProperties properties = properties();
-        JwtProperties.DeviceBinding android = new JwtProperties.DeviceBinding();
-        android.setHeaders(List.of(new JwtProperties.HeaderBinding("Accept-Language", JwtProperties.Match.LANGUAGE),
-                new JwtProperties.HeaderBinding("X-Time-Zone", JwtProperties.Match.TIME_ZONE)));
-        JwtProperties.DeviceBinding web = new JwtProperties.DeviceBinding();
-        web.setCountry(false);
-        web.setHeaders(List.of(new JwtProperties.HeaderBinding("X-Time-Zone", JwtProperties.Match.TIME_ZONE)));
-        JwtProperties.DeviceBinding server = new JwtProperties.DeviceBinding();
-        server.setEnabled(false);
-        properties.getBinding().setDevices(Map.of("android", android, "web", web, "server", server));
-        assertThat(properties.bindingRule("android")).satisfies(rule -> {
-            assertThat(rule.country()).isTrue();
-            assertThat(rule.headers()).hasSize(2);
-        });
-        assertThat(properties.bindingRule("web")).satisfies(rule -> {
-            assertThat(rule.country()).isFalse();
-            assertThat(rule.headers()).extracting(JwtProperties.HeaderBinding::getName).containsExactly("X-Time-Zone");
-        });
-        assertThat(properties.bindingRule("server").enabled()).isFalse();
-        assertThat(properties.bindingRule("ios").enabled()).as("没列出的端按全局 enabled（默认关）").isFalse();
-        assertThat(properties.anyCountryBinding()).isTrue();
+        assertRejected(() -> manager.resolveSession(token), Reason.ENVIRONMENT_CHANGED, "X-Device-Model");
     }
 
     @Test void countryBindingWithoutResolverFailsFast() {
         JwtProperties properties = properties();
-        properties.getBinding().setEnabled(true);
+        properties.setBinding(Map.of("android", List.of("Country")));
+        assertThat(properties.anyCountryBinding()).isTrue();
         assertThatThrownBy(() -> new JwtSecurityManager(users(), new DefaultJwtTokenCodec(properties), properties, registry()))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("CountryResolver");
     }
@@ -176,10 +137,8 @@ class JwtBindingTest {
     @Test void tokenWithoutBindingIsRejectedAfterBindingEnabled() {
         String token = manager(properties()).login(new UserIdLogin("u1", "android")).token();
         JwtProperties strict = properties();
-        strict.getBinding().setEnabled(true);
-        strict.getBinding().setCountry(false);
-        standardHeaders(strict);
-        bind(envRequest("GET", null, null));
+        strict.setBinding(Map.of("android", List.of("X-Time-Zone")));
+        bind(envRequest("GET", null, "Asia/Shanghai"));
         assertRejected(() -> manager(strict).resolveSession(token), Reason.ENVIRONMENT_CHANGED, null);
     }
 
@@ -385,7 +344,7 @@ class JwtBindingTest {
 
     @Test void refreshKeepsEnvironmentBindingAndRevokesOnChange() {
         JwtProperties properties = refreshProperties();
-        properties.getBinding().setEnabled(true);
+        properties.setBinding(Map.of("android", List.of("country", "X-Time-Zone")));
         JwtSecurityManager manager = manager(properties);
         bind(envRequest("POST", "zh-CN", "Asia/Shanghai"));
         LoginResult first = manager.login(new UserIdLogin("u1", "android"));
@@ -410,11 +369,10 @@ class JwtBindingTest {
         refresh.getRefresh().setAccessTtl(java.time.Duration.ofDays(8));
         assertThatThrownBy(refresh::validate).isInstanceOf(IllegalArgumentException.class);
         JwtProperties duplicate = properties();
-        duplicate.getBinding().setHeaders(List.of(new JwtProperties.HeaderBinding("X-A", JwtProperties.Match.EXACT),
-                new JwtProperties.HeaderBinding("x-a", JwtProperties.Match.EXACT)));
+        duplicate.setBinding(Map.of("android", List.of("X-A", "x-a")));
         assertThatThrownBy(duplicate::validate).hasMessageContaining("重复");
         JwtProperties badName = properties();
-        badName.getBinding().setHeaders(List.of(new JwtProperties.HeaderBinding("X A", JwtProperties.Match.EXACT)));
+        badName.setBinding(Map.of("android", List.of("X A")));
         assertThatThrownBy(badName::validate).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -431,12 +389,6 @@ class JwtBindingTest {
         JwtProperties properties = new JwtProperties();
         properties.setSecret(SECRET);
         return properties;
-    }
-
-    private static void standardHeaders(JwtProperties properties) {
-        properties.getBinding().setHeaders(List.of(
-                new JwtProperties.HeaderBinding("Accept-Language", JwtProperties.Match.LANGUAGE),
-                new JwtProperties.HeaderBinding("X-Time-Zone", JwtProperties.Match.TIME_ZONE)));
     }
 
     private static JwtProperties cookieProperties() {

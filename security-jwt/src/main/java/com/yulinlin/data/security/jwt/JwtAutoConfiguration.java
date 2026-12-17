@@ -54,11 +54,11 @@ public class JwtAutoConfiguration {
         if (sessions.isExplicitlyEnabled()) throw new IllegalStateException("security-jwt 为无状态实现，不支持 yulinlin.security.session.enabled=true");
         properties.validate();
         CountryResolver country = countries.getIfUnique();
-        String countryHeader = properties.getBinding().getCountryHeader();
+        String countryHeader = properties.getCountryHeader();
         if (country == null && countryHeader != null && !countryHeader.isBlank()) {
             TrustedProxyIpResolver proxies = new TrustedProxyIpResolver(limits.getIfAvailable(SecurityLimitProperties::new));
             if (!proxies.hasTrustedProxies()) {
-                throw new IllegalStateException("配置了 yulinlin.security.jwt.binding.country-header，"
+                throw new IllegalStateException("配置了 yulinlin.security.jwt.country-header，"
                         + "但 yulinlin.security.limit.trusted-proxies 为空：国家码请求头只在直连方是可信代理时才读取");
             }
             country = new HeaderCountryResolver(countryHeader, proxies::isTrustedProxy);

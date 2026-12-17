@@ -144,14 +144,16 @@ public class YulinlinCoreAutoConfig {
     }
 
 
+    // ThreadUtil 的线程池是 JVM 级共享的：不能让 Spring 按 ExecutorService 推断出 shutdown 销毁方法，
+    // 否则一个上下文关闭（DevTools 重启、测试里多个上下文）后，后续上下文的写队列调度直接被拒绝
     @ConditionalOnMissingBean
-    @Bean
+    @Bean(destroyMethod = "")
     public ThreadPoolExecutor threadPoolExecutor(){
         return ThreadUtil.threadPoolExecutor;
     }
 
     @ConditionalOnMissingBean
-    @Bean
+    @Bean(destroyMethod = "")
     public ScheduledExecutorService scheduledExecutorService(){
         return ThreadUtil.scheduledExecutorService;
     }

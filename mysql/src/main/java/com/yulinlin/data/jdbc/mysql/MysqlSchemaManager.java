@@ -3,8 +3,10 @@ package com.yulinlin.data.jdbc.mysql;
 import com.yulinlin.data.core.anno.JoinTable;
 import com.yulinlin.data.core.anno.TextTypeEnum;
 import com.yulinlin.data.core.schema.SchemaMode;
+import com.yulinlin.data.lang.util.Currency;
 import com.yulinlin.data.lang.util.DateTime;
 import com.yulinlin.data.jdbc.schema.AbstractJdbcSchemaManager;
+import com.yulinlin.data.jdbc.schema.DecimalColumnResolver;
 import com.yulinlin.data.jdbc.schema.EntityIndexResolver;
 import com.yulinlin.data.jdbc.schema.SchemaSqlExecutor;
 import com.yulinlin.data.jdbc.schema.SchemaColumnAlter;
@@ -34,16 +36,34 @@ import java.util.TreeMap;
 /** Creates and validates conservative MySQL tables from one schema owner per table. */
 public final class MysqlSchemaManager extends AbstractJdbcSchemaManager<MysqlSchemaManager.Table> {
     private enum StorageType {
-        BOOLEAN("TINYINT(1)"), INTEGER("INT"), BIGINT("BIGINT"), REAL("DOUBLE"),
+        BOOLEAN("TINYINT(1)"), INTEGER("INT"), BIGINT("BIGINT"), REAL("DOUBLE"), DECIMAL("DECIMAL"),
         DATE("DATE"), TIME("TIME"), DATETIME("DATETIME"),
         STRING("VARCHAR(255)"), TEXT("LONGTEXT");
         private final String ddl;
         StorageType(String ddl) { this.ddl = ddl; }
     }
 
+    /**
+     * legacyText：BigDecimal、Money/Coin 以前按文本建列，已有的 VARCHAR/LONGTEXT 列仍视为兼容；
+     * 开启 alter-column-type 时才迁移成数值列。
+     */
     private record Column(String name, StorageType type, boolean primary, int textLength,
-                          boolean validateLength, String description) implements SchemaColumn {
+                          boolean validateLength, String description,
+                          DecimalColumnResolver.Definition decimal, boolean legacyText) implements SchemaColumn {
+        Column(String name, StorageType type, boolean primary, int textLength, boolean validateLength, String description) {
+            this(name, type, primary, textLength, validateLength, description, null, false);
+        }
         @Override public Object storage() { return type; }
+        String ddl() {
+            if (type == StorageType.STRING && textLength > 0) return "VARCHAR(" + textLength + ")";
+            if (type == StorageType.DECIMAL && decimal != null)
+                return "DECIMAL(" + decimal.precision() + "," + decimal.scale() + ")";
+            return type.ddl;
+        }
+        boolean acceptsLegacy(Column found) {
+            return legacyText && found != null && found.primary() == primary
+                    && (found.type() == StorageType.STRING || found.type() == StorageType.TEXT);
+        }
     }
     record Table(String name, List<Column> columns, List<EntityIndexResolver.Definition> indexes) { }
     private record TableRef(String catalog, String schema, String name) { }
@@ -133,7 +153,7 @@ public final class MysqlSchemaManager extends AbstractJdbcSchemaManager<MysqlSch
                 meta = reload(connection, snapshot, meta.ref().name());
                 if (meta == null) throw SchemaErrors.missing("mysql", table.name(), mode);
             }
-            validateColumns(table.name(), table.columns(), meta.columns(), mode, alterColumnType,
+            validateColumns(table.name(), table.columns(), acceptLegacyText(table.columns(), meta.columns()), mode, alterColumnType,
                     MysqlSchemaManager::diagnosticColumn);
             if (!table.indexes().isEmpty() && createMissingIndexes(table.name(), table.indexes(), meta.indexes(),
                     mode, true, index -> createIndex(table.name(), index, executor))) {
@@ -191,8 +211,10 @@ public final class MysqlSchemaManager extends AbstractJdbcSchemaManager<MysqlSch
                 throw new IllegalArgumentException("MySQL 大文本列不能作为自动建表主键；请改用有界字符串或数字主键。字段："
                         + table.value() + "." + field.column());
             }
+            DecimalColumnResolver.Definition decimal = DecimalColumnResolver.resolve(field.field(), field.mapping());
+            boolean legacyText = type == StorageType.DECIMAL || isCurrency(field.field().getType());
             columns.add(new Column(field.column(), type, field.primary(), field.textLength(type == StorageType.STRING),
-                    text.explicitLength(), text.description()));
+                    text.explicitLength(), text.description(), type == StorageType.DECIMAL ? decimal : null, legacyText));
         }
         List<EntityIndexResolver.Definition> indexes =
                 EntityIndexResolver.resolve(entity, table.value(), fields.fieldColumns());
@@ -209,6 +231,9 @@ public final class MysqlSchemaManager extends AbstractJdbcSchemaManager<MysqlSch
         if (type == byte.class || type == Byte.class || type == short.class || type == Short.class
                 || type == int.class || type == Integer.class) return StorageType.INTEGER;
         if (type == long.class || type == Long.class) return StorageType.BIGINT;
+        // Money/Coin 编码成整数（分、角），按 BIGINT 存才能做数值比较、排序和求和
+        if (isCurrency(type)) return StorageType.BIGINT;
+        if (type == BigDecimal.class) return StorageType.DECIMAL;
         if (type == float.class || type == Float.class || type == double.class || type == Double.class) {
             return StorageType.REAL;
         }
@@ -218,8 +243,25 @@ public final class MysqlSchemaManager extends AbstractJdbcSchemaManager<MysqlSch
             return StorageType.DATETIME;
         }
         if (type == String.class || type == char.class || type == Character.class
-                || type.isEnum() || type == BigDecimal.class || type == BigInteger.class) return StorageType.STRING;
+                || type.isEnum() || type == BigInteger.class) return StorageType.STRING;
         return StorageType.TEXT;
+    }
+
+    private static boolean isCurrency(Class<?> type) {
+        return Currency.class.isAssignableFrom(type);
+    }
+
+    /** 实体期望数值列、库里还是旧版文本列时，按兼容处理（只用于校验，不改库）。 */
+    private static Map<String, Column> acceptLegacyText(List<Column> expected, Map<String, Column> actual) {
+        Map<String, Column> result = null;
+        for (Column column : expected) {
+            Column found = actual.get(key(column.name()));
+            if (!column.acceptsLegacy(found)) continue;
+            if (result == null) result = new HashMap<>(actual);
+            result.put(key(column.name()), new Column(found.name(), column.type(), found.primary(),
+                    found.textLength(), false, found.description(), column.decimal(), true));
+        }
+        return result == null ? actual : result;
     }
 
     private static List<String> createTableSql(Table table) {
@@ -245,9 +287,7 @@ public final class MysqlSchemaManager extends AbstractJdbcSchemaManager<MysqlSch
     }
 
     private static String columnDefinition(Column column) {
-        String ddl = column.type() == StorageType.STRING && column.textLength() > 0
-                ? "VARCHAR(" + column.textLength() + ")" : column.type().ddl;
-        return quote(column.name()) + " " + ddl
+        return quote(column.name()) + " " + column.ddl()
                 + (column.primary() ? " NOT NULL PRIMARY KEY" : "")
                 + (column.description().isBlank() ? "" : " COMMENT " + stringLiteral(column.description()));
     }
@@ -429,8 +469,7 @@ public final class MysqlSchemaManager extends AbstractJdbcSchemaManager<MysqlSch
                         "decimal", "date", "datetime", "timestamp", "time").contains(dataType))
                     throw SchemaColumnAlter.unsupported("mysql", reference.name(), found.name(),
                             "无法按普通列安全保留现有类型属性：" + oldType);
-                String type = expected.type() == StorageType.STRING && expected.textLength() > 0
-                        ? "VARCHAR(" + expected.textLength() + ")" : expected.type().ddl;
+                String type = expected.ddl();
                 StringBuilder sql = new StringBuilder("ALTER TABLE ").append(quote(reference.catalog()))
                         .append(".").append(quote(reference.name())).append(" MODIFY COLUMN ")
                         .append(quote(found.name())).append(" ").append(type);
@@ -487,7 +526,7 @@ public final class MysqlSchemaManager extends AbstractJdbcSchemaManager<MysqlSch
 
     /**
      * information_schema.COLUMNS.DATA_TYPE 到存储类别的映射，与原先按 Connector/J JDBC 类型的归类一致：
-     * TINYINT/BIT 视为布尔，YEAR 按 DATE，ENUM/SET 按字符串；DECIMAL、二进制等返回 null（校验时视为不兼容）。
+     * TINYINT/BIT 视为布尔，YEAR 按 DATE，ENUM/SET 按字符串；DECIMAL 按定点数，二进制等返回 null（校验时视为不兼容）。
      */
     private static StorageType dataTypeStorage(String dataType) {
         String normalized = dataType == null ? "" : dataType.toLowerCase(Locale.ROOT);
@@ -496,6 +535,7 @@ public final class MysqlSchemaManager extends AbstractJdbcSchemaManager<MysqlSch
             case "bit", "tinyint", "bool", "boolean" -> StorageType.BOOLEAN;
             case "smallint", "mediumint", "int", "integer" -> StorageType.INTEGER;
             case "bigint" -> StorageType.BIGINT;
+            case "decimal", "numeric" -> StorageType.DECIMAL;
             case "float", "double", "real" -> StorageType.REAL;
             case "date", "year" -> StorageType.DATE;
             case "time" -> StorageType.TIME;

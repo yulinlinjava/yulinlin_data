@@ -7,6 +7,7 @@ import com.yulinlin.data.common.model.ModelInsertWrapper;
 import com.yulinlin.data.common.model.ModelSelectWrapper;
 import com.yulinlin.data.common.model.ModelUpdateWrapper;
 import com.yulinlin.data.core.YulinlinCoreAutoConfig;
+import com.yulinlin.data.core.anno.JoinField;
 import com.yulinlin.data.core.anno.JoinMeta;
 import com.yulinlin.data.core.anno.JoinTable;
 import com.yulinlin.data.core.anno.JoinTransaction;
@@ -46,7 +47,9 @@ class MysqlBootIntegrationTest {
         private Long id;
         private String name;
         private Integer qty;
+        @JoinField(precision = 12, scale = 2)
         private BigDecimal amount;
+        private BigDecimal rate;
         private Money price;
         private Boolean enabled;
         private LocalDateTime createdAt;
@@ -54,6 +57,7 @@ class MysqlBootIntegrationTest {
         public Order() { }
         Order(long id, String name, int qty, String amount, double price, boolean enabled, LocalDateTime createdAt) {
             this.id = id; this.name = name; this.qty = qty; this.amount = new BigDecimal(amount);
+            this.rate = new BigDecimal("0.0000000123");
             this.price = new Money(price); this.enabled = enabled; this.createdAt = createdAt;
         }
         public Long getId() { return id; }
@@ -64,6 +68,8 @@ class MysqlBootIntegrationTest {
         public void setQty(Integer qty) { this.qty = qty; }
         public BigDecimal getAmount() { return amount; }
         public void setAmount(BigDecimal amount) { this.amount = amount; }
+        public BigDecimal getRate() { return rate; }
+        public void setRate(BigDecimal rate) { this.rate = rate; }
         public Money getPrice() { return price; }
         public void setPrice(Money price) { this.price = price; }
         public Boolean getEnabled() { return enabled; }
@@ -90,10 +96,28 @@ class MysqlBootIntegrationTest {
     static final String URL = System.getProperty("mysql.test.url");
 
     ApplicationContextRunner runner() {
+        return runner(true);
+    }
+
+    static java.sql.Connection connect() throws java.sql.SQLException {
+        return java.sql.DriverManager.getConnection(URL, System.getProperty("mysql.test.user", "root"),
+                System.getenv().getOrDefault("MYSQL_TEST_PASSWORD", ""));
+    }
+
+    static java.util.Map<String, String> columnTypes() throws java.sql.SQLException {
+        var types = new java.util.TreeMap<String, String>();
+        try (var c = connect(); var rows = c.createStatement().executeQuery(
+                "SELECT COLUMN_NAME, COLUMN_TYPE FROM information_schema.COLUMNS"
+                        + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'boot_it_orders'")) {
+            while (rows.next()) types.put(rows.getString(1), rows.getString(2));
+        }
+        return types;
+    }
+
+    ApplicationContextRunner runner(boolean dropTable) {
         assumeTrue(URL != null && !URL.isBlank(), "Set mysql.test.url for real MySQL verification");
         // 每次从空表开始；表由框架按实体创建
-        try (var c = java.sql.DriverManager.getConnection(URL, System.getProperty("mysql.test.user", "root"),
-                System.getenv().getOrDefault("MYSQL_TEST_PASSWORD", "")); var s = c.createStatement()) {
+        if (dropTable) try (var c = connect(); var s = c.createStatement()) {
             s.execute("DROP TABLE IF EXISTS boot_it_orders");
         } catch (java.sql.SQLException e) {
             throw new IllegalStateException(e);
@@ -134,6 +158,22 @@ class MysqlBootIntegrationTest {
             assertTrue(apple.getEnabled());
             assertEquals(T0, apple.getCreatedAt());
             assertNull(ModelSelectWrapper.newInstance(Order.class).eq("id", 4L).selectOne().getCreatedAt());
+            assertEquals(new BigDecimal("12.50"), apple.getAmount(), "scale=2 按两位小数保存和返回");
+            assertEquals(0, new BigDecimal("0.0000000123").compareTo(apple.getRate()));
+
+            // 金额是数值列：范围和排序按数值，不按字符串（文本列里 "7" > "12.50"）
+            var types = columnTypes();
+            assertEquals("decimal(12,2)", types.get("amount"));
+            assertEquals("decimal(38,10)", types.get("rate"));
+            assertEquals("bigint", types.get("price"));
+            assertEquals(List.of(2L, 4L, 1L, 3L), ids(ModelSelectWrapper.newInstance(Order.class)
+                    .orderByAsc("amount").selectList()));
+            assertEquals(List.of(1L, 4L), ids(ModelSelectWrapper.newInstance(Order.class)
+                    .gt("amount", new BigDecimal("5")).lt("amount", new BigDecimal("100")).orderByAsc("id").selectList()));
+            assertEquals(List.of(4L, 1L, 2L, 3L), ids(ModelSelectWrapper.newInstance(Order.class)
+                    .orderByAsc("price").selectList()));
+            assertEquals(List.of(2L, 3L), ids(ModelSelectWrapper.newInstance(Order.class)
+                    .gte("price", new Money(1.99)).orderByAsc("id").selectList()));
 
             // 条件 + 排序 + 分页 + 计数
             assertEquals(List.of(4L, 2L, 1L), ids(ModelSelectWrapper.newInstance(Order.class)
@@ -173,6 +213,40 @@ class MysqlBootIntegrationTest {
                 SessionUtil.route().rollbackTransaction();
             }
             assertEquals(2, ModelSelectWrapper.newInstance(Order.class).gte("id", 10L).count());
+        });
+    }
+
+    /** 以前的版本按文本建了 amount/rate/price：照常启动和读写；开启 alter-column-type 后迁移成数值列，数据不变。 */
+    @Test
+    void legacyTextColumnsStayCompatibleAndMigrateOnRequest() throws Exception {
+        assumeTrue(URL != null && !URL.isBlank(), "Set mysql.test.url for real MySQL verification");
+        try (var c = connect(); var s = c.createStatement()) {
+            s.execute("DROP TABLE IF EXISTS boot_it_orders");
+            s.execute("CREATE TABLE boot_it_orders (id BIGINT NOT NULL PRIMARY KEY, name VARCHAR(255), qty INT,"
+                    + " amount VARCHAR(255), rate VARCHAR(255), price LONGTEXT, enabled TINYINT(1), created_at DATETIME)");
+            s.execute("INSERT INTO boot_it_orders VALUES (1, 'old', 1, '12.50', '0.5', '1234', 1, NULL),"
+                    + " (2, 'older', 2, '7', '1', '29', 0, NULL)");
+        }
+        runner(false).run(context -> {
+            assertNull(context.getStartupFailure(), () -> String.valueOf(context.getStartupFailure()));
+            assertEquals("varchar(255)", columnTypes().get("amount"), "未开启 alter-column-type 时不改老表");
+            Order old = ModelSelectWrapper.newInstance(Order.class).eq("id", 1L).selectOne();
+            assertEquals(0, new BigDecimal("12.50").compareTo(old.getAmount()));
+            assertEquals(12.34, old.getPrice().getValue(), 1e-9);
+            assertEquals(1, ModelInsertWrapper.newInstance(new Order(3, "new", 1, "3.30", 0.29, true, T0)).execute());
+        });
+        runner(false).withPropertyValues("yulinlin.mysql.alter-column-type=true").run(context -> {
+            assertNull(context.getStartupFailure(), () -> String.valueOf(context.getStartupFailure()));
+            var types = columnTypes();
+            assertEquals("decimal(12,2)", types.get("amount"));
+            assertEquals("decimal(38,10)", types.get("rate"));
+            assertEquals("bigint", types.get("price"));
+            assertEquals(List.of(3L, 2L, 1L), ids(ModelSelectWrapper.newInstance(Order.class)
+                    .orderByAsc("amount").selectList()));
+            Order migrated = ModelSelectWrapper.newInstance(Order.class).eq("id", 1L).selectOne();
+            assertEquals(new BigDecimal("12.50"), migrated.getAmount());
+            assertEquals(12.34, migrated.getPrice().getValue(), 1e-9);
+            assertEquals(0.29, ModelSelectWrapper.newInstance(Order.class).eq("id", 3L).selectOne().getPrice().getValue(), 1e-9);
         });
     }
 }

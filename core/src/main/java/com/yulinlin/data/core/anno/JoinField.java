@@ -28,6 +28,18 @@ public @interface JoinField {
 	 */
 	int textLength() default 0;
 
+	/**
+	 * BigDecimal 字段自动建表时的总位数（MySQL 为 DECIMAL(precision, scale)），1~65。
+	 * 0 表示使用默认值 38。只影响新建列和 alter-column-type 迁移，已有 DECIMAL 列不按精度校验。
+	 */
+	int precision() default 0;
+
+	/**
+	 * BigDecimal 字段自动建表时的小数位数，0~30 且不大于 precision。-1 表示使用默认值 10。
+	 * 数据库会按该位数保存和返回，例如 scale=2 时 12.5 读回为 12.50；超出位数的部分由数据库四舍五入。
+	 */
+	int scale() default -1;
+
 	/** 数据库列用途说明；MySQL/H2 写入列注释，SQLite 无原生列注释。 */
 	String description() default "";
 

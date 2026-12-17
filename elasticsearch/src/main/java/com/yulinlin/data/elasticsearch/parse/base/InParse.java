@@ -1,5 +1,6 @@
 package com.yulinlin.data.elasticsearch.parse.base;
 
+import com.yulinlin.data.elasticsearch.parse.EsValues;
 import co.elastic.clients.elasticsearch._types.FieldValue;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch._types.query_dsl.QueryBuilders;
@@ -19,7 +20,7 @@ public class InParse implements IParse<In> {
     public Query parse(In condition, IParamsContext params, IParseManager parseManager) {
 
         String key =AliasUtil.parse(condition,params);
-        Collection<Object> collection =  condition.getValue();
+        Collection<Object> collection =  (Collection<Object>) EsValues.encode(params, condition.getValue());
 
         List<FieldValue> collect = collection.stream().map(row -> {
             if( row instanceof Long){

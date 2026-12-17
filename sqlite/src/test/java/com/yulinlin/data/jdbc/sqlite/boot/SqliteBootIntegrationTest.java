@@ -1,0 +1,166 @@
+package com.yulinlin.data.jdbc.sqlite.boot;
+
+import com.yulinlin.data.cache.CacheCoreAutoConfiguration;
+import com.yulinlin.data.common.CommonAutoConfiguration;
+import com.yulinlin.data.common.model.ModelDeleteWrapper;
+import com.yulinlin.data.common.model.ModelInsertWrapper;
+import com.yulinlin.data.common.model.ModelSelectWrapper;
+import com.yulinlin.data.common.model.ModelUpdateWrapper;
+import com.yulinlin.data.core.YulinlinCoreAutoConfig;
+import com.yulinlin.data.core.anno.JoinMeta;
+import com.yulinlin.data.core.anno.JoinTable;
+import com.yulinlin.data.core.anno.JoinTransaction;
+import com.yulinlin.data.core.session.SessionUtil;
+import com.yulinlin.data.jdbc.DataJdbcApplication;
+import com.yulinlin.data.jdbc.sqlite.SqliteAutoConfiguration;
+import com.yulinlin.data.lang.util.Money;
+import com.yulinlin.data.lang.util.Page;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+
+/**
+ * SQLite（文件库） 真实库上的 Spring Boot 4 端到端回归：自动配置装配、按实体建表、类型往返、分页排序、
+ * 条件更新删除，以及 @JoinTransaction 切面的提交和回滚。
+ */
+@ResourceLock("SessionUtil.route")
+class SqliteBootIntegrationTest {
+
+    @JoinTable(value = "boot_it_orders", autoSchema = true)
+    public static class Order {
+        @JoinMeta(primaryKey = true)
+        private Long id;
+        private String name;
+        private Integer qty;
+        private BigDecimal amount;
+        private Money price;
+        private Boolean enabled;
+        private LocalDateTime createdAt;
+
+        public Order() { }
+        Order(long id, String name, int qty, String amount, double price, boolean enabled, LocalDateTime createdAt) {
+            this.id = id; this.name = name; this.qty = qty; this.amount = new BigDecimal(amount);
+            this.price = new Money(price); this.enabled = enabled; this.createdAt = createdAt;
+        }
+        public Long getId() { return id; }
+        public void setId(Long id) { this.id = id; }
+        public String getName() { return name; }
+        public void setName(String name) { this.name = name; }
+        public Integer getQty() { return qty; }
+        public void setQty(Integer qty) { this.qty = qty; }
+        public BigDecimal getAmount() { return amount; }
+        public void setAmount(BigDecimal amount) { this.amount = amount; }
+        public Money getPrice() { return price; }
+        public void setPrice(Money price) { this.price = price; }
+        public Boolean getEnabled() { return enabled; }
+        public void setEnabled(Boolean enabled) { this.enabled = enabled; }
+        public LocalDateTime getCreatedAt() { return createdAt; }
+        public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+    }
+
+    public static class OrderService {
+        @JoinTransaction
+        public void insertAll(List<Order> orders, boolean fail) {
+            for (Order order : orders) ModelInsertWrapper.newInstance(order).execute();
+            if (fail) throw new IllegalStateException("boom");
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class Services {
+        @Bean OrderService orderService() { return new OrderService(); }
+    }
+
+    static final LocalDateTime T0 = LocalDateTime.of(2026, 12, 17, 8, 30, 15);
+
+    @org.junit.jupiter.api.io.TempDir
+    java.nio.file.Path dir;
+
+    ApplicationContextRunner runner() {
+        return new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class,
+                        YulinlinCoreAutoConfig.class, CacheCoreAutoConfiguration.class, CommonAutoConfiguration.class, DataJdbcApplication.class,
+                        SqliteAutoConfiguration.class))
+                .withUserConfiguration(Services.class)
+                .withPropertyValues("yulinlin.sqlite.file=" + dir.resolve("it.db"),
+                        "yulinlin.sqlite.group=primary",
+                        "yulinlin.sqlite.schema-packages=" + Order.class.getPackageName());
+    }
+
+    static List<Long> ids(List<Order> orders) {
+        return orders.stream().map(Order::getId).toList();
+    }
+
+    @Test
+    void bootWiresTheSessionAndRunsTheFullLifecycle() {
+        runner().run(context -> {
+            assertNull(context.getStartupFailure(), () -> String.valueOf(context.getStartupFailure()));
+            assertNotNull(SessionUtil.route());
+
+            // 建表由 schema-mode=create 完成；插入单条 + 批量
+            assertEquals(1, ModelInsertWrapper.newInstance(new Order(1, "apple", 3, "12.50", 0.29, true, T0)).execute());
+            assertEquals(3, ModelInsertWrapper.newInstance(List.of(
+                    new Order(2, "pear", 5, "0.10", 1.99, false, T0.plusDays(1)),
+                    new Order(3, "plum", 1, "99999.99", 100, true, T0.plusDays(2)),
+                    new Order(4, "kiwi", 8, "7", 0.01, true, null))).execute());
+
+            // 类型往返：BigDecimal 精度、Money 分、Boolean、LocalDateTime 秒、null
+            Order apple = ModelSelectWrapper.newInstance(Order.class).eq("id", 1L).selectOne();
+            assertEquals(0, new BigDecimal("12.50").compareTo(apple.getAmount()));
+            assertEquals(0.29, apple.getPrice().getValue(), 1e-9);
+            assertTrue(apple.getEnabled());
+            assertEquals(T0, apple.getCreatedAt());
+            assertNull(ModelSelectWrapper.newInstance(Order.class).eq("id", 4L).selectOne().getCreatedAt());
+
+            // 条件 + 排序 + 分页 + 计数
+            assertEquals(List.of(4L, 2L, 1L), ids(ModelSelectWrapper.newInstance(Order.class)
+                    .gt("qty", 2).orderByDesc("qty").selectList()));
+            Page<Order> page = ModelSelectWrapper.newInstance(Order.class).orderByAsc("id").selectPage(2, 3);
+            assertEquals(4, page.getTotal());
+            assertEquals(List.of(4L), ids(page.getList()));
+            assertEquals(3, ModelSelectWrapper.newInstance(Order.class).eq("enabled", true).count());
+            assertEquals(List.of(1L, 3L), ids(ModelSelectWrapper.newInstance(Order.class)
+                    .in("name", List.of("apple", "plum")).orderByAsc("id").selectList()));
+
+            // 按主键更新、按条件删除
+            apple.setQty(30);
+            apple.setPrice(new Money(12.34));
+            assertEquals(1, ModelUpdateWrapper.newInstance(apple).execute());
+            Order updated = ModelSelectWrapper.newInstance(Order.class).eq("id", 1L).selectOne();
+            assertEquals(30, updated.getQty());
+            assertEquals(12.34, updated.getPrice().getValue(), 1e-9);
+            assertEquals(1, ModelDeleteWrapper.newInstance(Order.class).eq("enabled", false).execute());
+            assertEquals(3, ModelSelectWrapper.newInstance(Order.class).count());
+
+            // @JoinTransaction：异常回滚整批，正常提交
+            OrderService service = context.getBean(OrderService.class);
+            assertThrows(IllegalStateException.class, () -> service.insertAll(List.of(
+                    new Order(10, "a", 1, "1", 1, true, T0), new Order(11, "b", 1, "1", 1, true, T0)), true));
+            assertEquals(0, ModelSelectWrapper.newInstance(Order.class).gte("id", 10L).count());
+            assertFalse(SessionUtil.route().isOpenTransaction());
+            service.insertAll(List.of(new Order(10, "a", 1, "1", 1, true, T0), new Order(11, "b", 1, "1", 1, true, T0)), false);
+            assertEquals(2, ModelSelectWrapper.newInstance(Order.class).gte("id", 10L).count());
+
+            // 手动事务回滚
+            SessionUtil.route().startTransaction();
+            try {
+                ModelDeleteWrapper.newInstance(Order.class).gte("id", 10L).execute();
+                assertEquals(0, ModelSelectWrapper.newInstance(Order.class).gte("id", 10L).count());
+            } finally {
+                SessionUtil.route().rollbackTransaction();
+            }
+            assertEquals(2, ModelSelectWrapper.newInstance(Order.class).gte("id", 10L).count());
+        });
+    }
+}

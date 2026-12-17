@@ -1,5 +1,6 @@
 package com.yulinlin.data.elasticsearch.parse.wrapper;
 
+import com.yulinlin.data.elasticsearch.parse.EsValues;
 import co.elastic.clients.elasticsearch._types.Script;
 import co.elastic.clients.json.JsonData;
 import com.yulinlin.data.core.anno.KeyEnum;
@@ -28,12 +29,13 @@ public class EsUpdateFieldsParse implements IParse<UpdateFieldsWrapper> {
         for (AtomicValue keyValue : keyValueList) {
 
             //只读字段跳过
-            if(keyValue.get(KeyEnum.rw,false) == false){
+            // 没有 @JoinMeta 的普通字段不带 rw 标记，默认可写；只有显式 @JoinMeta(rw = false) 的才跳过
+            if(Boolean.FALSE.equals(keyValue.get(KeyEnum.rw, true))){
                 continue;
             }
             String name = AliasUtil.parse(keyValue, params);
 
-            Object value = keyValue.getValue();
+            Object value = EsValues.encode(params, keyValue.getValue());
 
             map.put(name, JsonData.of(value));
 

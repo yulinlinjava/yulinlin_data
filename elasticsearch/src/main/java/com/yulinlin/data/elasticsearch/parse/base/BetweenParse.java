@@ -1,5 +1,7 @@
 package com.yulinlin.data.elasticsearch.parse.base;
 
+import com.yulinlin.data.elasticsearch.parse.EsValues;
+import java.util.Collection;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch._types.query_dsl.QueryBuilders;
 import co.elastic.clients.json.JsonData;
@@ -15,7 +17,7 @@ public class BetweenParse implements IParse<Between> {
     public Query parse(Between condition, IParamsContext params, IParseManager parseManager) {
 
         String key =AliasUtil.parse(condition,params);
-        Object[] value =  condition.getValue().toArray();
+        Object[] value =  ((Collection<?>) EsValues.encode(params, condition.getValue())).toArray();
 
 
         return QueryBuilders.range()

@@ -18,9 +18,14 @@ public class UpdateMethodParse implements MethodParse
     public static List<String> keys = Arrays.asList("update");
 
     public void parseWhere(String name,Object[] args,IConditionWrapper conditionManager){
-        for (String key : keys) {
-            if(name.startsWith(key)){
-                name = name.substring(key.length());
+        // updateByNameEq(entity, name)：先去掉 "updateBy"，否则剩下的 "ByName" 会被当成字段名 byName
+        if (name.startsWith("updateBy")) {
+            name = name.substring("updateBy".length());
+        } else {
+            for (String key : keys) {
+                if(name.startsWith(key)){
+                    name = name.substring(key.length());
+                }
             }
         }
         args =  Arrays.copyOfRange(args,1,args.length);

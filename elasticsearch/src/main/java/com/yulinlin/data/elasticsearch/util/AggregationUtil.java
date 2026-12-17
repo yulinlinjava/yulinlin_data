@@ -1,5 +1,6 @@
 package com.yulinlin.data.elasticsearch.util;
 
+import com.yulinlin.data.core.alias.AliasContent;
 import co.elastic.clients.elasticsearch._types.aggregations.Aggregate;
 import co.elastic.clients.elasticsearch._types.aggregations.DateHistogramBucket;
 import co.elastic.clients.elasticsearch._types.aggregations.StringTermsAggregate;
@@ -100,29 +101,47 @@ public class AggregationUtil {
 
     public static List<IDataBuffer> toBufferList(List<Hit> hits, ICoderManager coderManager,
                                                   String fragmentDelimiter) {
+        return toBufferList(hits, coderManager, fragmentDelimiter, null);
+    }
+
+    /**
+     * fields/highlight 按列名返回（如 joined_at），实体按属性名解码（joinedAt）：用实体的 AliasContent 把列名换回属性名，
+     * 否则下划线映射或 @JoinField(name=...) 的字段读回来都是 null。
+     */
+    public static List<IDataBuffer> toBufferList(List<Hit> hits, ICoderManager coderManager,
+                                                  String fragmentDelimiter, AliasContent aliases) {
 
         return   hits.stream().map(row -> {
-            return toBuffer(row, coderManager, fragmentDelimiter);
+            return toBuffer(row, coderManager, fragmentDelimiter, aliases);
         }).collect(Collectors.toList());
 
     }
-    private static IDataBuffer toBuffer(Hit hit, ICoderManager coderManager, String fragmentDelimiter){
+    private static IDataBuffer toBuffer(Hit hit, ICoderManager coderManager, String fragmentDelimiter,
+                                        AliasContent aliases){
         IDataBuffer buffer =coderManager.createDecoderBuffer();
         Collection<Map.Entry<String, JsonData>> entries = hit.fields().entrySet();
         for (Map.Entry<String, JsonData>  entry : entries) {
             JsonArray jsonValues = entry.getValue().toJson().asJsonArray();
-            String val =jsonValues.get(0).toString();
-            String key  = entry.getKey();
+            String val = scalarText(jsonValues.get(0));
+            String key  = aliases == null ? entry.getKey() : aliases.toKey(entry.getKey());
             buffer.put(key,val);
         }
         Set<Map.Entry<String, List<String>>>  set = hit.highlight().entrySet();
         for (Map.Entry<String, List<String>> entry : set) {
-            buffer.put(entry.getKey(), String.join(fragmentDelimiter, entry.getValue()));
+            String key = aliases == null ? entry.getKey() : aliases.toKey(entry.getKey());
+            buffer.put(key, String.join(fragmentDelimiter, entry.getValue()));
         }
 
         buffer.put(    "_id",hit.id());
         buffer.put(     "_index",hit.index());
         buffer.put(    "_score",hit.score());
         return buffer;
+    }
+
+    /** fields 返回的是 JSON 值：字符串要取内容本身，JsonString.toString() 会带上引号（"amy" 而不是 amy）。 */
+    static String scalarText(jakarta.json.JsonValue value) {
+        if (value == null || value.getValueType() == jakarta.json.JsonValue.ValueType.NULL) return null;
+        if (value instanceof jakarta.json.JsonString text) return text.getString();
+        return value.toString();
     }
 }

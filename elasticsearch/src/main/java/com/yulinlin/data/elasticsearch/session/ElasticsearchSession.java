@@ -142,7 +142,8 @@ public class ElasticsearchSession extends AbstractSession  {
 
             List<Hit> hits = response.hits().hits();
             iDataBuffers = AggregationUtil.toBufferList(hits, getCoderManager(),
-                    getSessionProperties().getHighlight().getFragmentDelimiter());
+                    getSessionProperties().getHighlight().getFragmentDelimiter(),
+                    request.getContext() == null ? null : request.getContext().getAliasContent());
         }
 
 

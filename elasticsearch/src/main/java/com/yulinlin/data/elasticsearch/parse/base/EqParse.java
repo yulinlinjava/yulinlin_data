@@ -1,5 +1,6 @@
 package com.yulinlin.data.elasticsearch.parse.base;
 
+import com.yulinlin.data.elasticsearch.parse.EsValues;
 import co.elastic.clients.elasticsearch._types.query_dsl.Query;
 import co.elastic.clients.elasticsearch._types.query_dsl.QueryBuilders;
 import com.yulinlin.data.core.node.base.Eq;
@@ -14,7 +15,7 @@ public class EqParse implements IParse<Eq> {
     public Query parse(Eq condition, IParamsContext params, IParseManager parseManager) {
 
         String key =AliasUtil.parse(condition,params);
-        Object value =  condition.getValue();
+        Object value =  EsValues.encode(params, condition.getValue());
 
        return QueryBuilders.term()
                 .field(key)

@@ -1,5 +1,6 @@
 package com.yulinlin.data.elasticsearch.parse.wrapper;
 
+import com.yulinlin.data.elasticsearch.parse.EsValues;
 import com.yulinlin.data.core.node.atomic.AtomicValue;
 import com.yulinlin.data.core.parse.IParamsContext;
 import com.yulinlin.data.core.parse.IParse;
@@ -24,7 +25,7 @@ public class EsInsertFieldsParse implements IParse<InsertFieldsWrapper> {
 
         for (AtomicValue atomicValue : list) {
 
-            Object value = atomicValue.getValue();
+            Object value = EsValues.encode(params, atomicValue.getValue());
             String key = AliasUtil.parse(atomicValue, params);
 
             map.put(key,value);

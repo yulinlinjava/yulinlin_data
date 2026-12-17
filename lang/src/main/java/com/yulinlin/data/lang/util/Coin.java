@@ -24,7 +24,9 @@ public class Coin extends Currency<Double> {
 
     @Override
     public Long encode() {
-        return (long)(getValue() * decimalSize());
+        // 按十进制字面值截断到 decimal() 位：直接乘 double 会把 0.29 变成 28.999…，截断后少 1 分
+        return java.math.BigDecimal.valueOf(getValue()).movePointRight(decimal())
+                .setScale(0, java.math.RoundingMode.DOWN).longValueExact();
     }
 
     @Override

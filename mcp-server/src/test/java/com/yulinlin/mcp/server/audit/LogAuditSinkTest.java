@@ -1,7 +1,7 @@
 package com.yulinlin.mcp.server.audit;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
 import com.yulinlin.mcp.api.audit.AuditRecord;
 import com.yulinlin.mcp.api.audit.AuditSink;
 import com.yulinlin.mcp.api.contract.AuditSinkContract;
@@ -12,7 +12,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class LogAuditSinkTest extends AuditSinkContract {
     /** 应用的 ObjectMapper 开了缩进也必须一行一条。 */
-    private final ObjectMapper json = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
+    private final ObjectMapper json = tools.jackson.databind.json.JsonMapper.builder().enable(SerializationFeature.INDENT_OUTPUT).build();
     private final List<String> lines = new CopyOnWriteArrayList<>();
 
     @Override protected AuditSink sink() { return new LogAuditSink(json, lines::add); }

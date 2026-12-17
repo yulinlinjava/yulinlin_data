@@ -1,6 +1,6 @@
 package com.yulinlin.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.security.crypto.DeviceCryptoManager;
 import com.yulinlin.security.crypto.CryptoCodec;
 import com.yulinlin.security.crypto.CryptoConfiguredCondition;

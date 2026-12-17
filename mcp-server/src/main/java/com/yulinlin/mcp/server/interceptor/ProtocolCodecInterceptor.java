@@ -2,11 +2,11 @@ package com.yulinlin.mcp.server.interceptor;
 
 import com.yulinlin.mcp.api.McpInternal;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.yulinlin.mcp.api.error.McpException;
 import com.yulinlin.mcp.server.McpExchange;
 import com.yulinlin.mcp.server.McpResponse;
@@ -38,7 +38,7 @@ public final class ProtocolCodecInterceptor implements McpInterceptor {
         try {
             body = json.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .with(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY).readTree(exchange.body());
-        } catch (JsonProcessingException invalid) {
+        } catch (JacksonException invalid) {
             throw new McpException(400, -32700, "Parse error", Map.of(), 0);
         }
         if (body == null || !body.isObject() || !"2.0".equals(body.path("jsonrpc").asText()) || !body.path("method").isTextual()

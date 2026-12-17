@@ -1,6 +1,6 @@
 package com.yulinlin.admin.risk;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.security.risk.RiskModels.*;
 import com.yulinlin.security.risk.RiskProperties;
 import com.yulinlin.security.risk.RiskReplay;
@@ -71,7 +71,7 @@ final class LocalRiskAnalysis {
         Path markdown = directory.resolve("risk-analysis.md").toAbsolutePath().normalize();
         var output = new Output(report.start(), report.end(), report.zone(), report.records(), report.users(),
                 report.suspectedUsers(), report.incompleteUsers(), requestsGreaterThan, selected.size(), report.rules(), selected);
-        new ObjectMapper().findAndRegisterModules().writerWithDefaultPrettyPrinter().writeValue(json.toFile(), output);
+        tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build().writerWithDefaultPrettyPrinter().writeValue(json.toFile(), output);
         var zone = ZoneId.of(report.zone());
         var text = new StringBuilder("# 今日历史行为分析\n\n")
                 .append("范围：").append(report.start()).append(" 至 ").append(report.end()).append("（")

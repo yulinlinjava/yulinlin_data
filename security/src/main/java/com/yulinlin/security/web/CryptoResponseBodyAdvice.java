@@ -1,7 +1,7 @@
 package com.yulinlin.security.web;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.data.lang.security.CryptoDataResponse;
 import com.yulinlin.security.SecurityCryptoProperties;
 import com.yulinlin.security.crypto.CryptoCodec;
@@ -127,12 +127,12 @@ public final class CryptoResponseBodyAdvice implements ResponseBodyAdvice<Object
             else headers.remove(CRYPTO_HEADER);
             headers.set(deviceHeader, device);
             return result;
-        } catch (JsonProcessingException error) {
+        } catch (JacksonException error) {
             throw new CryptoException("Cannot encrypt response", error);
         }
     }
 
-    private String encrypt(CryptoContext context, Object value) throws JsonProcessingException {
+    private String encrypt(CryptoContext context, Object value) throws JacksonException {
         String ciphertext = cryptoCodec.encrypt(context, plaintext(value));
         if (ciphertext == null || ciphertext.isBlank()) {
             throw new CryptoException("CryptoCodec.encrypt 必须返回非空密文");
@@ -144,7 +144,7 @@ public final class CryptoResponseBodyAdvice implements ResponseBodyAdvice<Object
         return ciphertext;
     }
 
-    private String plaintext(Object value) throws JsonProcessingException {
+    private String plaintext(Object value) throws JacksonException {
         return value instanceof String text
                 ? text
                 : objectMapper.writeValueAsString(value);

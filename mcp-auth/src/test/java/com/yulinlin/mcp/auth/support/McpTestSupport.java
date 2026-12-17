@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.auth.support;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.api.audit.*;
 import com.yulinlin.mcp.api.security.*;
 import com.yulinlin.mcp.api.store.*;
@@ -20,7 +20,7 @@ import java.util.stream.Stream;
 
 /** mcp-auth 与 starter 测试共用：内存存储（记录调用线程）、可开关的授权器、可调时钟、令牌环境。 */
 public class McpTestSupport {
-    public static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
+    public static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build();
     public static final Account ADMIN = Account.of("admin"), READER = Account.of("reader");
 
     /** 每个内存存储记录 "方法@线程名"，用于断言热路径没有同步访问存储。 */

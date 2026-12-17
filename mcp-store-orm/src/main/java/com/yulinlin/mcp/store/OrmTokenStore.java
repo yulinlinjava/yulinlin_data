@@ -1,7 +1,7 @@
 package com.yulinlin.mcp.store;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.common.model.ModelDeleteWrapper;
 import com.yulinlin.common.model.ModelInsertWrapper;
 import com.yulinlin.common.model.ModelUpdateWrapper;

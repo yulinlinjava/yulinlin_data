@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.tools.script;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.tools.data.DataScope;
 import org.junit.jupiter.api.*;
 import java.util.*;
@@ -62,7 +62,7 @@ class ScriptSandboxTest {
     @Test void hostJavaFileAndNetworkAccessAreUnavailable() {
         var probe = sandbox.run("return {require: typeof require, process: typeof process, fetch: typeof fetch};",
                 new FakeScope(), 5000).result();
-        probe.fields().forEachRemaining(e -> assertEquals("undefined", e.getValue().asText(), e.getKey()));
+        probe.properties().forEach(e -> assertEquals("undefined", e.getValue().asText(), e.getKey()));
         // 部分全局对象（Java、load、Polyglot）可能存在，但对应能力都被沙箱拒绝
         for (var attack : List.of(
                 "return Java.type('java.lang.System').getProperty('user.home');",

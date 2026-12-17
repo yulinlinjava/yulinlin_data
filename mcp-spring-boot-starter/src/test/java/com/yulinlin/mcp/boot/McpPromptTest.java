@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.boot;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.api.McpCallContext;
 import com.yulinlin.mcp.api.annotation.McpPrompt;
 import com.yulinlin.mcp.api.annotation.McpPromptArgument;

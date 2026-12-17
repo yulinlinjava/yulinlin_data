@@ -2,8 +2,8 @@ package com.yulinlin.mcp.server.method;
 
 import com.yulinlin.mcp.api.McpInternal;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.api.error.McpException;
 import com.yulinlin.mcp.server.McpExchange;
 import com.yulinlin.mcp.server.protocol.McpProtocol;

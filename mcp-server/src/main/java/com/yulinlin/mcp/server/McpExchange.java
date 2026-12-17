@@ -2,8 +2,8 @@ package com.yulinlin.mcp.server;
 
 import com.yulinlin.mcp.api.McpSpi;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.yulinlin.mcp.api.security.Subject;
 import com.yulinlin.mcp.api.transport.McpRequest;
 import java.util.HashMap;

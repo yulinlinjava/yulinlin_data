@@ -18,7 +18,7 @@ import com.yulinlin.elasticsearch.ElasticsearchSchemaManager;
 import com.yulinlin.elasticsearch.parse.EsCommand;
 import co.elastic.clients.json.JsonpSerializable;
 import co.elastic.clients.json.JsonpUtils;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;

@@ -1,6 +1,6 @@
 package com.yulinlin.data.core.cache;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 import com.yulinlin.data.lang.util.SegmentLock;
 
 import java.lang.reflect.Type;

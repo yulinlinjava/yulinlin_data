@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.store;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.data.core.loadbalan.RandomLoadBalance;
 import com.yulinlin.data.core.proxy.EntityProxyService;
 import com.yulinlin.data.core.session.RouteSession;
@@ -16,7 +16,7 @@ import java.util.UUID;
 /** 每个测试一个独立的 H2 内存库，挂到全局 SessionUtil 路由上；close 时恢复原路由。 */
 final class OrmTestDatabase implements AutoCloseable {
     static final String GROUP = "mcp-test";
-    static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
+    static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build();
     private final RouteSession previous = SessionUtil.route();
     private final JdbcSession session;
 

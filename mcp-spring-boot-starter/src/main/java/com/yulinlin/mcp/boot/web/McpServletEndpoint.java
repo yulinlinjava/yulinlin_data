@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.boot.web;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.server.McpServer;
 import com.yulinlin.security.annotation.ApiCrypto;
 import com.yulinlin.security.annotation.ApiLimit;

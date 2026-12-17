@@ -1,8 +1,8 @@
 package com.yulinlin.admin.risk;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.security.risk.RiskModels.Subject;
 import com.yulinlin.security.risk.RiskProperties;
 import com.yulinlin.security.risk.RiskReplay;
@@ -21,7 +21,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /** Opt-in review of the users already selected by the compact report; no whole-site reread. */
 class AdminRiskReportTest {
-    private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
+    private static final ObjectMapper JSON = tools.jackson.databind.json.JsonMapper.builder().findAndAddModules().build();
     record Comparison(String userId, int previousRequests, int reloadedRequests, boolean firstHitsReproduced) {}
     record UiReports(long from, long to, String zoneId, int reportRequestsGreaterThan,
                      List<Comparison> comparisons, List<RiskReport> users) {}

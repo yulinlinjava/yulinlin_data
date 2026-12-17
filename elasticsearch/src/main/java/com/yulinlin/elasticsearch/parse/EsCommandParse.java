@@ -2,10 +2,10 @@ package com.yulinlin.elasticsearch.parse;
 
 import co.elastic.clients.elasticsearch.core.CountRequest;
 import co.elastic.clients.elasticsearch.core.SearchRequest;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.yulinlin.data.core.exception.ParseException;
 import com.yulinlin.data.core.node.CommandNode;
 import com.yulinlin.data.core.parse.*;
@@ -39,7 +39,7 @@ public class EsCommandParse implements IParse<CommandNode<Object>> {
         ObjectNode command = toObject(node.getExpression());
         substitute(command, node.getParams() == null ? Map.of() : node.getParams(), new HashSet<>());
         var keys = new ArrayList<String>();
-        command.fieldNames().forEachRemaining(name -> { if (KINDS.containsKey(name)) keys.add(name); });
+        command.propertyNames().forEach(name -> { if (KINDS.containsKey(name)) keys.add(name); });
         if (keys.size() != 1)
             throw new ParseException("Elasticsearch 原生命令必须且只能包含 search、aggregate、count、mapping 中的一个键，值为索引名");
         String key = keys.getFirst();
@@ -83,7 +83,7 @@ public class EsCommandParse implements IParse<CommandNode<Object>> {
                         + (expression == null ? "null" : expression.getClass().getName()));
             if (!(tree instanceof ObjectNode object)) throw new ParseException("Elasticsearch 原生命令必须是 JSON 对象");
             return object;
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             throw new ParseException("Elasticsearch 原生命令不是合法的 JSON：" + e.getOriginalMessage());
         }
     }
@@ -99,7 +99,7 @@ public class EsCommandParse implements IParse<CommandNode<Object>> {
     private static void replace(JsonNode node, Map<String, ?> params, Set<String> used) {
         if (node instanceof ObjectNode object) {
             var names = new ArrayList<String>();
-            object.fieldNames().forEachRemaining(names::add);
+            object.propertyNames().forEach(names::add);
             for (String name : names) {
                 JsonNode child = object.get(name);
                 String param = placeholder(child);

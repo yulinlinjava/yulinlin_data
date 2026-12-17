@@ -1,11 +1,11 @@
 package com.yulinlin.data.lang.json;
 
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.JsonStreamContext;
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.TokenStreamContext;
+import tools.jackson.databind.*;
 import com.yulinlin.data.lang.enums.IEnum;
 import com.yulinlin.data.lang.util.Coin;
 
@@ -19,20 +19,20 @@ public class EnumFormat {
         return Enum.class;
     }
 
-    public static JsonSerializer<Enum> serialize()  {
-        return new JsonSerializer<Enum>(){
+    public static ValueSerializer<Enum> serialize()  {
+        return new ValueSerializer<Enum>(){
             @Override
-            public void serialize(Enum dateTime, JsonGenerator jsonGenerator, SerializerProvider serializerProvider) throws IOException {
-                jsonGenerator.writeObject(dateTime.name());
+            public void serialize(Enum dateTime, JsonGenerator jsonGenerator, SerializationContext serializerProvider) {
+                jsonGenerator.writePOJO(dateTime.name());
             }
         };
     }
 
-    public static JsonDeserializer<Enum> deserialize()  {
-        return new JsonDeserializer<Enum>(){
+    public static ValueDeserializer<Enum> deserialize()  {
+        return new ValueDeserializer<Enum>(){
             @Override
-            public Enum deserialize(JsonParser jsonParser, DeserializationContext ctxt) throws IOException, JsonProcessingException {
-                String text = jsonParser.getText();
+            public Enum deserialize(JsonParser jsonParser, DeserializationContext ctxt) {
+                String text = jsonParser.getString();
                 JavaType contentType = ctxt.getContextualType();
                 if(contentType != null){
                     Class<?> targetType = contentType.getRawClass();

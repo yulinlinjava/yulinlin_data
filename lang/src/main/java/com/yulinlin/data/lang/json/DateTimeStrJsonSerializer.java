@@ -1,8 +1,8 @@
 package com.yulinlin.data.lang.json;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.databind.JsonSerializer;
-import com.fasterxml.jackson.databind.SerializerProvider;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.databind.ValueSerializer;
+import tools.jackson.databind.SerializationContext;
 import com.yulinlin.data.lang.util.DateTime;
 
 import java.io.IOException;
@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 import java.util.Date;
 
 
-public class DateTimeStrJsonSerializer extends JsonSerializer<Object> {
+public class DateTimeStrJsonSerializer extends ValueSerializer<Object> {
 
 
     public static String getTimestampStr(long time){
@@ -51,7 +51,7 @@ public class DateTimeStrJsonSerializer extends JsonSerializer<Object> {
 
 
     @Override
-    public void serialize(Object o, JsonGenerator jsonGenerator, SerializerProvider serializerProvider) throws IOException {
+    public void serialize(Object o, JsonGenerator jsonGenerator, SerializationContext serializerProvider) {
         String timestampStr="";
         if(o instanceof String){
              o =DateTime.parse(o.toString());

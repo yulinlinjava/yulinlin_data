@@ -148,7 +148,7 @@ public final class LegacyRedisQueryCache implements QueryCache {
     public LegacyRedisQueryCache(QueryCacheProperties common,
                            RedisCacheProperties properties,
                            RedisConnectionFactory connectionFactory,
-                           com.fasterxml.jackson.databind.ObjectMapper objectMapper) {
+                           tools.jackson.databind.ObjectMapper objectMapper) {
         this.common = Objects.requireNonNull(common, "common");
         this.properties = Objects.requireNonNull(properties, "properties");
         this.codec = new RedisValueCodec(objectMapper, properties.getSerializer());

@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.tools.script;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.tools.data.DataService;
 import com.yulinlin.mcp.tools.data.DataToolsAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfiguration;

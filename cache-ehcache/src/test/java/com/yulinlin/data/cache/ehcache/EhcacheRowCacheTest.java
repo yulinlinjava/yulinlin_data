@@ -1,6 +1,6 @@
 package com.yulinlin.data.cache.ehcache;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.data.core.cache.QueryCache;
 import com.yulinlin.data.core.cache.QueryCacheProperties;
 import com.yulinlin.data.core.cache.RowCacheContract;

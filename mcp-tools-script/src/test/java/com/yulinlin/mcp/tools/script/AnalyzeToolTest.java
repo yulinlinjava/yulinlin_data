@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.tools.script;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.yulinlin.mcp.tools.data.DataService;
 import com.yulinlin.mcp.tools.data.DataTestSupport;
 import org.junit.jupiter.api.*;

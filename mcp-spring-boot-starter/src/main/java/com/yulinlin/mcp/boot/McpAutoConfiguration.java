@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.boot;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.api.audit.AuditSink;
 import com.yulinlin.mcp.api.cluster.InvalidationBus;
 import com.yulinlin.mcp.api.cluster.RateLimiter;

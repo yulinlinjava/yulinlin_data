@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.boot;
 
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.yulinlin.mcp.api.resource.*;
 import com.yulinlin.mcp.api.security.Subject;
 import com.yulinlin.mcp.server.McpExchange;

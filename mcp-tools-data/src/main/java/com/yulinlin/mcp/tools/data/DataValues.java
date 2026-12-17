@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.tools.data;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import java.io.Reader;
 import java.math.*;
 import java.sql.*;
@@ -111,7 +111,7 @@ public final class DataValues {
         if (node == null || node.isNull() || node.isMissingNode()) return Map.of();
         if (!node.isObject()) throw new IllegalArgumentException("params 必须是对象");
         var result = new LinkedHashMap<String, Object>();
-        node.fields().forEachRemaining(e -> result.put(e.getKey(), value(e.getValue(), 0)));
+        node.properties().forEach(e -> result.put(e.getKey(), value(e.getValue(), 0)));
         return result;
     }
 
@@ -129,7 +129,7 @@ public final class DataValues {
         }
         if (v.isObject()) {
             var map = new LinkedHashMap<String, Object>();
-            v.fields().forEachRemaining(e -> map.put(e.getKey(), value(e.getValue(), depth + 1)));
+            v.properties().forEach(e -> map.put(e.getKey(), value(e.getValue(), depth + 1)));
             return map;
         }
         throw new IllegalArgumentException("不支持的参数值: " + v);

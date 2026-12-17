@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.api.tool;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.yulinlin.mcp.api.security.Permission;
 import java.util.*;
 import java.util.function.Function;

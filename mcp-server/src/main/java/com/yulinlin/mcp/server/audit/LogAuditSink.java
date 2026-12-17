@@ -1,7 +1,7 @@
 package com.yulinlin.mcp.server.audit;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.api.audit.AuditRecord;
 import com.yulinlin.mcp.api.audit.AuditSink;
 import org.slf4j.Logger;
@@ -35,8 +35,8 @@ public final class LogAuditSink implements AuditSink {
 
     private String line(AuditRecord record) {
         try {
-            return json.writer().without(com.fasterxml.jackson.databind.SerializationFeature.INDENT_OUTPUT).writeValueAsString(record);
-        } catch (JsonProcessingException e) {
+            return json.writer().without(tools.jackson.databind.SerializationFeature.INDENT_OUTPUT).writeValueAsString(record);
+        } catch (JacksonException e) {
             throw new IllegalStateException("审计记录无法序列化", e);
         }
     }

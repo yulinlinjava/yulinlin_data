@@ -1,11 +1,11 @@
 package com.yulinlin.data.core.http;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 
-import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
@@ -90,7 +90,7 @@ public final class HttpResponse {
     public <T> T bodyAs(Class<T> type) {
         try {
             return objectMapper.readValue(body, type);
-        } catch (IOException exception) {
+        } catch (JacksonException exception) {
             throw new HttpRequestException("DESERIALIZE", "response body", getStatus(), body, exception);
         }
     }
@@ -98,7 +98,7 @@ public final class HttpResponse {
     public <T> T bodyAs(TypeReference<T> type) {
         try {
             return objectMapper.readValue(body, type);
-        } catch (IOException exception) {
+        } catch (JacksonException exception) {
             throw new HttpRequestException("DESERIALIZE", "response body", getStatus(), body, exception);
         }
     }

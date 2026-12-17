@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.server.schema;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.api.error.FieldError;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;

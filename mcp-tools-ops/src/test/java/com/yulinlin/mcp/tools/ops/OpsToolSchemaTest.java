@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.tools.ops;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.yulinlin.mcp.server.schema.SchemaValidator;
 import com.yulinlin.mcp.tools.ops.process.ProcessControlService;
 import com.yulinlin.mcp.tools.ops.process.ProcessOverviewService;
@@ -97,7 +97,7 @@ class OpsToolSchemaTest extends OpsTestSupport {
         var invalid = JSON.createObjectNode();
         invalid.set("data", JSON.valueToTree(task));
         assertTrue(byName.get("task_get").validate(invalid).isEmpty());
-        ((com.fasterxml.jackson.databind.node.ObjectNode) invalid.get("data")).put("state", "invented");
+        ((tools.jackson.databind.node.ObjectNode) invalid.get("data")).put("state", "invented");
         assertFalse(byName.get("task_get").validate(invalid).isEmpty());
         invalid.put("warning", "audit incomplete");
         assertTrue(byName.get("task_get").validate(JSON.readTree("""

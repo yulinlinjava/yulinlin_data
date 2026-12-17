@@ -1,11 +1,11 @@
 package com.yulinlin.mcp.server.schema;
 
 import com.fasterxml.jackson.annotation.*;
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.introspect.*;
-import com.fasterxml.jackson.databind.node.*;
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.*;
+import tools.jackson.databind.introspect.*;
+import tools.jackson.databind.node.*;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.annotation.JsonDeserialize;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
 import java.lang.annotation.Annotation;
@@ -29,7 +29,7 @@ public final class SchemaGenerator {
         if(type==null)return object("无参数");
         if(!dto(type))throw unsupported(type,"请求参数必须为一个 DTO");
         resolve(type);
-        ObjectNode result=definitions.get(names.get(type)).deepCopy();
+        ObjectNode result=(ObjectNode)definitions.get(names.get(type)).deepCopy();
         result.set("$defs",definitions);
         return result;
     }
@@ -78,7 +78,7 @@ public final class SchemaGenerator {
         String name="T"+(names.size()+1);names.put(type,name);
         ObjectNode definition=object(raw.getSimpleName());definitions.set(name,definition);
         apply(definition,raw.getAnnotation(Schema.class));
-        BeanDescription bean=reading?json.getDeserializationConfig().introspect(type):json.getSerializationConfig().introspect(type);
+        BeanDescription bean=reading?json._deserializationContext().introspectBeanDescription(type):json._serializationContext().introspectBeanDescription(type);
         if(bean.findAnyGetter()!=null||bean.findAnySetterAccessor()!=null||bean.findJsonValueAccessor()!=null||bean.getClassInfo().hasAnnotation(JsonSerialize.class)||bean.getClassInfo().hasAnnotation(JsonDeserialize.class)||bean.getClassInfo().hasAnnotation(JsonTypeInfo.class)||reshaped(bean.getClassInfo().getAnnotation(JsonFormat.class)))
             throw unsupported(type,"动态属性、自定义序列化或多态 DTO 请使用显式 Schema");
         if(raw.isInterface()||java.lang.reflect.Modifier.isAbstract(raw.getModifiers()))throw unsupported(type,"抽象 DTO 无法确定具体结构");
@@ -171,7 +171,7 @@ public final class SchemaGenerator {
         if(!schema.example().isEmpty()||schema.examples().length>0){var examples=node.putArray("examples");if(!schema.example().isEmpty())examples.add(literal(node,schema.example()));for(String v:schema.examples())examples.add(literal(node,v));}
     }
     private JsonNode literal(ObjectNode schema,String text) {
-        if("string".equals(schema.path("type").asText()))return TextNode.valueOf(text);
+        if("string".equals(schema.path("type").asText()))return StringNode.valueOf(text);
         try{return json.readTree(text);}catch(Exception e){throw new IllegalArgumentException("@Schema 示例/默认值必须符合字段 JSON 类型",e);}
     }
     private IllegalArgumentException unsupported(JavaType type,String reason){return new IllegalArgumentException(reason+": "+type.toCanonical());}

@@ -1,13 +1,13 @@
 package com.yulinlin.data.lang.json;
 
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonDeserializer;
-import com.fasterxml.jackson.databind.JsonSerializer;
-import com.fasterxml.jackson.databind.SerializerProvider;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
+import tools.jackson.databind.ValueSerializer;
+import tools.jackson.databind.SerializationContext;
 import com.yulinlin.data.lang.util.DateTime;
 
 import java.io.IOException;
@@ -19,20 +19,20 @@ public class DateTimeJsonFormat  {
         return DateTime.class;
     }
 
-    public static JsonSerializer<DateTime> serialize()  {
-        return new JsonSerializer<DateTime>(){
+    public static ValueSerializer<DateTime> serialize()  {
+        return new ValueSerializer<DateTime>(){
             @Override
-            public void serialize(DateTime dateTime, JsonGenerator jsonGenerator, SerializerProvider serializerProvider) throws IOException {
+            public void serialize(DateTime dateTime, JsonGenerator jsonGenerator, SerializationContext serializerProvider) {
                 jsonGenerator.writeString(dateTime.toString());
             }
         };
     }
 
-    public static JsonDeserializer<DateTime> deserialize()  {
-        return new JsonDeserializer<DateTime>(){
+    public static ValueDeserializer<DateTime> deserialize()  {
+        return new ValueDeserializer<DateTime>(){
             @Override
-            public DateTime deserialize(JsonParser jsonParser, DeserializationContext deserializationContext) throws IOException, JsonProcessingException {
-                String text = jsonParser.getText();
+            public DateTime deserialize(JsonParser jsonParser, DeserializationContext deserializationContext) {
+                String text = jsonParser.getString();
                 return DateTime.parse(text);
             }
         };

@@ -1,7 +1,7 @@
 package com.yulinlin.mcp.boot.annotation;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.*;
 import com.yulinlin.mcp.api.McpCallContext;
 import com.yulinlin.mcp.api.annotation.McpAudit;
 import com.yulinlin.mcp.api.annotation.McpPermission;
@@ -91,22 +91,20 @@ public final class AnnotatedToolFactory {
         Object value;
         try {
             value = json.readerFor(input).with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).readValue(args);
-        } catch (JsonMappingException e) {
+        } catch (DatabindException e) {
             throw McpToolException.invalidArgument("工具参数无法转换为请求对象", List.of(new FieldError(path(e.getPath()), "格式不正确")));
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw McpToolException.invalidArgument("", "工具参数无法转换为请求对象");
-        } catch (java.io.IOException e) {
-            throw McpToolException.invalidArgument("", "工具参数无法读取");
         }
         var violations = validator.validate(value);
         if (!violations.isEmpty()) throw McpToolException.invalidArgument("工具参数未通过 Bean Validation 校验", fields(violations, input));
         return value;
     }
 
-    private static String path(List<JsonMappingException.Reference> references) {
+    private static String path(List<JacksonException.Reference> references) {
         var path = new StringBuilder();
         for (var ref : references) {
-            if (ref.getFieldName() != null) { if (!path.isEmpty()) path.append('.'); path.append(ref.getFieldName()); }
+            if (ref.getPropertyName() != null) { if (!path.isEmpty()) path.append('.'); path.append(ref.getPropertyName()); }
             else if (ref.getIndex() >= 0) path.append('[').append(ref.getIndex()).append(']');
         }
         return path.toString();
@@ -141,7 +139,7 @@ public final class AnnotatedToolFactory {
             String name = node.getName();
             JavaType next = null;
             if (type != null && !type.isContainerType()) {
-                for (var property : json.getDeserializationConfig().introspect(type).findProperties()) {
+                for (var property : json._deserializationContext().introspectBeanDescription(type).findProperties()) {
                     if (property.getInternalName().equals(name)) {
                         name = property.getName();
                         next = property.getPrimaryType();

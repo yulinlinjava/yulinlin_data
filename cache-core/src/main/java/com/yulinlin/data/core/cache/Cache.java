@@ -1,6 +1,6 @@
 package com.yulinlin.data.core.cache;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 
 import java.time.Duration;
 import java.util.Collection;

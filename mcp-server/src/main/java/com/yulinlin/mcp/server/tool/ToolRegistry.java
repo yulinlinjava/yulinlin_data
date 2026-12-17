@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.server.tool;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.yulinlin.mcp.api.error.FieldError;
 import com.yulinlin.mcp.api.security.Account;
 import com.yulinlin.mcp.api.security.Subject;

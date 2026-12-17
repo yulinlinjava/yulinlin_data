@@ -1,6 +1,6 @@
 package com.yulinlin.data.core.http;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -116,7 +116,7 @@ public final class RestClientHttpExecutor implements HttpExecutor {
     private HttpResponse download(HttpRequestData data, ClientHttpResponse response, Path target) throws IOException {
         HttpStatusCode status = response.getStatusCode();
         if (!status.is2xxSuccessful()) throw error(data, response);
-        if (!hasBody(data, status) || status.value() == 206 || response.getHeaders().containsKey(HttpHeaders.CONTENT_RANGE)) {
+        if (!hasBody(data, status) || status.value() == 206 || response.getHeaders().containsHeader(HttpHeaders.CONTENT_RANGE)) {
             response.getBody().close();
             throw new HttpRequestException(data.getMethod().name(), data.getUri().toString(), status.value(), null,
                     new IOException("下载需要完整文件响应，不接受 HEAD、无正文状态或分段响应"));

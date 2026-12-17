@@ -2,7 +2,7 @@ package com.yulinlin.mcp.server.method;
 
 import com.yulinlin.mcp.api.McpSpi;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.yulinlin.mcp.server.McpExchange;
 import java.util.Set;
 

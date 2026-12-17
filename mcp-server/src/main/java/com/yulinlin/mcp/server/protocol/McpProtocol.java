@@ -2,7 +2,7 @@ package com.yulinlin.mcp.server.protocol;
 
 import com.yulinlin.mcp.api.McpInternal;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.yulinlin.mcp.api.transport.McpRequest;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;

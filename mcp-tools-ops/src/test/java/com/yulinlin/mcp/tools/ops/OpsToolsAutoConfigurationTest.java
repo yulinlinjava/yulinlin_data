@@ -26,7 +26,7 @@ class OpsToolsAutoConfigurationTest extends OpsTestSupport {
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, ValidationAutoConfiguration.class, OpsToolsAutoConfiguration.class))
                 .withBean(McpAuthorizer.class, () -> (account, permission) -> true)
-                .withBean(com.fasterxml.jackson.databind.ObjectMapper.class, () -> JSON)
+                .withBean(tools.jackson.databind.ObjectMapper.class, () -> JSON)
                 .withPropertyValues("yulinlin.mcp.enabled=true", "yulinlin.mcp.application-id=test", "yulinlin.mcp.instance-id=node-7",
                         "yulinlin.mcp.tools.ops.command.output-directory=" + directory.toString().replace(java.io.File.separatorChar, '/'));
     }

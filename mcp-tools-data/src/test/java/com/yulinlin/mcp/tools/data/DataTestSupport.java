@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.tools.data;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.yulinlin.data.core.loadbalan.RandomLoadBalance;
 import com.yulinlin.data.core.proxy.EntityProxyService;
 import com.yulinlin.data.core.session.RouteSession;
@@ -142,7 +142,7 @@ public class DataTestSupport extends McpTestSupport {
             body.put("params", params);
             var response = server.handle(request(token).body(JSON.writeValueAsString(body)));
             var node = response.body() == null ? JSON.createObjectNode() : response.body().deepCopy();
-            if (node.isObject()) ((com.fasterxml.jackson.databind.node.ObjectNode) node).put("_status", response.status());
+            if (node.isObject()) ((tools.jackson.databind.node.ObjectNode) node).put("_status", response.status());
             return node;
         }
 

@@ -1,6 +1,6 @@
 package com.yulinlin.data.lang.json;
 
-import com.fasterxml.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.module.SimpleModule;
 
 public class YulinlinSimpModule extends SimpleModule {
 

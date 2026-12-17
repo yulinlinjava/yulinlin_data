@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.tools.data;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.api.error.McpException;
 import com.yulinlin.mcp.api.error.McpToolException;
 import com.yulinlin.mcp.api.resource.ResourceContent;

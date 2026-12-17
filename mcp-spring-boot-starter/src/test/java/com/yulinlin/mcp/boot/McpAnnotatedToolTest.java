@@ -1,7 +1,7 @@
 package com.yulinlin.mcp.boot;
 
 import com.fasterxml.jackson.annotation.*;
-import com.fasterxml.jackson.databind.*;
+import tools.jackson.databind.*;
 import com.yulinlin.mcp.api.McpCallContext;
 import com.yulinlin.mcp.api.annotation.McpTool;
 import com.yulinlin.mcp.api.security.*;

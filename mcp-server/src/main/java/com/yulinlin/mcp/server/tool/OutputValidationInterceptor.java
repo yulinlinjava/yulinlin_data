@@ -2,7 +2,7 @@ package com.yulinlin.mcp.server.tool;
 
 import com.yulinlin.mcp.api.McpInternal;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.api.error.McpToolException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

@@ -1,8 +1,8 @@
 package com.yulinlin.admin.risk;
 
 import com.fasterxml.jackson.annotation.JsonAlias;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.security.risk.RiskModels.*;
 import com.yulinlin.security.risk.RiskDetector;
 import com.yulinlin.security.risk.RiskProperties;

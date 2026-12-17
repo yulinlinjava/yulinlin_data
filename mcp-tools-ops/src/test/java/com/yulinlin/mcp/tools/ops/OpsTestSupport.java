@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.tools.ops;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.yulinlin.mcp.api.McpCallContext;
 import com.yulinlin.mcp.api.security.*;
 import com.yulinlin.mcp.api.store.IdempotencyRecord;
@@ -76,7 +76,7 @@ public class OpsTestSupport extends McpTestSupport {
             body.put("params", params);
             var response = server.handle(request(token).body(JSON.writeValueAsString(body)));
             var node = response.body() == null ? JSON.createObjectNode() : response.body().deepCopy();
-            if (node.isObject()) ((com.fasterxml.jackson.databind.node.ObjectNode) node).put("_status", response.status());
+            if (node.isObject()) ((tools.jackson.databind.node.ObjectNode) node).put("_status", response.status());
             return node;
         }
 

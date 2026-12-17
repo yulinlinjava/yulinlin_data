@@ -1,9 +1,9 @@
 package com.yulinlin.mcp.tools.data;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import java.util.*;
 
 /**
@@ -32,7 +32,7 @@ public final class CommandGuard {
         if (text == null || text.isBlank()) throw new IllegalArgumentException("command 不能为空");
         if (text.length() > MAX_COMMAND_CHARS) throw new IllegalArgumentException("command 最长 " + MAX_COMMAND_CHARS + " 字符");
         try { return json.readTree(text); }
-        catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalArgumentException("command 不是合法的 JSON: " + e.getOriginalMessage()); }
+        catch (tools.jackson.core.JacksonException e) { throw new IllegalArgumentException("command 不是合法的 JSON: " + e.getOriginalMessage()); }
     }
 
     /**
@@ -41,7 +41,7 @@ public final class CommandGuard {
      */
     public static ObjectNode elasticsearch(ObjectNode command, int cap, int timeoutSeconds) {
         var ops = new ArrayList<String>();
-        command.fieldNames().forEachRemaining(k -> { if (ES_OPS.contains(k)) ops.add(k); });
+        command.propertyNames().forEach(k -> { if (ES_OPS.contains(k)) ops.add(k); });
         if (ops.size() != 1)
             throw new IllegalArgumentException("Elasticsearch 命令必须且只能有一个操作键：search、aggregate、count、mapping，值是索引名");
         String op = ops.getFirst();

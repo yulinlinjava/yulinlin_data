@@ -1,7 +1,7 @@
 package com.yulinlin.mcp.tools.script;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.tools.data.DataValues;
 import com.yulinlin.mcp.tools.data.DataScope;
 import java.io.OutputStream;
@@ -50,7 +50,7 @@ public class ScriptSandbox implements AutoCloseable {
                 return new Output(json.readTree(text), List.copyOf(logs));
             } catch (PolyglotException e) {
                 throw translate(e, timeoutMillis);
-            } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            } catch (tools.jackson.core.JacksonException e) {
                 throw new IllegalStateException("脚本结果无法解析", e);
             } finally {
                 timer.cancel(false);
@@ -100,12 +100,12 @@ public class ScriptSandbox implements AutoCloseable {
     private Map<String, Object> params(Value[] args, int index) {
         if (args.length <= index || args[index].isNull()) return Map.of();
         try { return DataValues.params(json.readTree(args[index].asString())); }
-        catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalArgumentException("参数无法转换为 JSON"); }
+        catch (tools.jackson.core.JacksonException e) { throw new IllegalArgumentException("参数无法转换为 JSON"); }
     }
 
     private String write(Object value) {
         try { return json.writeValueAsString(value); }
-        catch (com.fasterxml.jackson.core.JsonProcessingException e) { throw new IllegalStateException(e); }
+        catch (tools.jackson.core.JacksonException e) { throw new IllegalStateException(e); }
     }
 
     /** 前置代码的行数，用来把错误行号换算回用户脚本的行号。 */

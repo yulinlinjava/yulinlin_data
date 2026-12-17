@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.boot;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.api.audit.AuditQuery;
 import com.yulinlin.mcp.api.security.AccountResolver;
 import com.yulinlin.mcp.api.security.McpAuthorizer;

@@ -1,6 +1,6 @@
 package com.yulinlin.data.cache.benchmark;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.data.cache.caffeine.CaffeineCacheProperties;
 import com.yulinlin.data.cache.caffeine.CaffeineQueryCache;
 import com.yulinlin.data.cache.redis.LegacyRedisQueryCache;

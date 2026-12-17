@@ -1,11 +1,13 @@
 package com.yulinlin.data.cache.ehcache;
 
-import com.fasterxml.jackson.databind.JavaType;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.ObjectReader;
-import com.fasterxml.jackson.databind.ObjectWriter;
-import com.fasterxml.jackson.dataformat.smile.SmileFactory;
-import com.fasterxml.jackson.module.blackbird.BlackbirdModule;
+import tools.jackson.databind.JavaType;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.ObjectWriter;
+import tools.jackson.dataformat.smile.SmileMapper;
+import tools.jackson.databind.json.JsonMapper;
+import com.yulinlin.data.lang.json.JsonUtil;
+import tools.jackson.module.blackbird.BlackbirdModule;
 import com.esotericsoftware.kryo.kryo5.Kryo;
 import com.esotericsoftware.kryo.kryo5.io.Input;
 import com.esotericsoftware.kryo.kryo5.io.Output;
@@ -38,9 +40,9 @@ final class EhcacheValueCodec {
     private final Map<ReaderKey, ObjectReader> readers = new ConcurrentHashMap<>();
 
     EhcacheValueCodec(ObjectMapper configuredMapper, EhcacheValueSerializer writeSerializer) {
-        ObjectMapper base = configuredMapper == null ? new ObjectMapper() : configuredMapper;
-        this.json = optimized(base.copy());
-        this.smile = optimized(base.copyWith(new SmileFactory()));
+        ObjectMapper base = configuredMapper == null ? JsonMapper.builderWithJackson2Defaults().build() : configuredMapper;
+        this.json = base.rebuild().addModule(new BlackbirdModule()).build();
+        this.smile = JsonUtil.copySettings(base, SmileMapper.builder()).addModule(new BlackbirdModule()).build();
         this.writeSerializer = writeSerializer;
         if (writeSerializer == EhcacheValueSerializer.KRYO) kryos();
     }
@@ -173,11 +175,6 @@ final class EhcacheValueCodec {
             case SMILE -> smile;
             case KRYO -> throw new IllegalArgumentException("Kryo does not use a Jackson mapper");
         };
-    }
-
-    private static ObjectMapper optimized(ObjectMapper mapper) {
-        mapper.registerModule(new BlackbirdModule());
-        return mapper;
     }
 
     private static byte id(EhcacheValueSerializer serializer) {

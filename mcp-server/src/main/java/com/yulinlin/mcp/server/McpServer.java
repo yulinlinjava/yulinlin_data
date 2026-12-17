@@ -1,7 +1,7 @@
 package com.yulinlin.mcp.server;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.NullNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.NullNode;
 import com.yulinlin.mcp.api.audit.AuditSink;
 import com.yulinlin.mcp.api.cluster.RateLimiter;
 import com.yulinlin.mcp.api.error.McpException;

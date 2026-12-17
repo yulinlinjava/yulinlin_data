@@ -1,7 +1,7 @@
 package com.yulinlin.mcp.tools.ops.task;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import com.yulinlin.mcp.api.McpCallContext;
 import com.yulinlin.mcp.api.cluster.TaskLease;
 import com.yulinlin.mcp.api.error.McpToolException;
@@ -467,12 +467,12 @@ public class CommandTasks implements TaskProvider, AutoCloseable {
                     r.createdAt(), longOrNull(result, "startedAt"), longOrNull(result, "finishedAt"), longOrNull(result, "pid"),
                     result.hasNonNull("exitCode") ? result.get("exitCode").asInt() : null, input.path("timeoutSeconds").asInt(0), r.error(),
                     result.path("outputTruncated").asBoolean(false), r.leaseOwner(), result.hasNonNull("runId") ? result.get("runId").asText() : null);
-        } catch (IOException e) {
+        } catch (tools.jackson.core.JacksonException e) {
             throw new IllegalStateException("任务记录无法解析: " + r.id(), e);
         }
     }
 
-    private static Long longOrNull(com.fasterxml.jackson.databind.JsonNode node, String name) {
+    private static Long longOrNull(tools.jackson.databind.JsonNode node, String name) {
         return node.hasNonNull(name) ? node.get(name).asLong() : null;
     }
 

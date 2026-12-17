@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.tools.ops;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.mcp.api.cluster.TaskLease;
 import com.yulinlin.mcp.api.security.McpAuthorizer;
 import com.yulinlin.mcp.api.store.IdempotencyStore;

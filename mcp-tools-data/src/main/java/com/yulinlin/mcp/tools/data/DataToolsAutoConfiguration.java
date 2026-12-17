@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.tools.data;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.yulinlin.data.core.cache.CacheRegistry;
 import com.yulinlin.mcp.api.security.McpAuthorizer;
 import com.yulinlin.mcp.api.store.IdempotencyStore;

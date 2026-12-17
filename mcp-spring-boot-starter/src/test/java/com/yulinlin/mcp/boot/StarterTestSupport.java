@@ -1,6 +1,6 @@
 package com.yulinlin.mcp.boot;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.yulinlin.mcp.api.McpCallContext;
 import com.yulinlin.mcp.api.security.Account;
 import com.yulinlin.mcp.api.tool.ToolDefinition;

@@ -167,7 +167,8 @@ public final class SchemaGenerator {
         if(!schema.maximum().isEmpty())node.put(schema.exclusiveMaximum()?"exclusiveMaximum":"maximum",new BigDecimal(schema.maximum()));
         if(schema.deprecated())node.put("deprecated",true);
         if(schema.allowableValues().length>0){var values=node.putArray("enum");for(String v:schema.allowableValues())values.add(literal(node,v));}
-        if(!schema.defaultValue().isEmpty())node.set("default",literal(node,schema.defaultValue()));
+        // swagger-annotations 2.2.47+ 用 "##default" 表示未设置默认值
+        if(!schema.defaultValue().isEmpty()&&!"##default".equals(schema.defaultValue()))node.set("default",literal(node,schema.defaultValue()));
         if(!schema.example().isEmpty()||schema.examples().length>0){var examples=node.putArray("examples");if(!schema.example().isEmpty())examples.add(literal(node,schema.example()));for(String v:schema.examples())examples.add(literal(node,v));}
     }
     private JsonNode literal(ObjectNode schema,String text) {

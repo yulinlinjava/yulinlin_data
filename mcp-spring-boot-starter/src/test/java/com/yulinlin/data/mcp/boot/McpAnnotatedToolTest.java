@@ -244,6 +244,82 @@ class McpAnnotatedToolTest extends StarterTestSupport {
         });
     }
 
+    /** swagger-annotations 2.2.47 起 defaultValue 的缺省值是 "##default"，不能被当成默认值。 */
+    public record Plain(@NotBlank @Schema(description = "没有默认值") String name,
+                        @Schema(description = "数字默认值", defaultValue = "5", allowableValues = {"5", "10"}) Integer size,
+                        @Schema(description = "状态", allowableValues = {"open", "closed"}) String state) { }
+    public static class PlainTools {
+        @McpTool(name = "plain", description = "普通参数", readOnly = true) public String plain(Plain request) { return request.name(); }
+    }
+
+    @Test void schemaDefaultSentinelIsIgnoredAndLiteralsFollowFieldTypes() {
+        runner(PlainTools::new).run(c -> {
+            assertThat(c).hasNotFailed();
+            var input = c.getBean(ToolRegistry.class).find("plain").orElseThrow().inputSchema();
+            var properties = input.path("properties");
+            assertFalse(input.toString().contains("##default"), input::toString);
+            assertFalse(properties.path("name").has("default"), input::toString);
+            assertTrue(properties.path("size").path("default").isIntegralNumber(), input::toString);
+            assertTrue(properties.path("size").toString().contains("10"), input::toString);
+            assertEquals("open", properties.path("state").path("enum").get(0).asString(), input::toString);
+            assertFalse(input.path("additionalProperties").asBoolean(true), input::toString);
+            assertEquals("n", call(c, "plain", "{\"name\":\"n\",\"size\":10}").asString());
+            assertEquals("n", call(c, "plain", "{\"name\":\"n\",\"size\":null,\"state\":null}").asString());
+            assertInvalid(c, "plain", "{\"name\":\"n\",\"size\":7}");
+            assertInvalid(c, "plain", "{\"name\":\"n\",\"state\":\"x\"}");
+        });
+    }
+
+    /** 手写 Schema：动态类型也能注册；返回值 Schema 由框架包装成 {data, warning}。 */
+    public static class HandwrittenTools {
+        @McpTool(name = "raw", description = "手写参数与返回值 Schema", readOnly = true,
+                inputSchema = "{\"type\":\"object\",\"properties\":{\"q\":{\"type\":\"string\",\"description\":\"查询词\"}},\"required\":[\"q\"],\"additionalProperties\":false}",
+                outputSchema = "classpath:mcp/raw-output.json")
+        public Object raw(JsonNode arguments) { return Map.of("echo", arguments.path("q").asString()); }
+    }
+
+    @Test void handwrittenSchemasReplaceGeneratedOnes() {
+        runner(HandwrittenTools::new).run(c -> {
+            assertThat(c).hasNotFailed();
+            var tool = c.getBean(ToolRegistry.class).find("raw").orElseThrow();
+            assertEquals("查询词", tool.inputSchema().path("properties").path("q").path("description").asString());
+            var data = tool.outputSchema().path("properties").path("data");
+            assertTrue(data.toString().contains("#/$defs/Echo"), tool.outputSchema()::toString);
+            assertTrue(tool.outputSchema().path("$defs").has("Echo"), tool.outputSchema()::toString);
+            assertEquals("hi", call(c, "raw", "{\"q\":\"hi\"}").path("echo").asString());
+            assertInvalid(c, "raw", "{}");
+        });
+    }
+
+    public static class BadHandwritten {
+        @McpTool(name = "bad", description = "根不是 object", inputSchema = "{\"type\":\"string\"}") public String bad(JsonNode a) { return ""; }
+    }
+
+    /** SchemaCustomizer：既能调整生成器（为动态类型提供定义），也能按工具改写结果。 */
+    public static class CustomizedTools {
+        @McpTool(name = "customized", description = "自定义", readOnly = true) public JsonNode customized(Item item) { return JSON.createObjectNode(); }
+    }
+
+    @Test void schemaCustomizersAdjustGenerationAndResults() {
+        runner(BadHandwritten::new).run(c -> assertThat(c).hasFailed());
+        runner(CustomizedTools::new).run(c -> assertThat(c).hasFailed());
+        com.yulinlin.data.mcp.server.schema.SchemaCustomizer customizer = new com.yulinlin.data.mcp.server.schema.SchemaCustomizer() {
+            @Override public void configure(com.github.victools.jsonschema.generator.SchemaGeneratorConfigBuilder builder) {
+                builder.forTypesInGeneral().withCustomDefinitionProvider((type, context) -> JsonNode.class.isAssignableFrom(type.getErasedType())
+                        ? new com.github.victools.jsonschema.generator.CustomDefinition(JSON.createObjectNode().put("type", "object")) : null);
+            }
+            @Override public void customize(String tool, Direction direction, tools.jackson.databind.node.ObjectNode schema) {
+                if (direction == Direction.INPUT) schema.put("description", tool + " 参数");
+            }
+        };
+        runner(CustomizedTools::new).withBean(com.yulinlin.data.mcp.server.schema.SchemaCustomizer.class, () -> customizer).run(c -> {
+            assertThat(c).hasNotFailed();
+            var tool = c.getBean(ToolRegistry.class).find("customized").orElseThrow();
+            assertEquals("customized 参数", tool.inputSchema().path("description").asString());
+            assertTrue(call(c, "customized", "{\"id\":\"i\"}").isObject());
+        });
+    }
+
     public static class PermissionTools {
         @McpTool(name = "order_cancel", description = "取消订单")
         @com.yulinlin.data.mcp.api.annotation.McpPermission("data:orders:write")

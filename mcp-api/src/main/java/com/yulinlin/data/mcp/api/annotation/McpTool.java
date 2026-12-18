@@ -33,4 +33,16 @@ public @interface McpTool {
 
     /** 是否与外部世界交互（网络、外部系统）。 */
     boolean openWorld() default false;
+
+    /**
+     * 手写的参数 JSON Schema，留空则从方法参数自动生成。可以直接写 JSON，或写 {@code classpath:} 开头的资源路径。
+     * 根必须是 {@code "type": "object"}。
+     */
+    String inputSchema() default "";
+
+    /**
+     * 手写的返回值 JSON Schema（只描述返回值本身，框架会包装成 {@code {data, warning}}），留空则从返回类型自动生成。
+     * 可以直接写 JSON，或写 {@code classpath:} 开头的资源路径；引用请写成 {@code #/$defs/...}。
+     */
+    String outputSchema() default "";
 }

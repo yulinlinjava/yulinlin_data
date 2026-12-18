@@ -11,6 +11,7 @@ import com.yulinlin.data.mcp.api.error.McpToolException;
 import com.yulinlin.data.mcp.api.security.Permission;
 import com.yulinlin.data.mcp.api.tool.ToolDefinition;
 import com.yulinlin.data.mcp.api.tool.ToolHints;
+import com.yulinlin.data.mcp.server.schema.SchemaCustomizer;
 import com.yulinlin.data.mcp.server.schema.SchemaGenerator;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
@@ -33,10 +34,23 @@ public final class AnnotatedToolFactory {
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{(/[^{}]*)}");
     private final ObjectMapper json;
     private final Validator validator;
+    private final List<SchemaCustomizer> customizers;
+    private SchemaGenerator schemas;
 
     public AnnotatedToolFactory(ObjectMapper json, Validator validator) {
+        this(json, validator, List.of());
+    }
+
+    public AnnotatedToolFactory(ObjectMapper json, Validator validator, List<SchemaCustomizer> customizers) {
         this.json = json;
         this.validator = validator;
+        this.customizers = List.copyOf(customizers);
+    }
+
+    /** 生成器创建成本较高，首次用到时建一次，所有工具共用。 */
+    private synchronized SchemaGenerator schemas() {
+        if (schemas == null) schemas = new SchemaGenerator(json, customizers);
+        return schemas;
     }
 
     public ToolDefinition create(Object bean, Class<?> target, Method method, McpTool annotation) {
@@ -54,15 +68,23 @@ public final class AnnotatedToolFactory {
         Method callable = AopUtils.selectInvocableMethod(method, bean.getClass());
         ReflectionUtils.makeAccessible(callable);
         final int dtoIndex = inputIndex, ctxIndex = contextIndex, count = method.getParameterCount();
-        JavaType input = dtoIndex < 0 ? null : type(ResolvableType.forMethodParameter(method, dtoIndex, target));
-        JavaType output = type(ResolvableType.forMethodReturnType(method, target));
+        JsonNode inputSchema = handwritten(annotation.inputSchema(), target, method, "inputSchema");
+        JsonNode outputSchema = handwritten(annotation.outputSchema(), target, method, "outputSchema");
+        JavaType input = dtoIndex < 0 ? null : inputSchema != null
+                ? lenient(ResolvableType.forMethodParameter(method, dtoIndex, target))
+                : type(ResolvableType.forMethodParameter(method, dtoIndex, target));
+        if (inputSchema != null && !"object".equals(inputSchema.path("type").asString("")))
+            throw new IllegalArgumentException("@McpTool inputSchema 的根必须是 \"type\": \"object\": " + method);
+        Class<?> returns = method.getReturnType();
         var permissions = permissions(method);
         var auditFields = auditFields(method);
         return ToolDefinition.builder(annotation.name())
                 .title(annotation.title().isBlank() ? null : annotation.title())
                 .description(annotation.description())
-                .inputSchema(new SchemaGenerator(json).input(input))
-                .outputSchema(new SchemaGenerator(json).output(output))
+                .inputSchema(inputSchema != null ? inputSchema : schemas().input(annotation.name(), input))
+                .outputSchema(outputSchema != null
+                        ? schemas().wrapOutput(outputSchema, !returns.isPrimitive() && returns != Void.class)
+                        : schemas().output(annotation.name(), type(ResolvableType.forMethodReturnType(method, target))))
                 .hints(new ToolHints(annotation.readOnly(), annotation.destructive(), annotation.idempotent(), annotation.openWorld()))
                 .permissions(args -> resolve(permissions, args))
                 .auditFields(args -> audit(auditFields, args))
@@ -195,6 +217,36 @@ public final class AnnotatedToolFactory {
             if (value.isValueNode() && !value.isNull()) fields.put(pointer.substring(1).replace('/', '.'), value.asText());
         }
         return fields;
+    }
+
+    /**
+     * 读取手写 Schema：直接写的 JSON，或 {@code classpath:} 资源。留空返回 null（自动生成）。
+     */
+    private JsonNode handwritten(String value, Class<?> target, Method method, String attribute) {
+        if (value == null || value.isBlank()) return null;
+        String text = value.strip();
+        try {
+            if (text.startsWith("classpath:")) {
+                String path = text.substring("classpath:".length()).replaceFirst("^/+", "");
+                ClassLoader loader = target.getClassLoader() != null ? target.getClassLoader() : ClassLoader.getSystemClassLoader();
+                try (var in = loader.getResourceAsStream(path)) {
+                    if (in == null) throw new IllegalArgumentException("找不到资源 " + text);
+                    text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                }
+            }
+            JsonNode schema = json.readTree(text);
+            if (schema == null || !schema.isObject()) throw new IllegalArgumentException("必须是 JSON 对象");
+            return schema;
+        } catch (java.io.IOException | JacksonException | IllegalArgumentException e) {
+            throw new IllegalArgumentException("@McpTool " + attribute + " 无效（" + e.getMessage() + "）: " + method, e);
+        }
+    }
+
+    /** 手写了参数 Schema 时，参数类型可以是 Object / JsonNode / Map 等动态类型。 */
+    private JavaType lenient(ResolvableType resolved) {
+        Class<?> raw = resolved.resolve();
+        if (raw == null || raw == Object.class || resolved.hasUnresolvableGenerics()) return json.constructType(Object.class);
+        return type(resolved);
     }
 
     private JavaType type(ResolvableType resolved) {

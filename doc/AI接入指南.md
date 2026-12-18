@@ -16,6 +16,6 @@
 | [write-sync.md](ai/write-sync.md) | 批量与同步：增量同步、人工全量同步与续传、批量与多连接写入、EntityCounter 聚合插入与更新、延迟写队列 | 约 32 千字符 |
 | [cache.md](ai/cache.md) | 缓存：缓存选择与公共配置、Caffeine 内存缓存、Ehcache 持久化缓存、Redis 与可选本地缓存、缓存序列化、ORM 查询缓存、CacheClient 业务缓存、缓存 Key、失效与一致性 | 约 34 千字符 |
 | [security.md](ai/security.md) | 接口安全：安全模块选型、原生配置与统一策略、接口加密与前端对接、自定义接口加解密、限流与 IP 黑名单、行为风控与异步存储、用户模型与安全管理器、登录防爆破、无状态 JWT 登录、JWT 防盗用：环境检测、Cookie 与 refresh 轮换、自定义 Token 生成与解析、自定义安全实现与拦截器、登录上下文生命周期、登录、角色与权限注解 | 约 107 千字符 |
-| [mcp.md](ai/mcp.md) | MCP 接入：MCP 快速接入、MCP 业务工具、MCP 提示词模板、MCP 令牌管理、MCP AI 运维、MCP 数据工具、MCP 配置与协议、MCP 扩展点 | 约 86 千字符 |
+| [mcp.md](ai/mcp.md) | MCP 接入：MCP 快速接入、MCP 业务工具、MCP 提示词模板、MCP 令牌管理、MCP AI 运维、MCP 数据工具、MCP 配置与协议、MCP 扩展点 | 约 88 千字符 |
 | [tools.md](ai/tools.md) | 常用工具：lang 定位与类型目录、HTTP 请求、上传与下载、HTTP 执行器规范与替换、反射复制与深克隆、JSON 转换、日期、数字与字符串工具、轻量缓存与资源池、线程、调度与事件、Lambda、泛型与包扫描、序列化、元组与扩展 SPI | 约 46 千字符 |
 | [practice.md](ai/practice.md) | 项目实践：项目开发规范、公共实体与页面参数、通用 Service 与树服务、完整 CRUD 分层案例、Admin RBAC 与 JWT 登录案例 | 约 54 千字符 |

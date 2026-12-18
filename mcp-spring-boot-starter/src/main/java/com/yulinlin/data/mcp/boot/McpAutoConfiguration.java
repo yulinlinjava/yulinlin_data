@@ -118,8 +118,9 @@ public class McpAutoConfiguration {
     }
 
     @Bean
-    public AnnotatedToolFactory mcpAnnotatedToolFactory(ObjectMapper json, jakarta.validation.Validator validator) {
-        return new AnnotatedToolFactory(json, validator);
+    public AnnotatedToolFactory mcpAnnotatedToolFactory(ObjectMapper json, jakarta.validation.Validator validator,
+                                                        ObjectProvider<com.yulinlin.data.mcp.server.schema.SchemaCustomizer> schemaCustomizers) {
+        return new AnnotatedToolFactory(json, validator, schemaCustomizers.orderedStream().toList());
     }
 
     /** 静态方法：BeanPostProcessor 要尽早注册，依赖全部延迟获取。 */

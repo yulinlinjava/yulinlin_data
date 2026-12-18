@@ -76,7 +76,8 @@
         <druid.version>1.2.28</druid.version>
         <h2.version>2.4.240</h2.version>
 
-        <swagger-annotations.version>2.2.30</swagger-annotations.version>
+        <swagger-annotations.version>2.2.47</swagger-annotations.version>
+        <victools.version>5.0.0</victools.version>
         <aopalliance.version>1.0</aopalliance.version>
         <lombok.version>1.18.46</lombok.version>
         <ehcache.version>3.12.0</ehcache.version>

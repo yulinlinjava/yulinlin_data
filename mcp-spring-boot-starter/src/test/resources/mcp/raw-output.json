@@ -1,0 +1,10 @@
+{
+  "$ref": "#/$defs/Echo",
+  "$defs": {
+    "Echo": {
+      "type": "object",
+      "properties": { "echo": { "type": "string", "description": "原样返回的查询词" } },
+      "required": ["echo"]
+    }
+  }
+}

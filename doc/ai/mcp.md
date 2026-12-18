@@ -523,24 +523,72 @@ public List<FileItem> list(ListRequest request, McpCallContext context) {
 <a id="ai-mcp-tools-自动生成-schema-的规则"></a>
 ### 自动生成 Schema 的规则
 
+Schema 由 [victools jsonschema-generator](https://github.com/victools/jsonschema-generator) 生成（JSON Schema 2020-12），框架在它的 Jackson、Jakarta Validation、Swagger 模块之上补了几条规则（见下）。需要改动时有三条路，按影响范围从小到大：在 `@McpTool` 上[手写 Schema](#ai-mcp-tools-手写-schema)、注册 [`SchemaCustomizer`](#ai-mcp-tools-schemacustomizer)、[显式注册](#ai-mcp-tools-显式注册)整个工具。
+
 | 来源 | 自动处理 |
 | --- | --- |
 | 普通 JavaBean / record | 按 Jackson 可读写属性生成字段，支持 getter/setter 和 record |
 | 嵌套、递归 DTO，`List<Item>`、`Page<Item>`，`Map<String, 明确类型>` | 保留具体泛型，生成嵌套结构或本地 `$defs` / `$ref`；也支持已绑定类型的泛型父类方法 |
 | `@JsonProperty`、`@JsonIgnore` | 沿用 JSON 字段名和忽略规则；命名策略跟随应用的 ObjectMapper |
+| 枚举、`Optional`、`UUID`、日期时间 | 枚举生成 enum（遵循 `@JsonValue` / `@JsonProperty`）；`Optional` 按内部类型；UUID、日期时间按字符串 |
 | `@Schema` | description、title、example/examples、defaultValue、allowableValues、required/requiredMode、nullable、数值范围、字符串长度、pattern、format、deprecated |
 | Bean Validation | 请求 DTO 自动校验，不需要 `@Validated`；嵌套对象需要 `@Valid`。校验失败返回 INVALID_ARGUMENT，`fields` 里是字段路径 |
 
 - `@NotNull`、`@NotBlank`、`@NotEmpty` 会生成必填。`@Size`、`@Min`、`@Max`、`@DecimalMin`、`@DecimalMax` 等会转换成 Schema 约束。只使用 Default 校验组。
 - 引用类型字段默认允许 null，基本类型不允许 null。
-- `@Schema(defaultValue=...)` 只是说明，不会自动填值，默认行为要在代码里实现。
+- `@Schema(defaultValue=...)` 只是说明，不会自动填值，默认行为要在代码里实现。swagger-annotations 2.2.47 起没写 defaultValue 时注解返回 `"##default"`，框架会忽略它。
+- `defaultValue`、`allowableValues`、`example(s)` 按字段类型写成 JSON 值：数字字段写数字，String / 枚举等写字符串，集合和 DTO 字段要写 JSON 文本。
 - 字段的业务含义必须自己写 `description`，框架不会猜。
 
-**不支持**以下类型，遇到会启动失败，不会静默发布任意结构：
+以下类型无法自动准确描述，遇到会启动失败，不会静默发布任意结构：
 
-动态 `Object`、值类型不明的 Map、非 String 键的 Map、`JsonNode`、原始集合、未绑定泛型、抽象或多态 DTO、`Optional`、异步返回、`byte[]`、日期等特殊类型。
+动态 `Object`、`JsonNode`、非 String 键的 Map、原始集合、未绑定泛型、抽象或多态 DTO、自定义序列化（`@JsonSerialize` / `@JsonDeserialize` / 改变形状的 `@JsonFormat`）、`byte[]`。
 
-日期可以用格式明确的 String 或毫秒 Long 表示；异步操作可以返回一个业务任务 DTO。
+这时改为手写 Schema，或用 `SchemaCustomizer` 给这个类型提供定义。
+
+<a id="ai-mcp-tools-手写-schema"></a>
+#### 手写 Schema
+
+在 `@McpTool` 上写 `inputSchema` / `outputSchema`，该方向不再自动生成，也不经过 `SchemaCustomizer`。值可以直接写 JSON，也可以写 `classpath:` 开头的资源路径：
+
+```java
+@McpTool(name = "report_query", description = "按条件查询报表", readOnly = true,
+        inputSchema = "classpath:mcp/report-query-input.json",
+        outputSchema = "classpath:mcp/report-query-output.json")
+public Map<String, Object> query(JsonNode arguments) { ... }
+```
+
+- `inputSchema` 的根必须是 `"type": "object"`。手写了参数 Schema 时，方法参数可以是 `JsonNode`、`Map` 或 `Object`。
+- `outputSchema` 只描述返回值本身，框架会包装成 `{"data": ..., "warning": ...}`。返回值 Schema 根上的 `$defs` 会提到外层，引用要写成 `#/$defs/...`，不能用 `#`。
+- 两个方向互不影响，可以只手写其中一个。参数仍然先按 Schema 校验，再经 Jackson 绑定和 Bean Validation。
+
+<a id="ai-mcp-tools-schemacustomizer"></a>
+#### SchemaCustomizer
+
+注册 `com.yulinlin.data.mcp.server.schema.SchemaCustomizer` Bean，可以调整所有自动生成的 Schema。多个时按 `@Order` 执行。
+
+```java
+@Bean
+SchemaCustomizer moneySchema() {
+    return new SchemaCustomizer() {
+        // 生成器创建时调用一次：追加 victools 模块、给某个类型提供固定定义等
+        @Override public void configure(SchemaGeneratorConfigBuilder builder) {
+            builder.forTypesInGeneral().withCustomDefinitionProvider((type, context) ->
+                    type.getErasedType() == Money.class
+                            ? new CustomDefinition(context.getGeneratorConfig().createObjectNode()
+                                    .put("type", "string").put("description", "金额，单位元，两位小数"))
+                            : null);
+        }
+        // 每个工具的 Schema 生成后调用；OUTPUT 方向拿到的是返回值本身的 Schema（包装前）
+        @Override public void customize(String tool, Direction direction, ObjectNode schema) {
+            if ("order_query".equals(tool) && direction == Direction.INPUT)
+                schema.withObject("/properties/status").put("description", "pending 待支付；paid 已支付");
+        }
+    };
+}
+```
+
+`configure` 里注册的类型定义优先于框架的兜底检查，所以也可以用它让 `JsonNode`、`Object` 这类类型通过生成。
 
 <a id="ai-mcp-tools-发现范围"></a>
 #### 发现范围
@@ -562,7 +610,7 @@ AI 完全依靠 Schema 理解工具，说明写得越清楚，调用越准确：
 <a id="ai-mcp-tools-显式注册"></a>
 ### 显式注册
 
-需要手写完整 Schema 时（动态结构、特殊序列化、复杂的组合），注册 `ToolProvider` Bean，用 `ToolDefinition.builder` 构造。同名工具与 `@McpTool` 冲突时启动报错。
+只想替换 Schema 时用上面的[手写 Schema](#ai-mcp-tools-手写-schema)即可。需要完全自己控制工具定义时（参数绑定、权限、审计字段都自己写），注册 `ToolProvider` Bean，用 `ToolDefinition.builder` 构造。同名工具与 `@McpTool` 冲突时启动报错。
 
 ```java
 import tools.jackson.databind.JsonNode;

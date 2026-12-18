@@ -104,6 +104,8 @@ http.authorizeHttpRequests(a -> a.requestMatchers("/mcp").permitAll())
 
 ```java
 import com.yulinlin.data.mcp.api.annotation.McpTool;
+import com.yulinlin.data.security.auth.SecurityContext;
+import org.springframework.stereotype.Component;
 
 @Component
 public class OrderTools {
@@ -152,6 +154,28 @@ Content-Type: application/json
 ```http
 Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
+
+以 Claude Code 为例，可以用命令添加：
+
+```bash
+claude mcp add --transport http my-service https://你的域名/mcp --header "Authorization: Bearer ylmcp_xxx"
+```
+
+或写进项目根目录的 `.mcp.json`（其他支持 Streamable HTTP 的客户端格式类似）：
+
+```json
+{
+  "mcpServers": {
+    "my-service": {
+      "type": "http",
+      "url": "https://你的域名/mcp",
+      "headers": { "Authorization": "Bearer ylmcp_xxx" }
+    }
+  }
+}
+```
+
+令牌是密钥，不要提交进代码仓库；共享配置里用环境变量（如 `"Bearer ${MCP_TOKEN}"`）代替明文。
 
 客户端必须支持自定义 Bearer 请求头。目前不支持 OAuth 自动发现，只支持 OAuth 的客户端暂时无法直接接入。协议细节见[客户端协议](configuration.md#客户端协议)。
 

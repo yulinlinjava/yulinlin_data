@@ -4,7 +4,7 @@
 
 外部 AI 只能看到 `tools/list` 返回的工具定义：名称、说明、`inputSchema`、`outputSchema`、`annotations`。它读不到项目文档、Java 注释或 Swagger 页面，所以**工具和字段的说明必须写进注解或 Schema 里**。
 
-推荐用 `@McpTool` 注册工具。只有动态结构或特殊序列化的场景，才需要用[显式注册](#显式注册)。
+推荐用 `@McpTool` 注册工具。动态结构或特殊序列化的场景，在 `@McpTool` 上[手写 Schema](#手写-schema) 即可；需要完全自己控制工具定义时才用[显式注册](#显式注册)。
 
 ## 用注解注册
 
@@ -60,7 +60,7 @@ public class OrderTools {
 
 | 注解 | 说明 |
 | --- | --- |
-| `@McpTool` | `name`：工具名，1–128 位字母、数字或 `_.-`，全局唯一，重复会导致启动失败；建议用 `业务.动作` 或 `业务_动作` 风格，方便令牌按前缀授权（如 `order.*`）。`description`：必填，写清楚做什么、什么时候用、会不会修改数据、结果里的 id 接下来传给哪个工具。`title`：可选展示名。`readOnly`（默认 false）、`destructive`（默认 true，只读工具忽略）、`idempotent`、`openWorld`：映射到协议的 annotations；`readOnly=true` 的工具审计异步写入，可以被令牌范围 `@readonly` 覆盖 |
+| `@McpTool` | `name`：工具名，1–128 位字母、数字或 `_.-`，全局唯一，重复会导致启动失败；建议用 `业务.动作` 或 `业务_动作` 风格，方便令牌按前缀授权（如 `order.*`）。`description`：必填，写清楚做什么、什么时候用、会不会修改数据、结果里的 id 接下来传给哪个工具。`title`：可选展示名。`readOnly`（默认 false）、`destructive`（默认 true，只读工具忽略）、`idempotent`、`openWorld`：映射到协议的 annotations；`readOnly=true` 的工具审计异步写入，可以被令牌范围 `@readonly` 覆盖。`inputSchema` / `outputSchema`：可选，手写的参数 / 返回值 Schema（JSON 文本或 `classpath:` 资源），留空时自动生成，见[手写 Schema](#手写-schema) |
 | `@McpPermission` | 除 `tool:<name>:invoke` 外还需要的权限，可重复。id 里可以用 `{JSON Pointer}` 引用参数，例如 `@McpPermission("order:{/shopId}:write")`；引用的参数缺失或不是标量时返回 INVALID_ARGUMENT |
 | `@McpAudit` | 写进审计 target 的参数字段（JSON Pointer，例如 `/id`）。只列可以公开展示的标识，不要记录命令原文、文件内容、令牌。未声明时审计不记录任何参数 |
 
@@ -111,7 +111,7 @@ Schema 由 [victools jsonschema-generator](https://github.com/victools/jsonschem
 | `@JsonProperty`、`@JsonIgnore` | 沿用 JSON 字段名和忽略规则；命名策略跟随应用的 ObjectMapper |
 | 枚举、`Optional`、`UUID`、日期时间 | 枚举生成 enum（遵循 `@JsonValue` / `@JsonProperty`）；`Optional` 按内部类型；UUID、日期时间按字符串 |
 | `@Schema` | description、title、example/examples、defaultValue、allowableValues、required/requiredMode、nullable、数值范围、字符串长度、pattern、format、deprecated |
-| Bean Validation | 请求 DTO 自动校验，不需要 `@Validated`；嵌套对象需要 `@Valid`。校验失败返回 INVALID_ARGUMENT，`fields` 里是字段路径 |
+| Bean Validation | 请求 DTO 自动校验，不需要 `@Validated`；嵌套对象需要 `@Valid`，集合元素写在类型参数上（`List<@Valid Item>`，Hibernate Validator 9 已不推荐写在集合本身）。校验失败返回 INVALID_ARGUMENT，`fields` 里是字段路径 |
 
 - `@NotNull`、`@NotBlank`、`@NotEmpty` 会生成必填。`@Size`、`@Min`、`@Max`、`@DecimalMin`、`@DecimalMax` 等会转换成 Schema 约束。只使用 Default 校验组。
 - 引用类型字段和引用类型的数组 / 集合元素默认允许 null，基本类型不允许 null。

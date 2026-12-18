@@ -4,7 +4,7 @@
 
 本文件包含核心规则和「MCP 接入」主题。任务涉及多个主题时，同时上传对应的几个文件。
 
-适用 JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上，暂不支持 Boot 4）、制品 3.0。用于无法读取仓库、只能上传附件的场景；能读取仓库时先读 llms.txt，按任务读取小专题即可。
+适用 JDK 25+、Spring Boot 4.1.x（基于 4.1.3 构建，Jackson 3）、制品 4.0；Boot 3.5.x 的项目请使用 3.x 分支的文档和制品。用于无法读取仓库、只能上传附件的场景；能读取仓库时先读 llms.txt，按任务读取小专题即可。
 
 代码片段不等于已完成编译或全部数据库集成验证。历史测试结果只代表原日期和环境，本次文档导出不编译、不运行测试。业务必须替换示例表、账号、地址和密钥。
 
@@ -328,6 +328,8 @@ http.authorizeHttpRequests(a -> a.requestMatchers("/mcp").permitAll())
 
 ```java
 import com.yulinlin.data.mcp.api.annotation.McpTool;
+import com.yulinlin.data.security.auth.SecurityContext;
+import org.springframework.stereotype.Component;
 
 @Component
 public class OrderTools {
@@ -379,6 +381,28 @@ Content-Type: application/json
 Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 ```
 
+以 Claude Code 为例，可以用命令添加：
+
+```bash
+claude mcp add --transport http my-service https://你的域名/mcp --header "Authorization: Bearer ylmcp_xxx"
+```
+
+或写进项目根目录的 `.mcp.json`（其他支持 Streamable HTTP 的客户端格式类似）：
+
+```json
+{
+  "mcpServers": {
+    "my-service": {
+      "type": "http",
+      "url": "https://你的域名/mcp",
+      "headers": { "Authorization": "Bearer ylmcp_xxx" }
+    }
+  }
+}
+```
+
+令牌是密钥，不要提交进代码仓库；共享配置里用环境变量（如 `"Bearer ${MCP_TOKEN}"`）代替明文。
+
 客户端必须支持自定义 Bearer 请求头。目前不支持 OAuth 自动发现，只支持 OAuth 的客户端暂时无法直接接入。协议细节见[客户端协议](#ai-mcp-configuration-客户端协议)。
 
 <a id="ai-mcp-integration-不使用全家桶"></a>
@@ -420,7 +444,7 @@ Authorization: Bearer ylmcp_xxxxxxxxxxxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
 
 外部 AI 只能看到 `tools/list` 返回的工具定义：名称、说明、`inputSchema`、`outputSchema`、`annotations`。它读不到项目文档、Java 注释或 Swagger 页面，所以**工具和字段的说明必须写进注解或 Schema 里**。
 
-推荐用 `@McpTool` 注册工具。只有动态结构或特殊序列化的场景，才需要用[显式注册](#ai-mcp-tools-显式注册)。
+推荐用 `@McpTool` 注册工具。动态结构或特殊序列化的场景，在 `@McpTool` 上[手写 Schema](#ai-mcp-tools-手写-schema) 即可；需要完全自己控制工具定义时才用[显式注册](#ai-mcp-tools-显式注册)。
 
 <a id="ai-mcp-tools-用注解注册"></a>
 ### 用注解注册
@@ -478,7 +502,7 @@ public class OrderTools {
 
 | 注解 | 说明 |
 | --- | --- |
-| `@McpTool` | `name`：工具名，1–128 位字母、数字或 `_.-`，全局唯一，重复会导致启动失败；建议用 `业务.动作` 或 `业务_动作` 风格，方便令牌按前缀授权（如 `order.*`）。`description`：必填，写清楚做什么、什么时候用、会不会修改数据、结果里的 id 接下来传给哪个工具。`title`：可选展示名。`readOnly`（默认 false）、`destructive`（默认 true，只读工具忽略）、`idempotent`、`openWorld`：映射到协议的 annotations；`readOnly=true` 的工具审计异步写入，可以被令牌范围 `@readonly` 覆盖 |
+| `@McpTool` | `name`：工具名，1–128 位字母、数字或 `_.-`，全局唯一，重复会导致启动失败；建议用 `业务.动作` 或 `业务_动作` 风格，方便令牌按前缀授权（如 `order.*`）。`description`：必填，写清楚做什么、什么时候用、会不会修改数据、结果里的 id 接下来传给哪个工具。`title`：可选展示名。`readOnly`（默认 false）、`destructive`（默认 true，只读工具忽略）、`idempotent`、`openWorld`：映射到协议的 annotations；`readOnly=true` 的工具审计异步写入，可以被令牌范围 `@readonly` 覆盖。`inputSchema` / `outputSchema`：可选，手写的参数 / 返回值 Schema（JSON 文本或 `classpath:` 资源），留空时自动生成，见[手写 Schema](#ai-mcp-tools-手写-schema) |
 | `@McpPermission` | 除 `tool:<name>:invoke` 外还需要的权限，可重复。id 里可以用 `{JSON Pointer}` 引用参数，例如 `@McpPermission("order:{/shopId}:write")`；引用的参数缺失或不是标量时返回 INVALID_ARGUMENT |
 | `@McpAudit` | 写进审计 target 的参数字段（JSON Pointer，例如 `/id`）。只列可以公开展示的标识，不要记录命令原文、文件内容、令牌。未声明时审计不记录任何参数 |
 
@@ -532,7 +556,7 @@ Schema 由 [victools jsonschema-generator](https://github.com/victools/jsonschem
 | `@JsonProperty`、`@JsonIgnore` | 沿用 JSON 字段名和忽略规则；命名策略跟随应用的 ObjectMapper |
 | 枚举、`Optional`、`UUID`、日期时间 | 枚举生成 enum（遵循 `@JsonValue` / `@JsonProperty`）；`Optional` 按内部类型；UUID、日期时间按字符串 |
 | `@Schema` | description、title、example/examples、defaultValue、allowableValues、required/requiredMode、nullable、数值范围、字符串长度、pattern、format、deprecated |
-| Bean Validation | 请求 DTO 自动校验，不需要 `@Validated`；嵌套对象需要 `@Valid`。校验失败返回 INVALID_ARGUMENT，`fields` 里是字段路径 |
+| Bean Validation | 请求 DTO 自动校验，不需要 `@Validated`；嵌套对象需要 `@Valid`，集合元素写在类型参数上（`List<@Valid Item>`，Hibernate Validator 9 已不推荐写在集合本身）。校验失败返回 INVALID_ARGUMENT，`fields` 里是字段路径 |
 
 - `@NotNull`、`@NotBlank`、`@NotEmpty` 会生成必填。`@Size`、`@Min`、`@Max`、`@DecimalMin`、`@DecimalMax` 等会转换成 Schema 约束。只使用 Default 校验组。
 - 引用类型字段和引用类型的数组 / 集合元素默认允许 null，基本类型不允许 null。
@@ -2004,10 +2028,41 @@ starter 与可选模块里的可替换 Bean：
 | Bean | 模块 | 用途 | 默认 |
 | --- | --- | --- | --- |
 | `McpManagementGuard` | starter | 管理请求的来源与请求头校验 | Origin 校验 + 写请求 `X-MCP-Action` |
+| `SchemaCustomizer` | `mcp-server` | 调整 `@McpTool` 自动生成的 Schema，可以有多个，见[业务工具](#ai-mcp-tools-schemacustomizer) | 无 |
+| `McpInterceptor` / `ToolInterceptor` | `mcp-server` | 追加请求级 / 工具级拦截器，可以有多个，见[拦截器](#ai-mcp-extension-拦截器) | 内置链 |
+| `MethodHandler` | `mcp-server` | 注册额外的 JSON-RPC 方法（例如 `resources/templates/list`） | 无 |
 | `CommandExecutor` | `mcp-tools-ops` | 本机命令启动方式：`start(command, directory)` 返回受任务服务跟踪的 `Process` | `LocalCommandExecutor`（`<shell> -c`） |
 | `TaskOutputResolver` | `mcp-tools-ops` | 任务输出文件路径；参数是已校验过的 32 位十六进制任务 ID | `output-directory/application-id/instance-id/output/{id}.log` |
 
 缺少必需 Bean（`TokenStore`、`SettingStore`、`AccountResolver`）时启动失败，错误信息列出缺少的类型。
+
+<a id="ai-mcp-extension-拦截器"></a>
+### 拦截器
+
+两条链都按 `order()` 升序执行，自定义拦截器默认 `order()` 为 1000，即排在内置拦截器之后、方法 / 工具执行之前。注册为 Spring Bean 即自动加入。
+
+| 链 | 内置顺序 | 失败时 |
+| --- | --- | --- |
+| `McpInterceptor`（每个 HTTP 请求） | FrameGuard 100 → ProtocolCodec 200 → Authentication 300 → RateLimit 400 → 自定义 → 方法路由 | 抛 `McpException`，返回 JSON-RPC 错误 |
+| `ToolInterceptor`（每次 `tools/call`） | InputValidation 100 → Authorization 200 → Audit 300 → OutputValidation 400 → SecurityContext 500 → 自定义 → 执行工具 | 抛 `McpToolException`，返回 `isError` 结果 |
+
+工具级拦截器拿到的 `ToolInvocation` 提供 `tool()`、原始参数 `arguments()`、`context()`（即 `McpCallContext`）、绑定后的 `input()` 和可在拦截器间传值的 `attributes()`。例如统计耗时：
+
+```java
+@Component
+public class TimingInterceptor implements ToolInterceptor {   // com.yulinlin.data.mcp.server.tool.ToolInterceptor
+    private static final Logger log = LoggerFactory.getLogger(TimingInterceptor.class);
+
+    @Override
+    public Object around(ToolInvocation invocation, ToolChain chain) throws Exception {
+        long start = System.nanoTime();
+        try { return chain.proceed(invocation); }
+        finally { log.info("{} 耗时 {} ms", invocation.tool().name(), (System.nanoTime() - start) / 1_000_000); }
+    }
+}
+```
+
+需要排在某个内置拦截器之前时，覆盖 `order()`，取对应常量减一个小值（如 `ToolInterceptor.AUDIT - 10`）。不要绕过鉴权和审计。
 
 <a id="ai-mcp-extension-授权mcpauthorizer"></a>
 ### 授权：`McpAuthorizer`

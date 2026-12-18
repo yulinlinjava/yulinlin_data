@@ -42,7 +42,7 @@ const coreSet = new Set(corePages);
 const packOf = new Map();
 for (const t of aiTopics) for (const p of t.pages) if (!p.core) packOf.set('doc/'+p.file, t.id);
 const preamble = [
-  '适用 JDK 25+、Spring Boot 3.5.x（建议 3.5.5 以上，暂不支持 Boot 4）、制品 3.0。用于无法读取仓库、只能上传附件的场景；能读取仓库时先读 llms.txt，按任务读取小专题即可。',
+  '适用 JDK 25+、Spring Boot 4.1.x（基于 4.1.3 构建，Jackson 3）、制品 4.0；Boot 3.5.x 的项目请使用 3.x 分支的文档和制品。用于无法读取仓库、只能上传附件的场景；能读取仓库时先读 llms.txt，按任务读取小专题即可。',
   '代码片段不等于已完成编译或全部数据库集成验证。历史测试结果只代表原日期和环境，本次文档导出不编译、不运行测试。业务必须替换示例表、账号、地址和密钥。'
 ];
 // 把一篇小专题转成 AI 合集中的正文；同一文件内的页面用锚点，其他合集用文件名加锚点。

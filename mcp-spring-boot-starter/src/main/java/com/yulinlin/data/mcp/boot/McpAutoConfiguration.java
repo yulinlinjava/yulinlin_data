@@ -47,7 +47,7 @@ import java.util.concurrent.*;
  * 本类只依赖必选模块（mcp-api / mcp-server / mcp-auth）。可选模块按类是否存在装配，见 {@link McpOptionalConfigurations}：
  * mcp-store-orm（默认存储）、security（账号加载、SecurityContext）、Servlet 端点、管理接口（security + starter 的 R）。
  * 除 McpServer 外每个组件都可以用同类型 Bean 替换；自定义 McpInterceptor / ToolInterceptor / MethodHandler /
- * ToolProvider / ResourceProvider / PromptProvider Bean 自动加入。最小接入需要的 Bean 见 doc/mcp/design-v2.md「最小接入」。
+ * ToolProvider / ResourceProvider / PromptProvider Bean 自动加入。最小接入需要的 Bean 见 doc/mcp/integration.md「不使用全家桶」。
  */
 @AutoConfiguration(after = {JacksonAutoConfiguration.class, ValidationAutoConfiguration.class})
 @ConditionalOnProperty(prefix = "yulinlin.mcp", name = "enabled", havingValue = "true")

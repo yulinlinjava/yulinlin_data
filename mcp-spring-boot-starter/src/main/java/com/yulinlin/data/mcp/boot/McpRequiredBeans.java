@@ -8,7 +8,7 @@ import java.util.Map;
 
 /** 必需 SPI 缺失时给出可操作的启动错误，而不是 Spring 的 NoSuchBeanDefinitionException。 */
 final class McpRequiredBeans {
-    private static final String GUIDE = "（最小接入说明见 doc/mcp/design-v2.md「最小接入」）";
+    private static final String GUIDE = "（最小接入说明见 doc/mcp/integration.md「不使用全家桶」）";
     private static final Map<Class<?>, String> HINTS = Map.of(
             TokenStore.class, "引入 mcp-store-orm（yulinlin ORM 专用表 yulinlin_mcp_token），或注册自己的 TokenStore 实现"
                     + "并继承 mcp-api test-jar 中的 TokenStoreContract 验证",

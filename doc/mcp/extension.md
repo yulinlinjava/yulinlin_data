@@ -35,10 +35,40 @@ starter 与可选模块里的可替换 Bean：
 | Bean | 模块 | 用途 | 默认 |
 | --- | --- | --- | --- |
 | `McpManagementGuard` | starter | 管理请求的来源与请求头校验 | Origin 校验 + 写请求 `X-MCP-Action` |
+| `SchemaCustomizer` | `mcp-server` | 调整 `@McpTool` 自动生成的 Schema，可以有多个，见[业务工具](tools.md#schemacustomizer) | 无 |
+| `McpInterceptor` / `ToolInterceptor` | `mcp-server` | 追加请求级 / 工具级拦截器，可以有多个，见[拦截器](#拦截器) | 内置链 |
+| `MethodHandler` | `mcp-server` | 注册额外的 JSON-RPC 方法（例如 `resources/templates/list`） | 无 |
 | `CommandExecutor` | `mcp-tools-ops` | 本机命令启动方式：`start(command, directory)` 返回受任务服务跟踪的 `Process` | `LocalCommandExecutor`（`<shell> -c`） |
 | `TaskOutputResolver` | `mcp-tools-ops` | 任务输出文件路径；参数是已校验过的 32 位十六进制任务 ID | `output-directory/application-id/instance-id/output/{id}.log` |
 
 缺少必需 Bean（`TokenStore`、`SettingStore`、`AccountResolver`）时启动失败，错误信息列出缺少的类型。
+
+## 拦截器
+
+两条链都按 `order()` 升序执行，自定义拦截器默认 `order()` 为 1000，即排在内置拦截器之后、方法 / 工具执行之前。注册为 Spring Bean 即自动加入。
+
+| 链 | 内置顺序 | 失败时 |
+| --- | --- | --- |
+| `McpInterceptor`（每个 HTTP 请求） | FrameGuard 100 → ProtocolCodec 200 → Authentication 300 → RateLimit 400 → 自定义 → 方法路由 | 抛 `McpException`，返回 JSON-RPC 错误 |
+| `ToolInterceptor`（每次 `tools/call`） | InputValidation 100 → Authorization 200 → Audit 300 → OutputValidation 400 → SecurityContext 500 → 自定义 → 执行工具 | 抛 `McpToolException`，返回 `isError` 结果 |
+
+工具级拦截器拿到的 `ToolInvocation` 提供 `tool()`、原始参数 `arguments()`、`context()`（即 `McpCallContext`）、绑定后的 `input()` 和可在拦截器间传值的 `attributes()`。例如统计耗时：
+
+```java
+@Component
+public class TimingInterceptor implements ToolInterceptor {   // com.yulinlin.data.mcp.server.tool.ToolInterceptor
+    private static final Logger log = LoggerFactory.getLogger(TimingInterceptor.class);
+
+    @Override
+    public Object around(ToolInvocation invocation, ToolChain chain) throws Exception {
+        long start = System.nanoTime();
+        try { return chain.proceed(invocation); }
+        finally { log.info("{} 耗时 {} ms", invocation.tool().name(), (System.nanoTime() - start) / 1_000_000); }
+    }
+}
+```
+
+需要排在某个内置拦截器之前时，覆盖 `order()`，取对应常量减一个小值（如 `ToolInterceptor.AUDIT - 10`）。不要绕过鉴权和审计。
 
 ## 授权：`McpAuthorizer`
 

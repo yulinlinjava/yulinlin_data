@@ -114,7 +114,7 @@ Schema 由 [victools jsonschema-generator](https://github.com/victools/jsonschem
 | Bean Validation | 请求 DTO 自动校验，不需要 `@Validated`；嵌套对象需要 `@Valid`。校验失败返回 INVALID_ARGUMENT，`fields` 里是字段路径 |
 
 - `@NotNull`、`@NotBlank`、`@NotEmpty` 会生成必填。`@Size`、`@Min`、`@Max`、`@DecimalMin`、`@DecimalMax` 等会转换成 Schema 约束。只使用 Default 校验组。
-- 引用类型字段默认允许 null，基本类型不允许 null。
+- 引用类型字段和引用类型的数组 / 集合元素默认允许 null，基本类型不允许 null。
 - `@Schema(defaultValue=...)` 只是说明，不会自动填值，默认行为要在代码里实现。swagger-annotations 2.2.47 起没写 defaultValue 时注解返回 `"##default"`，框架会忽略它。
 - `defaultValue`、`allowableValues`、`example(s)` 按字段类型写成 JSON 值：数字字段写数字，String / 枚举等写字符串，集合和 DTO 字段要写 JSON 文本。
 - 字段的业务含义必须自己写 `description`，框架不会猜。

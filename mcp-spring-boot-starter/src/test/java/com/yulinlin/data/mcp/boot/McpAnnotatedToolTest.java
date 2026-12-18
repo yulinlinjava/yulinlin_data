@@ -241,6 +241,9 @@ class McpAnnotatedToolTest extends StarterTestSupport {
             assertEquals("child", data.path("children").get(0).path("name").asText(), data::toString);
             var tool = c.getBean(ToolRegistry.class).find("tree").orElseThrow();
             assertFalse(tool.descriptor().toString().contains("secret"));
+            // 与旧实现兼容：引用类型的数组元素允许 null，输入、输出两个方向都能通过校验
+            var withNull = call(c, "tree", "{\"name\":\"root\",\"children\":[null]}");
+            assertTrue(withNull.path("children").get(0).isNull(), withNull::toString);
         });
     }
 

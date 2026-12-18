@@ -127,6 +127,9 @@ public final class SchemaGenerator {
         // 业务方的类型定义先注册，优先于下面的兜底检查（这样可以为 Object / JsonNode 等类型自行提供定义）
         for (var customizer : customizers) customizer.configure(builder);
         builder.forTypesInGeneral().withCustomDefinitionProvider(this::rejectAmbiguousType);
+        // 与旧实现兼容：引用类型的数组 / 集合元素允许 null（元素上标了 @NotNull 等时由校验模块先判定为不可空）
+        builder.forFields().withNullableCheck(SchemaGenerator::nullableItem);
+        builder.forMethods().withNullableCheck(SchemaGenerator::nullableItem);
         builder.forFields().withInstanceAttributeOverride((node, field, context) -> rejectCustomMember(field));
         builder.forMethods().withInstanceAttributeOverride((node, method, context) -> rejectCustomMember(method));
         return builder.build();
@@ -151,6 +154,10 @@ public final class SchemaGenerator {
                 || raw.isAnnotationPresent(JsonTypeInfo.class) || reshaped(raw.getAnnotation(JsonFormat.class)))
             throw new UnsupportedSchemaException("动态属性、自定义序列化或多态 DTO 请手写 Schema: " + raw.getName());
         return null;
+    }
+
+    private static Boolean nullableItem(MemberScope<?, ?> member) {
+        return member.isFakeContainerItemScope() && !member.getType().isPrimitive() ? Boolean.TRUE : null;
     }
 
     private void rejectCustomMember(MemberScope<?, ?> member) {
